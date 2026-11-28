@@ -1016559,10 +1016559,23 @@
           "slug": "kabum-4131"
         },
         "meliuz": {
-          "pts": 1,
+          "pts": 10,
           "dollar": false,
-          "ate": false,
-          "slug": "cupom-kabum"
+          "ate": true,
+          "slug": "cupom-kabum",
+          "categorias": [
+            {
+              "categoria": "Eletroportáteis produzidos, vendidos e entregues por KaBuM!, Computadores produzidos, vendidos e entregues por KaBuM!, Periféricos produzidos, vendidos e entregues por KaBuM!, Hardware produzidos, vendidos e entregues por KaBuM!, Monitores produzidos, vendidos e entregues por KaBuM!, PC produzidos, vendidos e entregues por KaBuM!, Notebook produzidos, vendidos e entregues por KaBuM!, Áudio - produzidos, vendidos e entregues por KaBuM!, Celular e Smartphone produzidos, vendidos e entregues por KaBuM!, Games - Produzidos, vendidos e entregues por KaBuM!, Espaço Gamer produzidos, vendidos e entregues por KaBuM!, Ar e Ventilação produzidos, vendidos e entregues por KaBuM!, Eletrodomésticos produzidos, vendidos e entregues por KaBuM! e Escritório produzidos, vendidos e entregues por KaBuM!",
+              "pts": 10,
+              "principal": false
+            },
+            {
+              "categoria": "Demais categorias",
+              "pts": 1,
+              "principal": true
+            }
+          ],
+          "ptsBase": 1
         }
       },
       "links": {
