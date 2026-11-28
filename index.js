@@ -5125,6 +5125,20 @@ app.post('/webhook/hubla-assinaturas', async (req, res) => {
 
   const resposta = { ok: true, type, email, oferta: po.ofertaNome, liberaPainel };
 
+  // Boas-vindas no WhatsApp (desde 28/11/2026): esta regra recebe todos os
+  // produtos e ofertas, então repassa ao baileys-server o acesso concedido e a
+  // assinatura ativada (nova ou reativada). Lá a mensagem leva o nome do produto
+  // e só sai para quem tem direito a algum grupo do CDV. Segundo plano: não
+  // atrasa o 200 da Hubla. Não repassa duplicado (idempotência acima).
+  if ((isMemberAdded || type === 'subscription.activated') && process.env.CAMPANHAS_KEY) {
+    fetch(`${BAILEYS_URL}/webhook/hubla/repasse`, {
+      method: 'POST', timeout: 20000,
+      headers: { 'Content-Type': 'application/json', 'X-CDV-Op': process.env.CAMPANHAS_KEY },
+      body: JSON.stringify({ type, event, cdv: { produtoNome: po.produtoNome || '', ofertaNome: po.ofertaNome || '' } }),
+    }).then(r => { if (!r.ok) console.warn('[hubla-assinaturas] repasse boas-vindas: HTTP ' + r.status); })
+      .catch(e => console.warn('[hubla-assinaturas] repasse boas-vindas falhou:', e.message));
+  }
+
   // Acesso ao painel primeiro (é o que o membro sente); a gravação da assinatura
   // vai em segundo plano para a Hubla receber o 200 rápido (ela manda vários
   // eventos de uma vez numa compra). Falhou? A conferência diária pela API corrige.
