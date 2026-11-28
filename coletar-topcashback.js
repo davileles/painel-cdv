@@ -29,7 +29,10 @@ const NOTIF_FILE     = path.join(__dirname, 'variacoes-notificadas.json');
 const PROXY_URL = process.env.CDV_PROXY_URL || 'https://cdv-proxy-production.up.railway.app';
 const API_URL   = `${PROXY_URL}/topcashback/cashback`;
 
-const LOTE = 10; // limite aceito pelo endpoint /topcashback/cashback
+// Uma loja por chamada: desde 28/11/2026 o proxy consulta em série, com até
+// 2 × 45 s por loja. Lote grande estouraria o limite de tempo desta chamada.
+// (O endpoint /topcashback/cashback aceita até 10.)
+const LOTE = 1;
 
 // Rótulos por programa — usados nos títulos e resumos das ofertas
 const PROGRAMAS = {
@@ -375,12 +378,23 @@ async function main() {
     console.error('[TopCashback] topcashback-lojas.json não encontrado — abortando.');
     process.exit(1);
   }
-  const { lojas } = JSON.parse(fs.readFileSync(LOJAS_FILE, 'utf8'));
-  if (!Array.isArray(lojas) || !lojas.length) {
+  const catalogo = JSON.parse(fs.readFileSync(LOJAS_FILE, 'utf8')).lojas;
+  if (!Array.isArray(catalogo) || !catalogo.length) {
     console.error('[TopCashback] Catálogo vazio — abortando.');
     process.exit(1);
   }
-  console.log(`[TopCashback] ${lojas.length} lojas no catálogo`);
+  // `pausada:true` tira a loja da coleta sem apagá-la do catálogo (ex.: Reino
+  // Unido bloqueando o IP do Railway desde 16/11/2026). O histórico antigo fica.
+  const pausadas = catalogo.filter(l => l.pausada);
+  const lojas = catalogo.filter(l => !l.pausada);
+  if (pausadas.length) {
+    console.log(`[TopCashback] ${pausadas.length} loja(s) pausada(s): ${pausadas.map(l => `${l.nome} (${l.pais.toUpperCase()})`).join(', ')}`);
+  }
+  if (!lojas.length) {
+    console.log('[TopCashback] Todas as lojas estão pausadas — nada a coletar.');
+    return;
+  }
+  console.log(`[TopCashback] ${lojas.length} lojas ativas no catálogo`);
 
   const nomesPorChave = Object.fromEntries(lojas.map(l => [l.chave, l.nome]));
 
@@ -394,34 +408,71 @@ async function main() {
       const fatia = lista.slice(i, i + LOTE);
       const slugs = fatia.map(l => l.slug).join(',');
       try {
-        const d = await fetchDirect(`${API_URL}?pais=${encodeURIComponent(pais)}&slugs=${encodeURIComponent(slugs)}`);
+        const d = await fetchDirect(`${API_URL}?pais=${encodeURIComponent(pais)}&slugs=${encodeURIComponent(slugs)}`, 150000);
         for (const item of (d.lojas || [])) {
           const loja = fatia.find(l => l.slug === item.slug);
           if (loja) resultados.push({ loja, dados: item });
         }
-        console.log(`[TopCashback] ${pais.toUpperCase()}: ${fatia.length} loja(s) consultada(s)`);
+        console.log(`[TopCashback] ${pais.toUpperCase()}: ${fatia.map(l => l.nome).join(', ')} consultada(s)`);
       } catch (e) {
+        // Antes a falha da chamada só ia para o log e a loja sumia do alerta.
         console.error(`[TopCashback] ${pais.toUpperCase()} falhou: ${e.message}`);
+        for (const loja of fatia) resultados.push({ loja, dados: { slug: loja.slug, pais, erro: `proxy: ${e.message}` } });
       }
     }
   }
 
-  const validos = resultados.filter(r => r.dados.temCashback && r.dados.pts > 0);
-  console.log(`[TopCashback] ${validos.length}/${lojas.length} lojas com cashback ativo`);
+  const ehValido = r => r.dados.temCashback && r.dados.pts > 0;
+  console.log(`[TopCashback] ${resultados.filter(ehValido).length}/${lojas.length} lojas com cashback ativo`);
 
-  // Guarda de sanidade — catálogo é pequeno e curado, então exigimos a maioria
-  if (validos.length < Math.ceil(lojas.length * 0.5)) {
-    const falhas = resultados.filter(r => !r.dados.temCashback || r.dados.erro)
-      .map(r => `- ${r.loja.nome} (${r.loja.pais.toUpperCase()}): ${r.dados.erro || 'sem faixa de cashback'}`);
+  // Guarda de sanidade POR PAÍS — catálogo pequeno e curado, então cada país
+  // precisa trazer a maioria das suas lojas. Antes a guarda era do total: um
+  // país bloqueado (UK desde 16/11) ficava escondido enquanto o outro vinha
+  // completo, e uma falha do outro derrubava tudo, inclusive o que tinha vindo.
+  const validos = [];
+  const paisesFalhos = [];
+  for (const [pais, lista] of Object.entries(porPais)) {
+    const doPais = resultados.filter(r => r.loja.pais === pais);
+    const okPais = doPais.filter(ehValido);
+    if (okPais.length >= Math.ceil(lista.length * 0.5)) {
+      validos.push(...okPais);
+    } else {
+      paisesFalhos.push({ pais, lista, doPais, okPais });
+    }
+  }
+
+  if (paisesFalhos.length) {
+    const linhas = [];
+    const erros = [];
+    for (const { pais, lista, doPais, okPais } of paisesFalhos) {
+      linhas.push(`${pais.toUpperCase()}: ${okPais.length}/${lista.length} lojas com cashback — nada salvo deste país`);
+      for (const r of doPais.filter(r => !ehValido(r))) {
+        linhas.push(`- ${r.loja.nome} (${pais.toUpperCase()}): ${r.dados.erro || 'sem faixa de cashback'}`);
+        erros.push(r.dados);
+      }
+    }
+    const salvos = [...new Set(validos.map(r => r.loja.pais.toUpperCase()))];
+    let causa;
+    if (erros.length && erros.every(e => e.bloqueio)) {
+      causa = 'Provável causa: o TopCashback está bloqueando o IP do servidor (página "Having trouble accessing TopCashback?"). Não é mudança no HTML. Se persistir, pausar o país em topcashback-lojas.json (pausada: true).';
+    } else if (erros.length && erros.every(e => e.timeout || /timeout|abort/i.test(e.erro || ''))) {
+      causa = 'Provável causa: lentidão do TopCashback (timeout mesmo com nova tentativa). Costuma passar sozinho na próxima janela.';
+    } else if (erros.length && erros.every(e => !e.erro)) {
+      causa = 'Provável causa: mudança no HTML do TopCashback (merch-cat__rate) ou slug de loja alterado.';
+    } else {
+      causa = 'Causas misturadas — ver o erro de cada loja acima.';
+    }
     await alertarOperador('Coleta TopCashback abaixo do esperado', [
-      `Catálogo: ${lojas.length} lojas | com cashback: ${validos.length}`,
+      ...linhas,
       '',
-      ...falhas,
-      '',
-      'Nada foi salvo. Provável causa: mudança no HTML do TopCashback (merch-cat__rate) ou slug de loja alterado.',
+      salvos.length ? `Salvo normalmente: ${salvos.join(', ')}.` : 'Nada foi salvo.',
+      causa,
     ]);
-    console.error('[TopCashback] Retorno abaixo do esperado — abortando sem salvar.');
-    process.exit(1);
+    if (!validos.length) {
+      console.error('[TopCashback] Nenhum país dentro do esperado — abortando sem salvar.');
+      process.exit(1);
+    }
+    console.warn(`[TopCashback] País(es) fora do esperado: ${paisesFalhos.map(p => p.pais.toUpperCase()).join(', ')} — salvando só os demais.`);
   }
 
   if (!historico[hoje]) historico[hoje] = {};

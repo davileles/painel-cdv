@@ -2476,27 +2476,43 @@ app.get('/topcashback/cashback', async (req, res) => {
   const slugs = String(req.query.slugs || '').split(',').map(s => s.trim()).filter(Boolean).slice(0, 10);
   if (!slugs.length) return res.status(400).json({ error: 'Parâmetro ?slugs= obrigatório' });
 
-  const CONC = 3;
+  // Uma loja por vez, 45 s de limite e 1 nova tentativa em timeout: em
+  // 28/11/2026 o site dos EUA demorou mais de 20 s para responder ao Railway
+  // (3 de 4 lojas caíram por timeout com 3 consultas em paralelo).
+  // Desde 16/11/2026 o site do Reino Unido bloqueia IP de servidor com a página
+  // "Having trouble accessing TopCashback?" (403). Devolvemos `bloqueio:true`
+  // para o coletor não confundir com mudança no HTML.
+  const consultar = async (slug) => {
+    const r = await fetch(`${base}/${encodeURIComponent(slug)}/`, {
+      redirect: 'follow',
+      headers: {
+        'User-Agent': MELIUZ_UA,
+        'Accept': 'text/html,application/xhtml+xml',
+        'Accept-Language': pais === 'uk' ? 'en-GB,en;q=0.9' : 'en-US,en;q=0.9',
+      },
+      signal: AbortSignal.timeout(45000),
+    });
+    const html = await r.text();
+    if (/Having trouble accessing TopCashback/i.test(html)) {
+      return { slug, pais, bloqueio: true, erro: `bloqueio de IP do TopCashback (HTTP ${r.status})` };
+    }
+    if (!r.ok) return { slug, pais, erro: `HTTP ${r.status}` };
+    return parseTopcashback(html, slug, pais);
+  };
   const out = [];
-  for (let i = 0; i < slugs.length; i += CONC) {
-    const lote = await Promise.all(slugs.slice(i, i + CONC).map(async (slug) => {
+  for (const slug of slugs) {
+    let item;
+    for (let tent = 1; tent <= 2; tent++) {
       try {
-        const r = await fetch(`${base}/${encodeURIComponent(slug)}/`, {
-          redirect: 'follow',
-          headers: {
-            'User-Agent': MELIUZ_UA,
-            'Accept': 'text/html,application/xhtml+xml',
-            'Accept-Language': pais === 'uk' ? 'en-GB,en;q=0.9' : 'en-US,en;q=0.9',
-          },
-          signal: AbortSignal.timeout(20000),
-        });
-        if (!r.ok) return { slug, pais, erro: `HTTP ${r.status}` };
-        return parseTopcashback(await r.text(), slug, pais);
+        item = await consultar(slug);
+        break;
       } catch (e) {
-        return { slug, pais, erro: e.message };
+        const timeout = e.name === 'TimeoutError' || e.name === 'AbortError';
+        item = { slug, pais, timeout, erro: timeout ? 'timeout (45 s, 2 tentativas)' : e.message };
+        if (!timeout) break;
       }
-    }));
-    out.push(...lote);
+    }
+    out.push(item);
   }
   res.json({ geradoEm: new Date().toISOString(), pais, lojas: out });
 });

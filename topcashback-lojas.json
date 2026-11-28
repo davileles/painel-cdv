@@ -1,19 +1,23 @@
 {
-  "descricao": "Catálogo manual do TopCashback. Diferente do Méliuz, aqui não há cruzamento automático: são poucas lojas, escolhidas por relevância para o CDV. Para adicionar uma loja, inclua o slug da URL (https://www.topcashback.co.uk/<slug>/ ou https://www.topcashback.com/<slug>/) e a chave usada no historico.json.",
+  "descricao": "Catálogo manual do TopCashback. Diferente do Méliuz, aqui não há cruzamento automático: são poucas lojas, escolhidas por relevância para o CDV. Para adicionar uma loja, inclua o slug da URL (https://www.topcashback.co.uk/<slug>/ ou https://www.topcashback.com/<slug>/) e a chave usada no historico.json. Para tirar uma loja da coleta sem apagá-la, use \"pausada\": true (com \"motivoPausa\").",
   "lojas": [
     {
       "programa": "tcbuk",
       "pais": "uk",
       "slug": "all-accor-live-limitless",
       "nome": "ALL Accor",
-      "chave": "all accor"
+      "chave": "all accor",
+      "pausada": true,
+      "motivoPausa": "TopCashback UK bloqueia o IP do servidor desde 16/11/2026. Pausado em 28/11/2026."
     },
     {
       "programa": "tcbuk",
       "pais": "uk",
       "slug": "viator-a-tripadvisor-company",
       "nome": "Viator",
-      "chave": "viator"
+      "chave": "viator",
+      "pausada": true,
+      "motivoPausa": "TopCashback UK bloqueia o IP do servidor desde 16/11/2026. Pausado em 28/11/2026."
     },
     {
       "programa": "tcbus",
@@ -34,7 +38,9 @@
       "pais": "uk",
       "slug": "getyourguide",
       "nome": "GetYourGuide",
-      "chave": "getyourguide"
+      "chave": "getyourguide",
+      "pausada": true,
+      "motivoPausa": "TopCashback UK bloqueia o IP do servidor desde 16/11/2026. Pausado em 28/11/2026."
     },
     {
       "programa": "tcbus",
@@ -48,7 +54,9 @@
       "pais": "uk",
       "slug": "omio",
       "nome": "Omio",
-      "chave": "omio"
+      "chave": "omio",
+      "pausada": true,
+      "motivoPausa": "TopCashback UK bloqueia o IP do servidor desde 16/11/2026. Pausado em 28/11/2026."
     },
     {
       "programa": "tcbus",
