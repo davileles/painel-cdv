@@ -266,6 +266,23 @@ const ROTAS_OPERADOR_POST = new Set([
   '/ofertas/aprovar', '/ofertas/aprovar-e-enviar', '/ofertas/enviar', '/ofertas/publicar',
   '/ofertas/rejeitar', '/ofertas/rejeitar-todas', '/passagens/excluir', '/ofertas/prorrogar',
 ]);
+// Fase 1 da segurança (29/11/2026) — rotas que respondiam sem login:
+// - Distribuidor de grupos do Tica Promos: listar/criar/editar/excluir link só
+//   com o token do painel TSP (X-TSP-Token; o handler confere o token). Sem
+//   token o tenantDaReqGg tratava o pedido como a operação principal.
+//   /gg/convite fica de fora por ora: o baileys-server chama sem token.
+const ROTAS_GG_TOKEN = new Set(['/gg/links', '/gg/links/excluir']);
+// - Catálogo de cartões: gravar, excluir e IA (gastam créditos) só para membro
+//   de ADMIN_EMAILS ou operador. Leitura continua aberta. Também a rota de
+//   teste de busca de página (/parceiros/testar-fetch).
+function rotaSoAdmin(req) {
+  const p = req.path;
+  if (p === '/parceiros/testar-fetch') return true;
+  if (p === '/catalogo-cartoes/analisar' || p === '/catalogo-cartoes/extrair') return true;
+  if (p === '/catalogo-cartoes' && req.method === 'POST') return true;
+  if (p.startsWith('/catalogo-cartoes/') && req.method === 'DELETE') return true;
+  return false;
+}
 function negar(res, status, erro, motivo) {
   res.status(status).json({ ok: false, erro, motivo });
 }
@@ -274,6 +291,16 @@ app.use(async (req, res, next) => {
   const p = req.path;
   const devMode = !!res.locals.isDevMode;
   try {
+    if (ROTAS_GG_TOKEN.has(p) && !req.headers['x-tsp-token']) {
+      return negar(res, 401, 'sessao invalida — faca login novamente', 'sessao');
+    }
+
+    if (rotaSoAdmin(req)) {
+      if (req.headers['x-cdv-op']) return opAutorizado(req, res) ? next() : undefined;
+      if (emailEhAdmin(await sessaoMembroDaReq(req, devMode))) return next();
+      return negar(res, 401, 'nao autorizado', 'operador');
+    }
+
     if (ROTAS_MEMBRO.has(p)) {
       const email = await sessaoMembroDaReq(req, devMode);
       if (!email) return negar(res, 401, 'Sessão expirada. Entre novamente.', 'sessao');
@@ -414,6 +441,11 @@ const CONC_ROTAS_PUBLICAS = new Set([
   'GET /concierge/portal/tema',
   'POST /concierge/portal/enviar-codigo',
   'POST /concierge/portal/verificar-codigo',
+]);
+// Lidas/chamadas pelo coletar.js (Actions do painel-cdv) com a chave de
+// operador (X-CDV-Op = secret CDV_OP_KEY). Até 29/11/2026 eram públicas e
+// expunham nomes de clientes e viagens; agora exigem sessão ou a chave.
+const CONC_ROTAS_OPERADOR = new Set([
   'GET /concierge/alertas',
   'POST /concierge/alerta/disparar',
 ]);
@@ -478,6 +510,9 @@ app.use((req, res, next) => {
   if (email) { res.locals.conciergeEmail = email; return next(); }
   if (servicoConciergeValido(req.headers['x-cdv-servico'])) { res.locals.conciergeServico = true; return next(); }
   if (req.path.startsWith('/concierge/checkin/') && roboCheckinValido(req.headers['x-cdv-robo'])) { res.locals.conciergeRobo = true; return next(); }
+  if (req.headers['x-cdv-op'] && CONC_ROTAS_OPERADOR.has(req.method + ' ' + req.path.replace(/\/+$/, ''))) {
+    return opAutorizado(req, res) ? next() : undefined;
+  }
   if (!CONC_AUTH_EXIGIR) return next();
   return res.status(401).json({ ok: false, erro: 'nao autorizado', motivo: 'sessao' });
 });

@@ -1518,7 +1518,10 @@ async function main() {
   //     no proxy, no momento da aprovação da oferta do Radar.
   try {
     const PROXY = process.env.CDV_PROXY_URL || 'https://cdv-proxy-production.up.railway.app';
-    const rAl = await fetch(`${PROXY}/concierge/alertas`);
+    // Desde 29/11/2026 as duas rotas exigem a chave de operador (CDV_OP_KEY).
+    const hOp = process.env.CDV_OP_KEY ? { 'X-CDV-Op': process.env.CDV_OP_KEY } : {};
+    if (!process.env.CDV_OP_KEY) console.warn('[Concierge] CDV_OP_KEY ausente — alertas do concierge não avaliados nesta rodada.');
+    const rAl = await fetch(`${PROXY}/concierge/alertas`, { headers: hOp });
     const dAl = await rAl.json();
     const alertasConcierge = (dAl && dAl.data) || [];
     for (const al of alertasConcierge) {
@@ -1535,7 +1538,7 @@ async function main() {
       if (!ptsC) continue;
       const rD = await fetch(`${PROXY}/concierge/alerta/disparar`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...hOp },
         body: JSON.stringify({ id: al.id, pts: ptsC, parceiro: parceiroC })
       });
       const dD = await rD.json().catch(() => ({}));
