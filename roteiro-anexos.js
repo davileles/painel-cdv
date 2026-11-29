@@ -11,7 +11,7 @@
 //  (viagens[].slugRoteiro), cada um no cartão do tipo dele:
 //    hotel → Hospedagem · voo → Cartão de embarque/Passagens · trem, transfer,
 //    ônibus, ferry → Transporte · locação → Locação/Transporte · passeio →
-//    Ingressos · seguro → Seguro. Sem cartão do tipo, cria um cartão extra
+//    Ingressos · seguro → Seguro · pacote (aéreo + hospedagem) → Pacote. Sem cartão do tipo, cria um cartão extra
 //    (_extraCards), como o "+ Adicionar documento" da página.
 //  Os arquivos ficam PÚBLICOS (repo roteiros, como os que o cliente anexa).
 //
@@ -39,6 +39,8 @@ const CATEGORIAS = {
   locacao:    { re: /locac|aluguel|carro|veicul/, titulo: 'Locação de carro', icon: '🚗', depois: 'transporte' },
   passeio:    { re: /ingresso|passeio|atrac|ticket/, titulo: 'Ingressos', icon: '🎟️' },
   seguro:     { re: /seguro/, titulo: 'Seguro Viagem', icon: '🛡️' },
+  // Pacote (aéreo + hospedagem do concierge): o voucher costuma trazer os dois, então tem cartão próprio
+  pacote:     { re: /pacote/, titulo: 'Pacote (aéreo + hospedagem)', icon: '📦' },
   outro:      { re: /^reservas?$/, titulo: 'Reservas', icon: '📎' },
 };
 
@@ -50,6 +52,7 @@ function categoriaDaReserva(r) {
   if (t === 'carro' || t === 'locacao') return 'locacao';
   if (t === 'passeio') return 'passeio';
   if (t === 'seguro') return 'seguro';
+  if (t === 'pacote') return 'pacote';
   return 'outro';
 }
 
@@ -102,6 +105,7 @@ function nomeDescritivo(r) {
     transfer: r.origem, trem: [r.origem, r.destino].filter(Boolean).join(' - '), onibus: [r.origem, r.destino].filter(Boolean).join(' - '),
     ferry: [r.origem, r.destino].filter(Boolean).join(' - '), carro: r.locadora, locacao: r.locadora,
     passeio: r.passeioNome, seguro: r.seguradora,
+    pacote: ['Pacote', r.pacoteOperadora, r.origem && r.destino ? r.origem + '-' + r.destino : ''].filter(Boolean).join(' '),
   }[String(r.tipo || '').toLowerCase()];
   return String(partes || r.tipo || 'Reserva').trim() || 'Reserva';
 }
