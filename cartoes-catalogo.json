@@ -7,9 +7,9 @@
       "observacao": "Alíquota federal aplicada a todos os cartões. O que varia por cartão é se o emissor absorve o custo (campo iof_isento).",
       "fonte": "https://www.c6bank.com.br/blog/como-calcular-iof"
     },
-    "atualizado_em": "2026-11-23",
+    "atualizado_em": "2026-11-30",
     "total": 143,
-    "validado_em": "2026-11-23",
+    "validado_em": "2026-11-30",
     "emissores_normalizados_em": "2026-07-28",
     "regra_emissor": "Emissor gravado como nome comercial curto. Novas importações devem seguir a mesma normalização.",
     "coletor": "coletar-cartoes.js",
@@ -1121,22 +1121,22 @@
       "isencao": {
         "tipo": "gasto_mensal",
         "valor": 15000,
-        "regra": "A parcela mensal da anuidade do titular e dos adicionais é zerada automaticamente ao atingir R$ 15 mil em compras no crédito no mês. Alternativamente, mantendo investimentos no BB a partir de R$ 250 mil, o desconto automático na parcela é aplicado mesmo sem atingir o gasto mensal."
+        "regra": "A parcela mensal da anuidade do titular e dos adicionais é zerada automaticamente ao atingir R$ 15 mil em compras no crédito no mês. Alternativamente, mantendo investimentos no BB a partir de R$ 250 mil, o desconto automático na parcela ocorre mesmo sem atingir o gasto mínimo."
       },
       "renda_minima": null,
-      "requisito_acesso": "Cartão oferecido a clientes do segmento Private do Banco do Brasil",
+      "requisito_acesso": "Cartão destinado a clientes Private/Estilo do Banco do Brasil, conforme classificação do Clube de Benefícios (Clube Mais Que Digital I e II).",
       "adicionais_gratis": 0,
       "pontos": {
         "nacional": 2.2,
         "internacional": 3,
         "unidade": "pts/USD",
-        "observacao": "Até 3 pontos por US$1,00 em compras internacionais e 2,2 pontos por US$1,00 em compras nacionais, acumulados no Programa Benefícios BB."
+        "observacao": "Pontos acumulados no programa Benefícios BB são convertidos automaticamente para Livelo, podendo o cliente optar por Dotz, Investimento ou Cashback em vez de pontos."
       },
       "cashback": {
         "percentual": 1,
-        "regra": "Opção de cashback de 1% sobre o valor gasto, creditado diretamente na conta corrente em até três dias úteis após o pagamento da fatura, como alternativa à pontuação ou ao investimento."
+        "regra": "Opção alternativa aos pontos: retorno de 1% direto na conta corrente, com crédito disponível em até três dias úteis após o pagamento da fatura."
       },
-      "programa_proprio": "Programa Benefícios BB",
+      "programa_proprio": "Benefícios BB",
       "transfere_para": [
         "Livelo",
         "Dotz"
@@ -1147,83 +1147,67 @@
       "salas_vip": [
         {
           "programa": "Priority Pass",
-          "regra": "2 acessos gratuitos por ano às Salas VIP do programa Priority Pass (benefício flexível da Plataforma Elo Flex)."
+          "regra": "2 acessos gratuitos por ano, contando titular e acompanhantes no total de acessos."
         }
       ],
       "beneficios_banco": [
         {
-          "titulo": "Múltiplas opções de recompensa",
-          "descricao": "O cliente pode escolher entre acumular pontos no Programa Benefícios BB, receber cashback de 1% na conta corrente ou aplicar 1% em fundo de investimento de renda fixa, podendo alternar a escolha quando quiser."
-        },
-        {
-          "titulo": "Isenção de anuidade por gasto ou investimento",
-          "descricao": "Zera a parcela mensal da anuidade atingindo R$ 15 mil em compras no crédito ou mantendo R$ 250 mil em investimentos no BB."
+          "titulo": "Escolha entre Pontos, Cashback ou Investimento",
+          "descricao": "O cliente pode alternar entre acumular pontos Livelo/Dotz, receber 1% de cashback na conta corrente ou 1% de retorno em fundo de investimento de renda fixa, conforme o momento de vida."
         },
         {
           "titulo": "Plataforma Elo Flex",
-          "descricao": "Acesso a 9 benefícios, sendo 3 fixos e 6 flexíveis, que podem ser personalizados conforme a necessidade do portador."
+          "descricao": "Acesso a 9 benefícios, sendo 3 fixos e 6 flexíveis, que podem ser personalizados pelo portador."
         },
         {
           "titulo": "Sala VIP Priority Pass",
-          "descricao": "2 acessos gratuitos por ano às salas VIP do programa Priority Pass, benefício flexível da plataforma Elo Flex."
+          "descricao": "2 acessos gratuitos por ano às salas VIP do programa Priority Pass."
         },
         {
-          "titulo": "Conversão automática para Livelo ou Dotz",
-          "descricao": "Pontos acumulados no Programa Benefícios BB são convertidos automaticamente em Livelo, com opção de mudança para Dotz."
+          "titulo": "Isenção 'Usou, Zerou'",
+          "descricao": "Zera automaticamente a parcela mensal da anuidade do titular e adicionais ao atingir R$ 15 mil em compras no crédito no mês."
         },
         {
-          "titulo": "Cartão múltiplo débito/crédito",
-          "descricao": "Para correntistas do BB, o cartão funciona tanto como débito quanto crédito, facilitando o uso em viagens e no dia a dia."
+          "titulo": "Desconto por investimento",
+          "descricao": "Clientes com R$ 250 mil ou mais investidos no BB recebem desconto automático na anuidade, mesmo sem atingir o gasto mensal mínimo."
         }
       ],
       "link_solicitacao": "https://www.bb.com.br/site/private/cartoes/ourocard-elo-nanquim/",
-      "nota_curadoria": "A anuidade de R$ 1.056,00 é cobrada em 12x de R$ 88,00, com possibilidade de isenção total mantendo gasto mínimo de R$ 15 mil/mês no crédito ou R$ 250 mil investidos no BB. O acesso a salas VIP via Priority Pass é limitado a apenas 2 acessos gratuitos por ano, bem menor que cartões concorrentes de categoria semelhante. Não há confirmação oficial de renda mínima exigida nem de spread/IOF específicos para este cartão nas fontes analisadas.",
+      "nota_curadoria": "A anuidade de R$ 1.056/ano (12x R$ 88) pode ser zerada com gasto mensal de R$ 15 mil no crédito ou mantendo R$ 250 mil investidos no BB, mas são condições recorrentes, não isenção permanente. O cartão é voltado a clientes Private/Estilo, e a pontuação pode ser convertida livremente entre Livelo, Dotz, cashback ou investimento. O acesso a salas VIP é limitado a 2 por ano via Priority Pass, valor mais baixo que concorrentes premium de outras bandeiras.",
       "procedencia": {
         "anuidade": "https://www.bb.com.br/site/private/cartoes/ourocard-elo-nanquim/",
         "anuidade_parcelas": "https://www.bb.com.br/site/private/cartoes/ourocard-elo-nanquim/",
         "isencao": "https://www.bb.com.br/site/private/cartoes/ourocard-elo-nanquim/",
-        "adicionais_gratis": "https://www.bb.com.br/site/private/cartoes/ourocard-elo-nanquim/",
+        "requisito_acesso": "https://www.bb.com.br/pbb/pagina-inicial/clube-de-beneficios/vantagens-financeiras",
         "pontos": "https://www.bb.com.br/site/private/cartoes/ourocard-elo-nanquim/",
         "cashback": "https://www.bb.com.br/site/private/cartoes/ourocard-elo-nanquim/",
-        "salas_vip": "https://www.bb.com.br/site/private/cartoes/ourocard-elo-nanquim/",
         "transfere_para": "https://www.bb.com.br/site/private/cartoes/ourocard-elo-nanquim/",
+        "salas_vip": "https://www.bb.com.br/site/private/cartoes/ourocard-elo-nanquim/",
+        "adicionais_gratis": "https://www.bb.com.br/site/private/cartoes/ourocard-elo-nanquim/",
         "spread": "planilha:cartoes-premium-comparativo.xlsx",
-        "iof": "planilha:cartoes-premium-comparativo.xlsx",
-        "requisito_acesso": "https://www.bb.com.br/pbb/pagina-inicial/clube-de-beneficios/vantagens-financeiras"
+        "iof": "planilha:cartoes-premium-comparativo.xlsx"
       },
       "fontes": [
         "https://www.bb.com.br/site/private/cartoes/ourocard-elo-nanquim/",
         "https://www.bb.com.br/docs/pub/trf/tarifasPF.pdf",
+        "https://www.bb.com.br/pbb/pagina-inicial/voce/produtos-e-servicos/cartoes/beneficios/beneficios-ourocard",
+        "https://www.bb.com.br/pbb/pagina-inicial/clube-de-beneficios/vantagens-financeiras",
         "https://www.bb.com.br/docs/pub/siteEsp/dicar/dwn/CartoesAnuidade.pdf",
-        "planilha:cartoes-premium-comparativo.xlsx",
-        "https://www.bb.com.br/pbb/pagina-inicial/clube-de-beneficios/vantagens-financeiras"
+        "planilha:cartoes-premium-comparativo.xlsx"
       ],
-      "verificado_em": "2026-11-23",
+      "verificado_em": "2026-11-30",
       "campos_pendentes": [
         "renda_minima"
       ],
       "campos_rejeitados": [],
       "campos_preservados": [
+        "adicionais_gratis",
         "iof",
-        "requisito_acesso",
+        "link_solicitacao",
         "spread",
         "validade_pontos"
       ],
-      "bandeira_ref": "elo-flex",
-      "conflitos": [
-        {
-          "campo": "adicionais_gratis",
-          "antes": 6,
-          "depois": 0,
-          "variacao_pct": -100,
-          "fonte_antes": "planilha:cartoes-premium-comparativo.xlsx",
-          "fonte_depois": "https://www.bb.com.br/site/private/cartoes/ourocard-elo-nanquim/",
-          "valor_mantido": "depois",
-          "motivo": null,
-          "detectado_em": "2026-11-23",
-          "resolvido": false
-        }
-      ]
+      "bandeira_ref": "elo-flex"
     },
     {
       "slug": "bb-mastercard-black",
@@ -1360,22 +1344,22 @@
       "isencao": {
         "tipo": "gasto_mensal",
         "valor": 15000,
-        "regra": "Zera automaticamente a parcela mensal da anuidade do titular e dos adicionais ao atingir R$ 15 mil em compras no crédito no mês. Alternativamente, mantendo investimentos no BB a partir de R$ 250 mil, o desconto automático na parcela é concedido mesmo sem atingir o gasto mínimo mensal. Pagamentos de contas, parcelas de anuidade, proteção ouro, saques na função crédito, encargos, taxas e tarifas não entram no cálculo do gasto."
+        "regra": "Isenção automática da parcela mensal da anuidade do titular e dos adicionais ao atingir R$ 15.000 em compras na função crédito no mês; alternativamente, quem mantém a partir de R$ 250.000 em investimentos no BB recebe o desconto automático mesmo sem atingir o gasto mínimo. Pagamentos de contas, parcelas de anuidade, proteção ouro, saques, encargos, taxas e tarifas não entram no cálculo."
       },
       "renda_minima": null,
-      "requisito_acesso": "Cartão oferecido por convite a um seleto grupo de clientes do Banco do Brasil.",
-      "adicionais_gratis": 6,
+      "requisito_acesso": "Cartão oferecido pelo Banco do Brasil a um seleto grupo de convidados.",
+      "adicionais_gratis": 0,
       "pontos": {
-        "nacional": null,
-        "internacional": null,
+        "nacional": 2,
+        "internacional": 2,
         "unidade": "pts/USD",
-        "observacao": "Na função crédito, cada 1 dólar (ou equivalente em reais) pago na fatura gera 2 pontos no programa Ponto pra Você; na função débito, 2 pontos a cada 2 dólares gastos, conforme manual do cartão."
+        "observacao": "Compras na função crédito geram 2 pontos a cada 1 dólar (ou equivalente em reais) pago na fatura, no Programa Ponto pra Você."
       },
       "cashback": {
         "percentual": 1,
         "regra": "1% do valor gasto retorna direto na conta corrente, disponível em até três dias úteis após o pagamento da fatura, como alternativa à pontuação."
       },
-      "programa_proprio": "Ponto pra Você",
+      "programa_proprio": "Benefícios BB",
       "transfere_para": [
         "Livelo",
         "Dotz"
@@ -1386,87 +1370,85 @@
       "salas_vip": [
         {
           "programa": "Visa Airport Companion (VAC)",
-          "regra": "4 acessos gratuitos por ano, custeados pelo Banco do Brasil, para titular e acompanhantes, via QR Code pelo aplicativo VAC."
+          "regra": "4 acessos gratuitos por ano custeados pelo BB, contabilizando titular e acompanhantes; acesso somente via QR Code pelo aplicativo VAC."
         }
       ],
       "beneficios_banco": [
         {
-          "titulo": "Escolha entre pontos, cashback ou investimento",
-          "descricao": "O cliente pode converter os gastos em pontos no programa de relacionamento, cashback (desconto na fatura) ou investimento, podendo trocar a opção quando quiser pelo app BB."
+          "titulo": "Visa Concierge / Visa Digital Concierge",
+          "descricao": "Serviço de concierge disponível para auxílio em reservas, compras e informações durante viagens."
         },
         {
-          "titulo": "Desconto na anuidade da 2ª bandeira",
-          "descricao": "Mantendo o Ourocard Visa Infinite ativo, o cliente tem até 90% de desconto na anuidade do Ourocard Elo Nanquim ou 80% de desconto na anuidade do Ourocard Mastercard Black."
+          "titulo": "Visa Luxury Hotel Collection",
+          "descricao": "Acesso a coleção de hotéis de luxo com benefícios exclusivos para portadores do cartão."
         },
         {
-          "titulo": "Sala VIP Visa Airport Companion (VAC)",
-          "regra": "4 acessos gratuitos por ano em salas VIP de aeroportos pelo aplicativo VAC.",
-          "descricao": "4 acessos gratuitos por ano em salas VIP de aeroportos pelo aplicativo VAC."
+          "titulo": "Seguro de emergência médica internacional",
+          "descricao": "Cobertura médica em viagens internacionais via Visa Médico Online, atendendo às exigências do Tratado de Schengen."
         },
         {
-          "titulo": "Visa Concierge e Visa Luxury Hotel Collection",
-          "descricao": "Serviço de concierge 24h e acesso a tarifas e benefícios exclusivos em hotéis de luxo parceiros da Visa."
-        },
-        {
-          "titulo": "Seguro de acidentes de viagem",
-          "descricao": "Cobertura de até US$ 1 milhão ao pagar integralmente a passagem (aérea, marítima ou terrestre) com o cartão na função crédito, extensível a cônjuge e filhos dependentes."
+          "titulo": "Desconto na anuidade da segunda bandeira",
+          "descricao": "Mantendo o Ourocard Visa Infinite ativo, o cliente tem 90% de desconto na anuidade do Ourocard Elo Nanquim ou 80% no Ourocard Mastercard Black."
         },
         {
           "titulo": "Seguro de aluguel de automóveis",
-          "descricao": "Cobertura contra roubo ou danos ao veículo alugado e pago integralmente com o Ourocard Visa Infinite na função crédito."
+          "descricao": "Cobertura contra roubo ou danos ao veículo alugado quando o pagamento é feito com o cartão na função crédito."
+        },
+        {
+          "titulo": "Indenização por perda de bagagem",
+          "descricao": "Indenização de até 1,2 mil dólares em caso de extravio de bagagem durante viagens realizadas com o cartão."
         }
       ],
       "link_solicitacao": "https://www.bb.com.br/site/pra-voce/cartoes-de-credito/todos-os-cartoes/ourocard-visa-infinite/",
-      "nota_curadoria": "A anuidade de R$ 996,00 (12x R$ 83,00) pode ser totalmente zerada mês a mês com gasto de R$ 15 mil no crédito ou mantendo R$ 250 mil investidos no BB, mas pagamentos de contas, saques e encargos não contam para esse cálculo. O cartão é de acesso restrito, oferecido por convite, e a Sala VIP é limitada a 4 acessos gratuitos/ano via VAC (o Lounge Key ilimitado é exclusivo do Ourocard Visa Altus, superior ao Infinite). A pontuação exata em pts/USD e eventuais condições de renda mínima não estão detalhadas nas fontes oficiais consultadas, exigindo confirmação com o gerente de relacionamento.",
+      "nota_curadoria": "A anuidade de R$ 996,00 (12x R$ 83,00) pode ser totalmente zerada com R$ 15 mil/mês em compras ou R$ 250 mil investidos no BB, mas atenção: adicionais custam 50% da anuidade do titular, não são gratuitos. O cartão é descrito como de acesso restrito a convidados, sem renda mínima divulgada publicamente. A sala VIP gratuita é limitada a 4 acessos/ano via Visa Airport Companion, bem inferior ao Lounge Key ilimitado do Ourocard Altus; pontuação em dólar (Ponto pra Você) consta apenas em manual antigo, sem confirmação de atualização para o programa Benefícios BB atual.",
+      "procedencia": {
+        "anuidade": "https://www.bb.com.br/site/pra-voce/cartoes-de-credito/todos-os-cartoes/ourocard-visa-infinite/",
+        "anuidade_parcelas": "https://www.bb.com.br/site/pra-voce/cartoes-de-credito/todos-os-cartoes/ourocard-visa-infinite/",
+        "isencao": "https://www.bb.com.br/site/pra-voce/cartoes-de-credito/todos-os-cartoes/ourocard-visa-infinite/",
+        "requisito_acesso": "https://www.bb.com.br/site/pra-voce/cartoes-de-credito/todos-os-cartoes/ourocard-visa-infinite/",
+        "adicionais_gratis": "https://www.bb.com.br/site/pra-voce/cartoes-de-credito/todos-os-cartoes/ourocard-visa-infinite/",
+        "pontos": "https://www.bb.com.br/docs/pub/siteEsp/dicar/dwn/livreto220210.pdf",
+        "transfere_para": "https://www.bb.com.br/pbb/pagina-inicial/voce/produtos-e-servicos/cartoes/beneficios/beneficios-ourocard",
+        "salas_vip": "https://www.bb.com.br/docs/pub/siteEsp/dicar/dwn/CartoesBandeira.pdf",
+        "cashback": "https://www.bb.com.br/site/pra-voce/cartoes-de-credito/todos-os-cartoes/ourocard-visa-infinite/",
+        "spread": "planilha:cartoes-premium-comparativo.xlsx",
+        "iof": "https://www.bb.com.br/site/pra-voce/cartoes-de-credito/todos-os-cartoes/ourocard-visa-infinite/"
+      },
       "fontes": [
         "https://www.bb.com.br/docs/pub/trf/tarifasPF.pdf",
         "https://www.bb.com.br/docs/pub/siteEsp/dicar/dwn/CartoesBandeira.pdf",
+        "https://www.bb.com.br/pbb/pagina-inicial/voce/produtos-e-servicos/cartoes/beneficios/beneficios-ourocard",
         "https://www.bb.com.br/site/pra-voce/cartoes-de-credito/todos-os-cartoes/ourocard-visa-infinite/",
         "https://www.bb.com.br/docs/pub/siteEsp/dicar/dwn/livreto220210.pdf",
         "https://www.bb.com.br/docs/pub/siteEsp/dicar/dwn/CartoesAnuidade.pdf",
         "planilha:cartoes-premium-comparativo.xlsx"
       ],
-      "verificado_em": "2026-11-16",
-      "procedencia": {
-        "anuidade": "https://www.bb.com.br/site/pra-voce/cartoes-de-credito/todos-os-cartoes/ourocard-visa-infinite/",
-        "anuidade_parcelas": "https://www.bb.com.br/site/pra-voce/cartoes-de-credito/todos-os-cartoes/ourocard-visa-infinite/",
-        "isencao": "https://www.bb.com.br/site/pra-voce/cartoes-de-credito/todos-os-cartoes/ourocard-visa-infinite/",
-        "adicionais_gratis": "planilha:cartoes-premium-comparativo.xlsx",
-        "pontos": "https://www.bb.com.br/docs/pub/siteEsp/dicar/dwn/livreto220210.pdf",
-        "cashback": "https://www.bb.com.br/site/pra-voce/cartoes-de-credito/todos-os-cartoes/ourocard-visa-infinite/",
-        "spread": "planilha:cartoes-premium-comparativo.xlsx",
-        "iof": "https://www.bb.com.br/site/pra-voce/cartoes-de-credito/todos-os-cartoes/ourocard-visa-infinite/",
-        "salas_vip": "https://www.bb.com.br/docs/pub/siteEsp/dicar/dwn/CartoesBandeira.pdf",
-        "transfere_para": "https://www.bb.com.br/site/pra-voce/cartoes-de-credito/todos-os-cartoes/ourocard-visa-infinite/",
-        "requisito_acesso": "https://www.bb.com.br/site/pra-voce/cartoes-de-credito/todos-os-cartoes/ourocard-visa-infinite/"
-      },
+      "verificado_em": "2026-11-30",
       "campos_pendentes": [
         "renda_minima"
       ],
-      "campos_rejeitados": [
-        "anuidade",
-        "anuidade_parcelas",
-        "isencao",
-        "pontos",
-        "requisito_acesso",
-        "salas_vip",
-        "transfere_para"
-      ],
+      "campos_rejeitados": [],
       "campos_preservados": [
-        "adicionais_gratis",
-        "anuidade",
-        "anuidade_parcelas",
         "cashback",
         "iof",
-        "isencao",
-        "pontos",
-        "requisito_acesso",
-        "salas_vip",
         "spread",
-        "transfere_para",
         "validade_pontos"
       ],
-      "bandeira_ref": "visa-infinite"
+      "bandeira_ref": "visa-infinite",
+      "conflitos": [
+        {
+          "campo": "adicionais_gratis",
+          "antes": 6,
+          "depois": 0,
+          "variacao_pct": -100,
+          "fonte_antes": "planilha:cartoes-premium-comparativo.xlsx",
+          "fonte_depois": "https://www.bb.com.br/site/pra-voce/cartoes-de-credito/todos-os-cartoes/ourocard-visa-infinite/",
+          "valor_mantido": "depois",
+          "motivo": null,
+          "detectado_em": "2026-11-30",
+          "resolvido": false
+        }
+      ]
     },
     {
       "slug": "inter-win",
@@ -7147,9 +7129,8 @@
       "anuidade_parcelas": 12,
       "isencao": {
         "tipo": "gasto_anual",
-        "valor": 120000,
-        "regra": "No primeiro ano, a redução de anuidade depende dos gastos acumulados em 90 dias após o desbloqueio: até R$29.999,99 sem desconto, de R$30.000 a R$59.999,99 50% de desconto, e a partir de R$60.000 isenção total. Na renovação, considera-se o gasto acumulado em 365 dias no cartão: até R$119.999,99 sem desconto, de R$120.000 a R$239.999,99 50% de desconto, e a partir de R$240.000 isenção total. Alternativamente, há isenção por volume de investimentos mínimo de R$3.000.000,00 nas contas do titular no Itaú.",
-        "regra_detalhe": null
+        "valor": 240000,
+        "regra": "Isenção/redução da anuidade conforme gastos acumulados: nos primeiros 90 dias após o desbloqueio, gastos até R$29.999 = 0% de desconto, de R$30.000 a R$59.999,99 = 50%, a partir de R$60.000 = 100% de desconto no primeiro período de 12 meses. Para a renovação (gastos em 365 dias), até R$119.999 = 0%, de R$120.000 a R$239.999,99 = 50%, a partir de R$240.000 = 100% de desconto. Alternativamente, a isenção pode ser obtida por volume de investimentos médio mensal no Itaú (mínimo de R$3.000.000,00), considerando saldo em conta investimento, fundos, poupança Personnalité, previdência privada, CDB, ações Itaú/Itaúsa e custódia na Itaú Corretora; a redução não é vitalícia e é reavaliada mensalmente."
       },
       "renda_minima": null,
       "requisito_acesso": "Cartão exclusivo para clientes do segmento Itaú Personnalité",
@@ -7217,14 +7198,14 @@
         }
       ],
       "link_solicitacao": "https://www.itau.com.br/personnalite/cartoes/cartao-de-credito-latam-pass-visa-infinite",
-      "nota_curadoria": "A anuidade do cartão não foi encontrada em documento público específico; apenas as regras de isenção foram localizadas, exigindo gastos elevados (até R$240 mil/ano) ou investimentos mínimos de R$3 milhões no Itaú Personnalité, o que torna a isenção de difícil acesso para a maioria dos clientes. O IOF de 4,38% citado é a alíquota geral informada pelo Itaú para compras internacionais no cartão de crédito, não específica deste produto. Dados sobre pontuação, salas VIP, renda mínima e benefícios de viagem não constam nas fontes oficiais consultadas e foram deixados em branco para evitar suposições.",
+      "nota_curadoria": "A única fonte oficial disponível trata exclusivamente das regras de isenção/redução de anuidade do Personnalité LATAM Pass Visa Infinite, que pode ser obtida por gasto acumulado (90 dias iniciais e depois 365 dias para renovação) ou por volume de investimentos de R$3 milhões no Itaú. Não há dados confirmados sobre valor da anuidade cheia, renda mínima, pontuação, salas VIP ou benefícios do cartão nesta fonte, por isso esses campos ficaram em branco para evitar suposições.",
       "procedencia": {
         "isencao": "https://www.itau.com.br/content/dam/itau/personalite/cartoes/pdf/condicoes-de-isencao-de-anuidade-cartoes-personnalite-vigente-abr-2021.pdf",
-        "iof": "https://blog.itau.com.br/artigos/taxa-de-cambio",
         "anuidade": "https://www.itau.com.br/personnalite/cartoes/cartao-de-credito-latam-pass-visa-infinite",
         "anuidade_parcelas": "https://www.itau.com.br/personnalite/cartoes/cartao-de-credito-latam-pass-visa-infinite",
         "adicionais_gratis": "https://www.itau.com.br/personnalite/cartoes",
         "pontos": "https://www.itau.com.br/personnalite/cartoes/cartao-de-credito-latam-pass-visa-infinite",
+        "iof": "https://blog.itau.com.br/artigos/taxa-de-cambio",
         "salas_vip": "https://www.itau.com.br/personnalite/cartoes/cartao-de-credito-latam-pass-visa-infinite",
         "transfere_para": "https://www.itau.com.br/personnalite/cartoes/cartao-de-credito-latam-pass-visa-infinite",
         "requisito_acesso": "https://www.itau.com.br/content/dam/itau/personalite/cartoes/pdf/condicoes-de-isencao-de-anuidade-cartoes-personnalite-vigente-abr-2021.pdf",
@@ -7233,13 +7214,13 @@
         "link_solicitacao": "https://www.itau.com.br/personnalite/cartoes/cartao-de-credito-latam-pass-visa-infinite"
       },
       "fontes": [
-        "https://blog.itau.com.br/artigos/taxa-de-cambio",
         "https://www.itau.com.br/content/dam/itau/personalite/cartoes/pdf/condicoes-de-isencao-de-anuidade-cartoes-personnalite-vigente-abr-2021.pdf",
         "https://www.itau.com.br/personnalite/cartoes",
         "https://www.itau.com.br/personnalite/cartoes/cartao-de-credito-latam-pass-visa-infinite",
-        "https://www.itau.com.br/cartoes/escolha/g/latam-pass-visa-infinite/"
+        "https://www.itau.com.br/cartoes/escolha/g/latam-pass-visa-infinite/",
+        "https://blog.itau.com.br/artigos/taxa-de-cambio"
       ],
-      "verificado_em": "2026-11-23",
+      "verificado_em": "2026-11-30",
       "campos_pendentes": [
         "cashback",
         "renda_minima",
@@ -7251,8 +7232,10 @@
         "anuidade",
         "anuidade_parcelas",
         "beneficios_banco",
+        "iof",
         "link_solicitacao",
         "pontos",
+        "programa_proprio",
         "requisito_acesso",
         "salas_vip",
         "transfere_para",
@@ -7263,14 +7246,14 @@
       "conflitos": [
         {
           "campo": "isencao.valor",
-          "antes": 240000,
-          "depois": 120000,
-          "variacao_pct": -50,
+          "antes": 120000,
+          "depois": 240000,
+          "variacao_pct": 100,
           "fonte_antes": "https://www.itau.com.br/content/dam/itau/personalite/cartoes/pdf/condicoes-de-isencao-de-anuidade-cartoes-personnalite-vigente-abr-2021.pdf",
           "fonte_depois": "https://www.itau.com.br/content/dam/itau/personalite/cartoes/pdf/condicoes-de-isencao-de-anuidade-cartoes-personnalite-vigente-abr-2021.pdf",
           "valor_mantido": "depois",
           "motivo": null,
-          "detectado_em": "2026-11-23",
+          "detectado_em": "2026-11-30",
           "resolvido": false
         }
       ]
@@ -8799,20 +8782,20 @@
       "isencao": {
         "tipo": "gasto_mensal",
         "valor": 8000,
-        "regra": "Isenção da mensalidade de R$89 ao gastar acima de R$8 mil por mês no cartão de crédito, ou enquanto possuir R$50 mil investidos ou guardados no Nubank."
+        "regra": "Isenção da mensalidade de R$89 para quem gasta acima de R$8 mil por mês no cartão de crédito ou mantém R$50 mil investidos ou guardados no Nubank; caso contrário, cobra-se R$89/mês."
       },
       "renda_minima": null,
-      "requisito_acesso": "Não há regra de renda mínima, mas o Nubank realiza uma análise de crédito automática no cadastro e mensalmente para disponibilização e manutenção do cartão.",
+      "requisito_acesso": "Não há regra de renda mínima fixa; o acesso depende de análise de crédito feita automaticamente no cadastro e revisada mensalmente para clientes atuais.",
       "adicionais_gratis": 1,
       "pontos": {
         "nacional": 2.2,
         "internacional": 2.2,
         "unidade": "pts/USD",
-        "observacao": "2,2 pontos por dólar gasto em compras no crédito; 9 pontos por dólar em reservas pelo Nu Viagens."
+        "observacao": "Acumule a partir de 2,2 pontos por dólar gasto em compras no crédito; no Nu Viagens o ganho sobe para 9 pontos por dólar gasto em passagens aéreas e hotéis."
       },
       "cashback": {
         "percentual": 1.25,
-        "regra": "1,25% de cashback sobre compras no crédito (ou via NuPay no crédito), calculado em reais; não se aplica a saques, estornos, boletos, PIX, seguros, assinaturas e mensalidade do Ultravioleta. Limite de resgate de R$7.500 por modalidade/mês."
+        "regra": "Cada R$1,00 gasto no crédito ou via NuPay gera R$0,0125 (1,25%) de cashback, calculado em reais; não há cashback em saques, pagamentos de boletos/PIX, tributos, seguros, assinaturas ou na própria mensalidade do Ultravioleta."
       },
       "programa_proprio": "Modo Pontos e Cashback / Modo LATAM Pass",
       "transfere_para": [
@@ -8827,53 +8810,57 @@
       "salas_vip": [
         {
           "programa": "Priority Pass",
-          "regra": "4 visitas gratuitas por ano, válidas para titular e acompanhantes, em mais de 1.700 salas VIP pelo mundo."
+          "regra": "4 visitas gratuitas por ano (titular e acompanhantes) a mais de 1.700 Salas VIP da rede Priority Pass ao redor do mundo."
         },
         {
           "programa": "Nubank Ultravioleta Lounge",
-          "regra": "Acesso ilimitado e gratuito ao lounge próprio no Terminal 3 do Aeroporto de Guarulhos para titular e família, mediante geração de Ultravioleta Pass."
+          "regra": "Acesso ilimitado e gratuito ao espaço exclusivo no Terminal 3 do Aeroporto de Guarulhos para titular e acompanhantes, até 3 horas antes do voo internacional."
+        },
+        {
+          "programa": "Lounge Key",
+          "regra": "Acesso disponível mediante pagamento de tarifa por uso, não reembolsável."
         }
       ],
       "beneficios_banco": [
         {
           "titulo": "Nu Viagens",
-          "descricao": "9 pontos por dólar ou 5% de cashback em passagens aéreas e hotéis comprados pelo app, com proteção de preço e Seguro Viagem Ultravioleta incluso."
+          "descricao": "Compra de passagens aéreas e hotéis pelo app com 9 pontos por dólar gasto ou 5% de cashback, além de proteção contra variação de preços e seguro viagem incluso."
         },
         {
-          "titulo": "Conta Global Ultravioleta",
-          "descricao": "Em parceria com a Wise, permite gerenciar saldo em reais, dólar, euro e mais de 40 moedas com spread zero."
+          "titulo": "Conta Global",
+          "descricao": "Em parceria com a Wise, oferece spread zero e gerenciamento de saldo em mais de 40 moedas diretamente pelo app."
         },
         {
           "titulo": "eSIM Internacional de Viagem",
-          "descricao": "10GB de internet gratuitos em mais de 150 países, com renovação automática a cada 365 dias."
-        },
-        {
-          "titulo": "Cartão adicional Black",
-          "descricao": "Cartão adicional sem custo que compartilha os benefícios Mastercard Black e gera pontos/cashback para o titular."
+          "descricao": "10GB de internet gratuitos com conexão em mais de 150 países, com renovação após 365 dias."
         },
         {
           "titulo": "NuTag",
-          "descricao": "Duas tags gratuitas de pedágio e estacionamento, sem mensalidade, com cobrança direto na fatura do Ultravioleta."
+          "descricao": "Duas tags gratuitas de pedágio e estacionamento, sem mensalidade, com cobrança direta na fatura do cartão."
         },
         {
-          "titulo": "Concierge de experiências",
-          "descricao": "Assistente pessoal 24h para auxiliar em viagens, eventos e experiências, incluído nos benefícios Mastercard Black."
+          "titulo": "Caixinha Turbo",
+          "descricao": "Rendimento de 120% do CDI para investimentos de até R$10 mil, exclusivo para clientes Ultravioleta."
+        },
+        {
+          "titulo": "Carteiras Digitais",
+          "descricao": "Cartão Black disponível para uso em Apple Pay, Google Pay e Samsung Pay, gerando pontos ou cashback normalmente."
         }
       ],
       "link_solicitacao": "https://nubank.com.br/ultravioleta",
-      "nota_curadoria": "A mensalidade de R$89 só é isenta com gasto mensal acima de R$8 mil ou R$50 mil investidos/guardados no Nubank — fique atento pois não é regra de renda mínima para aprovação, e sim análise de crédito automática. O cartão tem forte apelo para viagens internacionais, com IOF zero, spread de 3,5%, 4 acessos Priority Pass/ano e lounge próprio ilimitado em Guarulhos. A quantidade de cartões adicionais gratuitos não é explicitada nas fontes, apenas que há isenção de custo para solicitar um adicional.",
+      "nota_curadoria": "A mensalidade de R$89 (R$1.068/ano) só é isenta com gasto mensal acima de R$8 mil ou R$50 mil investidos/guardados no Nu — fique atento porque clientes antigos tiveram período de transição com regras mais brandas (R$49/mês e gasto de R$5 mil) até agosto de 2026. Não há renda mínima formal, mas o acesso passa por análise de crédito automática, inclusive mensal para clientes já ativos. O cartão se destaca para viagens internacionais com IOF zero, spread de 3,5% e pontuação em dólar, mas a real vantagem de pontos (2,2 pts/USD) ou cashback (1,25%) deve ser comparada caso a caso, já que o cliente escolhe apenas um modo por vez.",
       "procedencia": {
-        "anuidade": "https://nubank.com.br/ultravioleta",
-        "anuidade_parcelas": "https://nubank.com.br/ultravioleta",
+        "anuidade": "https://nubank.com.br/ultravioleta/cartao-black",
+        "anuidade_parcelas": "https://nubank.com.br/ultravioleta/cartao-black",
         "isencao": "https://nubank.com.br/ultravioleta/cartao-black",
         "requisito_acesso": "https://nubank.com.br/ultravioleta",
+        "adicionais_gratis": "https://nubank.com.br/ultravioleta/cartao-black",
         "pontos": "https://nubank.com.br/ultravioleta/cartao-black/pontos-cashback",
         "cashback": "https://nubank.com.br/contratos/termos-e-condicoes-nubank-ultravioleta",
-        "transfere_para": "https://nubank.com.br/ultravioleta/cartao-black/pontos-cashback",
         "spread": "https://nubank.com.br/ultravioleta/cartao-black",
         "iof": "https://nubank.com.br/ultravioleta/cartao-black",
         "salas_vip": "https://nubank.com.br/contratos/termos-e-condicoes-nubank-ultravioleta",
-        "adicionais_gratis": "https://nubank.com.br/ultravioleta/cartao-black"
+        "transfere_para": "https://nubank.com.br/ultravioleta/cartao-black/pontos-cashback"
       },
       "fontes": [
         "https://nubank.com.br/ultravioleta/cartao-black",
@@ -8883,13 +8870,13 @@
         "https://nubank.com.br/ultravioleta/beneficios",
         "https://nubank.com.br/ultravioleta/cartao-black/pontos-cashback"
       ],
-      "verificado_em": "2026-11-23",
+      "verificado_em": "2026-11-30",
       "campos_pendentes": [
         "renda_minima"
       ],
       "campos_rejeitados": [],
       "campos_preservados": [
-        "adicionais_gratis"
+        "validade_pontos"
       ],
       "bandeira_ref": "mastercard-black"
     },
@@ -9104,37 +9091,37 @@
       "salas_vip": [
         {
           "programa": "LoungeKey",
-          "regra": "Acesso a salas VIP LoungeKey disponível para as versões Platinum e Black do cartão Porto Bank Mastercard."
+          "regra": "Acesso a salas VIP via LoungeKey disponível nas versões Platinum e Black do cartão; quantidade de acessos não especificada na fonte."
         }
       ],
       "beneficios_banco": [
         {
           "titulo": "Isenção de IOF em compras internacionais",
-          "descricao": "O Porto Bank foi o primeiro emissor do país a oferecer isenção de IOF em compras internacionais, benefício vigente desde 2024."
+          "descricao": "Porto Bank foi o primeiro emissor do país a oferecer isenção de IOF em compras internacionais, desde 2024."
         },
         {
           "titulo": "Programa de gastronomia Porto Bank Mastercard",
-          "descricao": "Benefícios exclusivos como entrada, couvert ou sobremesa grátis em 90 restaurantes distribuídos em 6 capitais, além de isenção de rolha."
+          "descricao": "Benefícios exclusivos como entrada, couvert ou sobremesa em 90 restaurantes distribuídos em 6 capitais, além de isenção de rolha."
+        },
+        {
+          "titulo": "Mastercard Travel Rewards",
+          "descricao": "Programa de ofertas em compras no exterior disponível nas versões Platinum e Black."
+        },
+        {
+          "titulo": "Descontos em produtos Porto",
+          "descricao": "Descontos contínuos em produtos e serviços de lifestyle, vestuário e automobilismo vinculados ao ecossistema Porto."
         },
         {
           "titulo": "Ofertas Priceless e Mastercard Surpreenda",
           "descricao": "Acesso a ofertas exclusivas via plataformas Priceless.com, Mastercard Surpreenda e Porto Bank (PortoPlus)."
         },
         {
-          "titulo": "Tag de pedágio grátis",
-          "descricao": "Tag de pedágio sem mensalidade disponível para clientes do cartão Porto Bank."
-        },
-        {
-          "titulo": "Desconto em Seguro Auto",
-          "descricao": "Até 10% de desconto na contratação ou renovação do Seguro Auto Porto."
-        },
-        {
-          "titulo": "Desconto em combustível Shell Box",
-          "descricao": "Desconto em abastecimento via parceria com Shell Box para clientes Porto Bank."
+          "titulo": "Cashback",
+          "descricao": "Cartão oferece cashback, porém o percentual e as regras específicas não foram detalhados na fonte."
         }
       ],
       "link_solicitacao": "https://www.portobank.com.br/",
-      "nota_curadoria": "As informações específicas de anuidade, renda mínima e critérios de isenção do Porto Bank Mastercard Black não constam nas fontes oficiais disponíveis, sendo necessário confirmar diretamente com o emissor. A isenção de IOF em compras internacionais e o acesso a salas VIP via LoungeKey são benefícios confirmados para a versão Black. O programa de pontos PortoPlus é mencionado de forma genérica no site institucional, sem detalhamento de taxa de acúmulo específica para este cartão.",
+      "nota_curadoria": "Fonte é um comunicado de imprensa sobre parceria Mastercard/McLaren/Porto Bank, não a página oficial do cartão, por isso faltam dados essenciais como anuidade, renda mínima e regras de isenção. A isenção de IOF em compras internacionais é um diferencial confirmado, mas o percentual de cashback e a quantidade de acessos a salas VIP via LoungeKey não foram especificados. Recomenda-se confirmar diretamente no site do Porto Bank antes de orientar o cliente.",
       "procedencia": {
         "iof": "https://www.mastercard.com/news/latin-america/pt-br/noticias/comunicados-de-imprensa/pr-pt/2025/outubro/mastercard-celebra-seu-primeiro-ano-de-parceria-com-mclaren-formula-1-team-e-anuncia-o-porto-bank-como-parceiro-oficial-da-corrida-no-brasil/",
         "salas_vip": "https://www.mastercard.com/news/latin-america/pt-br/noticias/comunicados-de-imprensa/pr-pt/2025/outubro/mastercard-celebra-seu-primeiro-ano-de-parceria-com-mclaren-formula-1-team-e-anuncia-o-porto-bank-como-parceiro-oficial-da-corrida-no-brasil/",
@@ -9147,11 +9134,11 @@
       },
       "fontes": [
         "https://www.mastercard.com/news/latin-america/pt-br/noticias/comunicados-de-imprensa/pr-pt/2025/outubro/mastercard-celebra-seu-primeiro-ano-de-parceria-com-mclaren-formula-1-team-e-anuncia-o-porto-bank-como-parceiro-oficial-da-corrida-no-brasil/",
-        "https://www.portobank.com.br/",
         "planilha:cartoes-premium-comparativo.xlsx",
-        "planilha:arquivo_unificado_fuzzy.xlsx"
+        "planilha:arquivo_unificado_fuzzy.xlsx",
+        "https://www.portobank.com.br/"
       ],
-      "verificado_em": "2026-09-21",
+      "verificado_em": "2026-11-30",
       "campos_pendentes": [
         "anuidade_parcelas",
         "renda_minima",
@@ -9166,6 +9153,7 @@
         "isencao",
         "link_solicitacao",
         "pontos",
+        "programa_proprio",
         "spread",
         "validade_pontos"
       ],
@@ -10768,18 +10756,18 @@
       "anuidade": 1320,
       "anuidade_parcelas": 12,
       "isencao": {
-        "tipo": "outro",
+        "tipo": "gasto_anual",
         "valor": null,
-        "regra": "Programa Vantagem Progressiva: os gastos realizados pelo titular e adicionais são convertidos em descontos na anuidade, podendo chegar à isenção total; os descontos são concedidos a partir do segundo ano de emissão do cartão."
+        "regra": "Pelo Programa Vantagem Progressiva, os gastos realizados pelo titular e adicionais são convertidos em descontos na anuidade, podendo chegar à isenção total; os descontos são concedidos a partir do segundo ano de emissão do cartão."
       },
       "renda_minima": null,
       "requisito_acesso": "Ser cooperado de uma cooperativa filiada ao Sicoob. Cartão solicitado diretamente na cooperativa.",
       "adicionais_gratis": 0,
       "pontos": {
-        "nacional": null,
+        "nacional": 2.5,
         "internacional": 2.5,
         "unidade": "pts/USD",
-        "observacao": "No Programa Coopera, cada US$ 1 gasto na função crédito gera 2,5 pontos; pontos possuem validade de 24 meses conforme tabela de benefícios do cartão (valor pode variar conforme fonte: tabela tarifária anterior indica 2,2 pts/USD)."
+        "observacao": "Programa Coopera: 2,5 pontos por dólar gasto na função crédito, com conversão de compras pelo dólar PTAX do dia."
       },
       "cashback": null,
       "programa_proprio": "Coopera",
@@ -10792,37 +10780,37 @@
       "salas_vip": [
         {
           "programa": "Mastercard Airport Experiences (LoungeKey)",
-          "regra": "Acesso ilimitado a mais de 1.400 salas VIP em mais de 400 aeroportos pelo mundo, independentemente da companhia aérea ou tipo de bilhete."
+          "regra": "Acesso ilimitado a mais de 1.400 salas VIP em mais de 400 aeroportos ao redor do mundo, independentemente da companhia aérea ou tipo de bilhete."
         }
       ],
       "beneficios_banco": [
         {
           "titulo": "Mastercard Black Concierge",
-          "descricao": "Assistente pessoal 24h para planejar viagens, buscar ingressos para shows e eventos e indicar restaurantes."
+          "descricao": "Assistente pessoal 24h para planejamento de viagens, compra de ingressos para shows/eventos e indicação de restaurantes."
         },
         {
-          "titulo": "Cotação do Dólar sem spread",
-          "descricao": "Conversão de compras internacionais pelo dólar PTAX do dia, acrescido apenas do IOF, sem cobrança de spread adicional."
+          "titulo": "Salas VIP no Aeroporto de Guarulhos",
+          "descricao": "Acesso a salas exclusivas Mastercard com espaço gourmet, alimentos e bebidas selecionadas e estações de trabalho."
         },
         {
-          "titulo": "Parcelamento de fatura",
-          "descricao": "Possibilidade de parcelar a última fatura em até 12x diretamente pelo App Sicoob, com taxas de juros mais vantajosas."
+          "titulo": "Cotação do Dólar sem taxas adicionais",
+          "descricao": "Conversão de compras internacionais pelo dólar PTAX do dia, acrescido apenas do IOF, sem spread ou taxas extras."
         },
         {
-          "titulo": "Cartão Virtual e Carteira Digital",
-          "descricao": "Geração de cartão virtual para compras online e compatibilidade com Apple Pay, Google Pay, Samsung Wallet e pagamentos via WhatsApp."
+          "titulo": "Programa Coopera",
+          "descricao": "Programa de fidelidade e marketplace que permite acumular pontos e trocá-los por milhas aéreas, produtos e serviços."
         },
         {
           "titulo": "Seguro Proteção Perda ou Roubo",
           "descricao": "Proteção contra roubo, perda, utilização sob coação ou clonagem do cartão, mediante contratação."
         },
         {
-          "titulo": "Programa Coopera",
-          "descricao": "Programa de fidelidade e marketplace gratuito que permite acumular e trocar pontos por produtos, serviços e milhas aéreas."
+          "titulo": "Parcelamento de fatura",
+          "descricao": "Parcelamento da última fatura em até 12x diretamente pelo App Sicoob, com taxas de juros mais vantajosas."
         }
       ],
       "link_solicitacao": "https://www.sicoob.com.br/web/sicoob/mastercard-black-merit-pf",
-      "nota_curadoria": "A anuidade de R$1.320,00/ano (12x) pode ser reduzida ou zerada pelo programa Vantagem Progressiva, mas o Sicoob não detalha publicamente os valores de gasto necessários para isenção total — vale confirmar com o gerente da cooperativa. Há divergência entre fontes quanto à pontuação: a tabela tarifária tradicional indica 2,2 pts/USD, enquanto uma notícia mais recente (nov/2026) aponta 2,5 pts/USD, sendo recomendável validar o valor vigente no momento da contratação. O acesso a salas VIP é ilimitado via LoungeKey/Mastercard Airport Experiences, um diferencial forte para viajantes frequentes. Renda mínima e requisitos específicos de elegibilidade não constam nas fontes oficiais analisadas.",
+      "nota_curadoria": "A anuidade é fixa em R$1.320/ano (12 parcelas), com possibilidade de isenção total via Programa Vantagem Progressiva, cuja regra exata de valor de gasto não foi divulgada publicamente. Há divergência entre fontes quanto à pontuação: a tabela antiga de tarifas indica 2,2 pontos por dólar, enquanto a notícia mais recente (nov/2025) e a página do produto confirmam 2,5 pontos por dólar — prevalece a informação mais atual. O acesso a salas VIP é ilimitado via LoungeKey/Mastercard Airport Experiences, e o cartão conta com IOF reduzido (3,5%) e isenção de spread em compras internacionais, conforme nova política do Sicoob.",
       "procedencia": {
         "anuidade": "https://www.sicoob.com.br/documents/46451716/76782614/5+-+Cart%C3%B5es+-+Revis%C3%A3o+10-2025+(Vigencia+01.12.2025).pdf/9a4345de-f224-30b1-763f-c8b29fb8a82d?t=1765311852962&download=true",
         "anuidade_parcelas": "https://www.sicoob.com.br/documents/46451716/76782614/5+-+Cart%C3%B5es+-+Revis%C3%A3o+10-2025+(Vigencia+01.12.2025).pdf/9a4345de-f224-30b1-763f-c8b29fb8a82d?t=1765311852962&download=true",
@@ -10830,21 +10818,20 @@
         "pontos": "https://www.sicoob.com.br/web/sicoob/noticias/-/asset_publisher/xAioIawpOI5S/content/id/307547791",
         "spread": "https://www.sicoob.com.br/web/sicoob/noticias/-/asset_publisher/xAioIawpOI5S/content/id/307547791",
         "iof": "https://www.sicoob.com.br/web/sicoob/noticias/-/asset_publisher/xAioIawpOI5S/content/id/307547791",
-        "validade_pontos": "https://www.sicoob.com.br/documents/1948589/203636812/Tarifas+Cart%C3%A3o+de+Cr%C3%A9dito+por+anuidade.pdf/51734e6f-70b2-3314-ab76-7537a1fd7dcc?t=1719403877410",
         "salas_vip": "https://www.sicoob.com.br/web/sicoob/mastercard-black-merit-pf",
         "adicionais_gratis": "https://www.sicoob.com.br/documents/46451716/76782614/5+-+Cart%C3%B5es+-+Revis%C3%A3o+10-2025+(Vigencia+01.12.2025).pdf/9a4345de-f224-30b1-763f-c8b29fb8a82d?t=1765311852962&download=true",
         "transfere_para": "https://www.sicoob.com.br/web/sicoobagrorural/mastercard-black-pf",
-        "requisito_acesso": "https://www.sicoob.com.br/web/sicoob/mastercard-black-merit-pf"
+        "requisito_acesso": "https://www.sicoob.com.br/web/sicoob/mastercard-black-merit-pf",
+        "validade_pontos": "https://www.sicoob.com.br/documents/1948589/203636812/Tarifas+Cart%C3%A3o+de+Cr%C3%A9dito+por+anuidade.pdf/51734e6f-70b2-3314-ab76-7537a1fd7dcc?t=1719403877410"
       },
       "fontes": [
         "https://www.sicoob.com.br/web/sicoob/mastercard-black-merit-pf",
         "https://www.sicoob.com.br/web/sicoob/noticias/-/asset_publisher/xAioIawpOI5S/content/id/307547791",
         "https://www.sicoob.com.br/documents/46451716/76782614/5+-+Cart%C3%B5es+-+Revis%C3%A3o+10-2025+(Vigencia+01.12.2025).pdf/9a4345de-f224-30b1-763f-c8b29fb8a82d?t=1765311852962&download=true",
         "https://www.sicoob.com.br/documents/1948589/203636812/Tarifas+Cart%C3%A3o+de+Cr%C3%A9dito+por+anuidade.pdf/51734e6f-70b2-3314-ab76-7537a1fd7dcc?t=1719403877410",
-        "https://www.sicoob.com.br/web/sicoobagrorural/mastercard-black-pf",
-        "https://www.sicoob.com.br/documents/37087630/37302699/Cartoes+de+Credito+Diferenciados+PF+por+Valor+Anuidade.pdf/9dd0f9de-d1c5-0d93-e2c0-70af51d042b0?t=1631885857192&download=true"
+        "https://www.sicoob.com.br/web/sicoobagrorural/mastercard-black-pf"
       ],
-      "verificado_em": "2026-11-23",
+      "verificado_em": "2026-11-30",
       "campos_pendentes": [
         "cashback",
         "renda_minima"
@@ -10854,7 +10841,8 @@
         "adicionais_gratis",
         "link_solicitacao",
         "requisito_acesso",
-        "transfere_para"
+        "transfere_para",
+        "validade_pontos"
       ],
       "bandeira_ref": "mastercard-black"
     },
@@ -10869,7 +10857,7 @@
       "isencao": {
         "tipo": "outro",
         "valor": null,
-        "regra": "Através do Programa Vantagem Progressiva, os gastos realizados pelo titular e adicionais são convertidos em descontos na anuidade, podendo chegar à isenção total; os descontos são concedidos a partir do segundo ano de emissão do cartão."
+        "regra": "Pelo Programa Vantagem Progressiva, os gastos do titular e adicionais são convertidos em descontos na anuidade, podendo chegar à isenção total; os descontos são concedidos a partir do segundo ano de emissão do cartão, conforme critérios definidos pela cooperativa."
       },
       "renda_minima": null,
       "requisito_acesso": "Cartão voltado ao segmento de alta renda, com elegibilidade sujeita à análise do perfil de crédito e relacionamento do cooperado com a cooperativa.",
@@ -10878,55 +10866,56 @@
         "nacional": null,
         "internacional": 4,
         "unidade": "pts/USD",
-        "observacao": "O cartão Zenith oferece 4 pontos Coopera por dólar gasto, uma das maiores pontuações do mercado; não há informação específica sobre pontuação em compras nacionais."
+        "observacao": "4 pontos Coopera por dólar gasto, uma das maiores pontuações do mercado segundo o Sicoob."
       },
       "cashback": null,
       "programa_proprio": "Coopera",
       "transfere_para": [],
       "spread": 0,
       "iof": 3.5,
-      "validade_pontos": "Os pontos Coopera vencem a cada 24 meses, contados a partir da data de aquisição (lançamento no extrato).",
+      "validade_pontos": "24 meses a partir da data de lançamento no extrato",
       "salas_vip": [
         {
           "programa": "LoungeKey",
-          "regra": "Acesso ilimitado às salas VIP, com direito a 2 convidados gratuitos por visita; acessos excedentes são cobrados em USD 35 por pessoa para cartões Mastercard, lançados diretamente na fatura."
+          "regra": "Acesso ilimitado a salas VIP, com 2 convidados gratuitos por visita; acessos excedentes cobrados em USD 35 por pessoa na fatura."
         }
       ],
       "beneficios_banco": [
         {
           "titulo": "Concierge 24h",
-          "descricao": "Serviço de concierge disponível 24 horas para organizar viagens, comprar ingressos e fazer reservas em restaurantes."
+          "descricao": "Serviço para organizar viagens, comprar ingressos e fazer reservas em restaurantes."
         },
         {
-          "titulo": "Seguro de Assistência Médica Internacional",
-          "descricao": "Cobertura para emergências médicas durante viagens internacionais, proporcionando mais tranquilidade ao viajante."
-        },
-        {
-          "titulo": "Seguro contra atrasos em voos e proteção de bagagens",
-          "descricao": "Proteção financeira em caso de atrasos de voos e extravio ou dano de bagagens durante viagens."
+          "titulo": "Seguro contra inconveniências de viagem",
+          "descricao": "Cobertura para atrasos de voo e proteção de bagagem."
         },
         {
           "titulo": "Isenção de rolha e experiências Priceless",
-          "descricao": "Benefícios exclusivos Mastercard Priceless, incluindo isenção de taxa de rolha em restaurantes parceiros e outras experiências exclusivas."
-        },
-        {
-          "titulo": "Compras internacionais sem taxa extra",
-          "descricao": "Conversão das compras internacionais pelo dólar PTAX do dia, sem cobrança de spread adicional."
+          "descricao": "Benefícios exclusivos em restaurantes e eventos selecionados."
         },
         {
           "titulo": "Cartão Virtual",
-          "descricao": "Cartão exclusivo para compras online, únicas ou recorrentes, com mais segurança nas transações digitais."
+          "descricao": "Cartão exclusivo para compras online únicas ou recorrentes, com mais segurança."
+        },
+        {
+          "titulo": "Parcelamento de fatura",
+          "descricao": "Possibilidade de parcelar a fatura diretamente pelo app Sicoob."
+        },
+        {
+          "titulo": "Seguro de Assistência Médica Internacional",
+          "descricao": "Suporte em caso de imprevistos de saúde durante viagens ao exterior."
         }
       ],
       "link_solicitacao": "https://www.sicoob.com.br/web/sicoob/mastercard-zenith",
-      "nota_curadoria": "O Zenith é o cartão mais alto do novo portfólio Sicoob, com anuidade de R$1.790/ano (parcelável em até 12x) e isenção possível via Programa Vantagem Progressiva, mas somente a partir do segundo ano de emissão — atenção a essa pegadinha para quem espera isenção imediata. A pontuação de 4 pontos Coopera por dólar é destaque no mercado, porém só há confirmação oficial para gastos internacionais, sem dado claro sobre pontuação em compras nacionais. O acesso a salas VIP é ilimitado via LoungeKey, com 2 convidados grátis por visita, mas acessos extras geram cobrança em dólar na fatura. Não há informação oficial sobre renda mínima exigida nem programas de transferência de pontos para companhias aéreas ou hotéis parceiros nas fontes analisadas.",
+      "nota_curadoria": "A anuidade de R$1.790,00 pode ser parcelada em até 12 vezes, com possibilidade de desconto progressivo via Programa Vantagem Progressiva, mas sem valor de isenção total garantido nas fontes oficiais. O cartão se destaca pela pontuação de 4 pontos Coopera por dólar gasto e acesso ilimitado a salas VIP LoungeKey (2 convidados grátis por visita). Não há informação oficial sobre renda mínima exigida ou quantidade de adicionais gratuitos, e o IOF de 3,5% e ausência de spread internacional foram confirmados em nota oficial do Sicoob.",
       "procedencia": {
         "anuidade": "https://www.sicoob.com.br/documents/46451716/76782614/5+-+Cart%C3%B5es+-+Revis%C3%A3o+10-2025+(Vigencia+01.12.2025).pdf/9a4345de-f224-30b1-763f-c8b29fb8a82d",
         "anuidade_parcelas": "https://www.sicoob.com.br/documents/46451716/76782614/5+-+Cart%C3%B5es+-+Revis%C3%A3o+10-2025+(Vigencia+01.12.2025).pdf/9a4345de-f224-30b1-763f-c8b29fb8a82d",
         "isencao": "https://www.sicoob.com.br/documents/46451716/76782614/5+-+Cart%C3%B5es+-+Revis%C3%A3o+10-2025+(Vigencia+01.12.2025).pdf/9a4345de-f224-30b1-763f-c8b29fb8a82d",
-        "pontos": "https://www.sicoob.com.br/web/sicoob/noticias/-/asset_publisher/xAioIawpOI5S/content/id/282563279",
+        "pontos": "https://www.sicoob.com.br/web/sicoob/noticias/-/asset_publisher/xAioIawpOI5S/content/id/307547791",
         "spread": "https://www.sicoob.com.br/web/sicoob/noticias/-/asset_publisher/xAioIawpOI5S/content/id/307547791",
         "iof": "https://www.sicoob.com.br/web/sicoob/noticias/-/asset_publisher/xAioIawpOI5S/content/id/307547791",
+        "validade_pontos": "https://www.sicoob.com.br/web/sicoob/coopera",
         "salas_vip": "https://www.sicoob.com.br/zenith/desbloqueio",
         "adicionais_gratis": "https://www.sicoob.com.br/documents/46451716/76782614/5+-+Cart%C3%B5es+-+Revis%C3%A3o+10-2025+(Vigencia+01.12.2025).pdf/9a4345de-f224-30b1-763f-c8b29fb8a82d",
         "requisito_acesso": "https://www.sicoob.com.br/web/sicoob/noticias/-/asset_publisher/xAioIawpOI5S/content/id/282563279"
@@ -10939,7 +10928,7 @@
         "https://www.sicoob.com.br/web/sicoob/noticias/-/asset_publisher/xAioIawpOI5S/content/id/282563279",
         "https://www.sicoob.com.br/zenith/desbloqueio"
       ],
-      "verificado_em": "2026-11-23",
+      "verificado_em": "2026-11-30",
       "campos_pendentes": [
         "cashback",
         "renda_minima",
@@ -10970,10 +10959,10 @@
       "requisito_acesso": "Cartão voltado ao segmento de alta renda do Sicoob; não há valor de renda mínima divulgado publicamente nas fontes oficiais.",
       "adicionais_gratis": null,
       "pontos": {
-        "nacional": null,
+        "nacional": 4,
         "internacional": 4,
         "unidade": "pts/USD",
-        "observacao": "4 pontos Coopera por dólar gasto, uma das maiores pontuações do mercado segundo o Sicoob."
+        "observacao": "Cartão pontua no programa Coopera à razão de 4 pontos por dólar gasto, uma das maiores taxas do mercado segundo o próprio Sicoob; não há diferenciação explícita entre compras nacionais e internacionais."
       },
       "cashback": null,
       "programa_proprio": "Coopera",
@@ -10982,17 +10971,17 @@
       ],
       "spread": 0,
       "iof": 3.5,
-      "validade_pontos": "24 meses a partir da data de aquisição dos pontos",
+      "validade_pontos": "Pontos do Coopera vencem a cada 24 meses, contados a partir da data de aquisição (lançamento no extrato).",
       "salas_vip": [
         {
           "programa": "LoungeKey",
-          "regra": "Acesso ilimitado a salas VIP, com até 2 convidados gratuitos por visita; adicionais têm o mesmo benefício; excedentes são cobrados em USD 32 por acesso para cartões Visa."
+          "regra": "Acesso ilimitado às salas VIP do programa LoungeKey, com 2 convidados gratuitos por visita (válido também para adicionais); acesso excedente além dos 2 convidados custa USD 32 por pessoa, cobrado na fatura."
         }
       ],
       "beneficios_banco": [
         {
           "titulo": "Visa Concierge",
-          "descricao": "Assistente pessoal disponível 24 horas para auxiliar em reservas, compras e organização de viagens."
+          "descricao": "Assistente pessoal disponível 24 horas para auxiliar em reservas, compras e necessidades diversas do titular."
         },
         {
           "titulo": "Fast Pass",
@@ -11000,19 +10989,23 @@
         },
         {
           "titulo": "Visa Luxury Hotel Collection",
-          "descricao": "Seleção de hotéis de luxo com condições especiais para reservas feitas com o cartão."
+          "descricao": "Seleção de hotéis de luxo com condições especiais de reserva para portadores do cartão."
         },
         {
           "titulo": "Compras internacionais sem taxa extra",
-          "descricao": "Isenção de taxa adicional em compras realizadas no exterior."
+          "descricao": "Isenção de taxa adicional em compras realizadas no exterior com o cartão."
         },
         {
-          "titulo": "Coopera",
-          "descricao": "Programa de fidelidade e marketplace gratuito com mais de 250 mil produtos para troca de pontos, incluindo crédito na fatura e aporte em produtos Sicoob."
+          "titulo": "Acesso ilimitado a salas VIP",
+          "descricao": "Acesso ilimitado às salas VIP LoungeKey com 2 convidados gratuitos por visita, incluindo adicionais."
+        },
+        {
+          "titulo": "Programa Coopera",
+          "descricao": "Programa de fidelidade e marketplace gratuito do Sicoob, com acúmulo de 4 pontos por dólar gasto e resgate por passagens, hotéis, produtos e serviços diversos."
         }
       ],
       "link_solicitacao": "https://www.sicoob.com.br/web/sicoob/visa-zenith",
-      "nota_curadoria": "O cartão Sicoob Visa Infinite Zenith se destaca pela pontuação de 4 pontos Coopera por dólar e acesso ilimitado a salas VIP LoungeKey com 2 convidados por visita, mas não há confirmação oficial de valor de anuidade, renda mínima ou regra de isenção específicas para este produto nas fontes disponíveis — os valores encontrados em tabelas de tarifas referem-se ao cartão 'Visa Infinite' padrão, não necessariamente ao 'Zenith'. Os pontos do programa Coopera expiram em 24 meses, o que deve ser considerado no planejamento de resgates.",
+      "nota_curadoria": "O cartão foi lançado recentemente (notícia datada de 2026) com a maior pontuação do portfólio Sicoob (4 pts/USD) e acesso ilimitado a salas VIP LoungeKey com 2 convidados grátis por visita. Não foi possível confirmar oficialmente valores de anuidade, renda mínima ou requisito de acesso específicos para a variante 'Zenith' — a tabela de tarifas disponível menciona apenas o 'Sicoobcard Visa Infinite' tradicional, de data anterior ao lançamento do Zenith, por isso não foi usada para evitar atribuir valor incorreto. Recomenda-se confirmar anuidade e elegibilidade diretamente com o gerente Sicoob antes de indicar o produto.",
       "procedencia": {
         "pontos": "https://www.sicoob.com.br/web/sicoob/visa-zenith",
         "salas_vip": "https://www.sicoob.com.br/web/sicoob/visa-zenith",
@@ -11033,7 +11026,7 @@
         "https://www.sicoob.com.br/documents/2204538/138978214/Tabela+de+Tarifas+nov-2025.pdf/9b3d5594-06cf-9814-0a93-193e5584f598?t=1763141556627",
         "planilha:cartoes-premium-comparativo.xlsx"
       ],
-      "verificado_em": "2026-11-23",
+      "verificado_em": "2026-11-30",
       "campos_pendentes": [
         "adicionais_gratis",
         "cashback",
@@ -11787,13 +11780,13 @@
       "anuidade_parcelas": null,
       "isencao": null,
       "renda_minima": null,
-      "requisito_acesso": "É necessário ser cooperado da Unicred para solicitar o cartão.",
+      "requisito_acesso": "Ser cooperado da Unicred (pessoa física ou jurídica), atendendo aos requisitos de associação da cooperativa de sua região.",
       "adicionais_gratis": null,
       "pontos": {
         "nacional": 2.2,
-        "internacional": null,
+        "internacional": 2.2,
         "unidade": "pts/USD",
-        "observacao": "1 dólar gasto = 2,2 pontos; a pontuação sobe para 2,5 pontos por dólar quando o gasto mensal atinge R$ 15 mil."
+        "observacao": "2,2 pontos por dólar gasto; a pontuação sobe para 2,5 pontos por dólar quando o gasto mensal no cartão é igual ou superior a R$ 15 mil."
       },
       "cashback": {
         "nacional": null,
@@ -11809,7 +11802,7 @@
       ],
       "spread": 0,
       "iof": 3.5,
-      "validade_pontos": "36 meses para o Unicred Visa Infinite",
+      "validade_pontos": "36 meses para os cartões Infinite e Platinum",
       "salas_vip": [
         {
           "programa": "Não especificado",
@@ -11819,40 +11812,39 @@
       "beneficios_banco": [
         {
           "titulo": "Concierge",
-          "descricao": "Serviço de concierge disponível para o portador do cartão."
+          "descricao": "Serviço de assistente pessoal disponível para auxiliar o portador em reservas, compras e outras necessidades do dia a dia."
         },
         {
           "titulo": "Seguro de garantia estendida",
-          "descricao": "Extensão de garantia para produtos elegíveis comprados com o cartão."
+          "descricao": "Cobertura de garantia estendida para produtos elegíveis adquiridos com o cartão."
         },
         {
           "titulo": "Acesso a salas VIP",
-          "descricao": "Acesso às salas VIP dos principais aeroportos do mundo (sem especificação de rede ou quantidade)."
+          "descricao": "Acesso a salas VIP dos principais aeroportos do mundo (detalhes de programa não especificados pela fonte)."
         },
         {
           "titulo": "Coberturas extras para viagens",
           "descricao": "Coberturas adicionais de seguro voltadas para viagens internacionais."
         },
         {
-          "titulo": "Spread zero em compras internacionais",
-          "descricao": "Compras no exterior são convertidas pela cotação comercial do dólar, sem taxa de spread adicional."
+          "titulo": "Câmbio sem spread adicional",
+          "descricao": "Compras internacionais são convertidas pelo dólar PTAX do dia da compra, sem acréscimo de taxas de custos operacionais da Unicred."
         },
         {
-          "titulo": "Programa de fidelidade Único",
-          "descricao": "Adesão automática ao programa Único, com pontos acumulados por dólar gasto e validade de 36 meses para o cartão Infinite."
+          "titulo": "Programa Único de Fidelidade",
+          "descricao": "Adesão automática e sem mensalidade; pontos podem ser resgatados por produtos, passagens, crédito na fatura ou aportes na previdência Precaver."
         }
       ],
       "link_solicitacao": "https://www.unicred.com.br/solucoes/cartoes",
-      "nota_curadoria": "As fontes oficiais detalham bem os benefícios gerais do Unicred Visa Infinite (concierge, garantia estendida, spread zero, pontuação diferenciada), mas não confirmam valor de anuidade, renda mínima, quantidade de acessos a salas VIP nem os parceiros de transferência de pontos para esse tier específico — essas informações aparecem apenas para a variante superior 'Visa Infinite Privilege', que é um produto distinto e não deve ser confundido com o Infinite padrão. O IOF de 3,5% é uma alíquota geral de mercado (Decreto 12.466/2025), não exclusiva do cartão, mas foi citada pela Unicred como referência de comparação. A assessoria deve confirmar anuidade e condições de acesso diretamente com a cooperativa, pois a elegibilidade depende do perfil de cooperado.",
+      "nota_curadoria": "As informações públicas sobre o Unicred Visa Infinite são limitadas: anuidade, renda mínima e detalhes de salas VIP não foram divulgados oficialmente nas fontes consultadas. Atenção para não confundir este cartão com o 'Visa Infinite Privilege', uma versão superior e por convite, com benefícios bem mais robustos (LoungeKey/DragonPass ilimitados, lounge exclusivo, transfer de helicóptero). O acesso ao Infinite padrão depende de ser cooperado Unicred, com disponibilidade variando por cooperativa regional.",
       "procedencia": {
-        "requisito_acesso": "https://www.visa.com.br/sobre-a-visa/noticias-visa/nova-sala-de-imprensa/unicred-lanca-cartoes-visa.html",
         "pontos": "https://www.visa.com.br/sobre-a-visa/noticias-visa/nova-sala-de-imprensa/unicred-lanca-cartoes-visa.html",
-        "programa_proprio": "https://www.unicred.com.br/solucoes/unico",
-        "spread": "https://unicred.com.br/blog/produtos-e-servicos/novas-regras-do-iof-unicred-visa-e-o-melhor-cartao-internacional-para-compras/",
-        "iof": "https://unicred.com.br/blog/produtos-e-servicos/novas-regras-do-iof-unicred-visa-e-o-melhor-cartao-internacional-para-compras/",
+        "requisito_acesso": "https://www.visa.com.br/sobre-a-visa/noticias-visa/nova-sala-de-imprensa/unicred-lanca-cartoes-visa.html",
         "validade_pontos": "https://www.unicred.com.br/solucoes/unico",
         "anuidade": "planilha:cartoes-premium-comparativo.xlsx",
         "cashback": "https://materiais.unicred.com.br/visa-unicred",
+        "spread": "https://unicred.com.br/blog/produtos-e-servicos/novas-regras-do-iof-unicred-visa-e-o-melhor-cartao-internacional-para-compras/",
+        "iof": "https://unicred.com.br/blog/produtos-e-servicos/novas-regras-do-iof-unicred-visa-e-o-melhor-cartao-internacional-para-compras/",
         "salas_vip": "https://www.visa.com.br/sobre-a-visa/noticias-visa/nova-sala-de-imprensa/unicred-lanca-cartoes-visa.html",
         "transfere_para": "https://www.unicred.com.br/solucoes/privilege",
         "link_solicitacao": "https://www.unicred.com.br/solucoes/cartoes"
@@ -11860,14 +11852,14 @@
       "fontes": [
         "https://www.visa.com.br/sobre-a-visa/noticias-visa/nova-sala-de-imprensa/unicred-lanca-cartoes-visa.html",
         "https://www.unicred.com.br/solucoes/unico",
-        "https://unicred.com.br/blog/produtos-e-servicos/novas-regras-do-iof-unicred-visa-e-o-melhor-cartao-internacional-para-compras/",
         "https://www.unicred.com.br/atendimento/duvidas-frequentes",
         "https://www.unicred.com.br/solucoes/privilege",
         "planilha:cartoes-premium-comparativo.xlsx",
         "https://materiais.unicred.com.br/visa-unicred",
+        "https://unicred.com.br/blog/produtos-e-servicos/novas-regras-do-iof-unicred-visa-e-o-melhor-cartao-internacional-para-compras/",
         "https://www.unicred.com.br/solucoes/cartoes"
       ],
-      "verificado_em": "2026-11-02",
+      "verificado_em": "2026-11-30",
       "campos_pendentes": [
         "adicionais_gratis",
         "anuidade_parcelas",
@@ -11878,8 +11870,10 @@
       "campos_preservados": [
         "anuidade",
         "cashback",
+        "iof",
         "link_solicitacao",
         "salas_vip",
+        "spread",
         "transfere_para"
       ],
       "bandeira_ref": "visa-infinite"
