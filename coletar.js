@@ -26,6 +26,7 @@ const RESEND_API_KEY  = process.env.RESEND_API_KEY || '';
 // mensagem-radar.js, compartilhado com coletar-inter.js.
 const { publicarOfertas, MAX_OFERTAS_APROVADAS } = require('./mensagem-radar');
 const { alertarOperador, detectarQuedas } = require('./alerta-operador');
+const { textoDescontoCurto, linhaDesconto } = require('./valor-pontos');
 
 // ── Saúde da coleta entre rodadas ─────────────────────────────────────────────
 function lerSaude() {
@@ -998,7 +999,8 @@ async function gerarOfertasVariacao(snapshotAtual, historico, hoje, validadesLiv
       const moeda = v.dollar ? 'US$' : 'R$';
       const fim = validadeDoParceiro(validadesLivelo, progId, v.parceiro, v.ptsNow);
       const ateTxt = fim ? ` (até ${isoParaPrazoBr(fim).slice(0, 5)})` : '';
-      return `🛍️ ${v.parceiro} — ${v.ptsBefore} → ${v.ptsNow} pts/${moeda} (+${v.delta})${ateTxt}`;
+      const descTxt = textoDescontoCurto(v.ptsNow, progId, v.dollar);
+      return `🛍️ ${v.parceiro} — ${v.ptsBefore} → ${v.ptsNow} pts/${moeda} (+${v.delta})${descTxt ? ' · ' + descTxt : ''}${ateTxt}`;
     }).join('\n');
 
     const titulo = `${count} parceiro${count > 1 ? 's tiveram' : ' teve'} aumento de pontuação com ${progName}`;
@@ -1115,6 +1117,9 @@ async function gerarOfertasVariacao(snapshotAtual, historico, hoje, validadesLiv
           : '* Maior pontuação (últimos 6 meses): ' + maxPts6m + ' pts/' + moedaT1),
         '* Média (últimos 6 meses): ' + mediaPts6m + ' pts/' + moedaT1,
       ];
+      // Logo abaixo da pontuação atual: quanto ela vale em desconto (valor-pontos.js).
+      const descT1 = linhaDesconto(v.ptsNow, progId, v.dollar, progName);
+      if (descT1) linhasResumoT1.splice(4, 0, descT1);
       if (padraoAltasT1 && padraoAltasT1.frequenciaDias && padraoAltasT1.proximaEstimadaData) {
         const [, mmProxT1, ddProxT1] = padraoAltasT1.proximaEstimadaData.split('-');
         linhasResumoT1.push('* Sobe a cada ~' + padraoAltasT1.frequenciaDias + ' dias. Possível próxima alta: ' + ddProxT1 + '/' + mmProxT1);
@@ -1244,6 +1249,8 @@ async function gerarOfertasVariacao(snapshotAtual, historico, hoje, validadesLiv
         '',
         `* Pontuação atual: ${n.ptsNow} pts/${moeda}`,
       ];
+      const descN = linhaDesconto(n.ptsNow, progId, n.dollar, progName);
+      if (descN) linhas.push(descN);
       if (camp && camp.categorias) linhas.push('* Vale para: ' + camp.categorias.map(x => x.nome).join(', '));
       if (camp && camp.dateEnd) {
         prazo = isoParaPrazoBr(camp.dateEnd);
@@ -1258,7 +1265,8 @@ async function gerarOfertasVariacao(snapshotAtual, historico, hoje, validadesLiv
         const moeda = n.dollar ? 'US$' : 'R$';
         const fim = validadeDoParceiro(validadesLivelo, progId, n.parceiro, n.ptsNow);
         const ateTxt = fim ? ` (até ${isoParaPrazoBr(fim).slice(0, 5)})` : '';
-        return `🛍️ ${n.parceiro} — ${n.ptsNow} pts/${moeda}${ateTxt}`;
+        const descTxt = textoDescontoCurto(n.ptsNow, progId, n.dollar);
+        return `🛍️ ${n.parceiro} — ${n.ptsNow} pts/${moeda}${descTxt ? ' · ' + descTxt : ''}${ateTxt}`;
       }).join('\n');
       resumo = `${count} novos parceiros passaram a pontuar na ${progName}, segundo a última atualização do Painel do Clube do Viajante.\n\n${linhas}`;
     }
