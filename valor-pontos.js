@@ -38,13 +38,11 @@ function textoDescontoCurto(pts, progId, dollar) {
   return pct == null ? '' : '~' + formatarPct(pct) + ' de desconto';
 }
 
-// "* Equivale a ~24% de desconto (1.000 pontos Livelo ≈ R$ 30)" — linha do resumo.
+// "* Equivale a ~24% de desconto" — linha do resumo.
 function linhaDesconto(pts, progId, dollar, progName) {
   const pct = percentualDesconto(pts, progId, dollar);
   if (pct == null) return '';
-  const valor = VALOR_MILHEIRO[String(progId).toLowerCase()];
-  return '* Equivale a ~' + formatarPct(pct) + ' de desconto (1.000 pontos ' +
-    (progName || progId) + ' ≈ R$ ' + valor + ')';
+  return '* Equivale a ~' + formatarPct(pct) + ' de desconto';
 }
 
 module.exports = { VALOR_MILHEIRO, percentualDesconto, formatarPct, textoDescontoCurto, linhaDesconto };
