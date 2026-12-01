@@ -1031606,14 +1031606,6 @@
         }
       }
     },
-    "porto seguro": {
-      "programs": {
-        "livelo": {
-          "pts": 10,
-          "dollar": false
-        }
-      }
-    },
     "seguro viagem bradesco": {
       "programs": {
         "livelo": {
@@ -1031979,6 +1031971,14 @@
       },
       "links": {
         "meliuz": "https://www.meliuz.com.br/desconto/cupom-nespresso"
+      }
+    },
+    "porto seguro": {
+      "programs": {
+        "livelo": {
+          "pts": 5,
+          "dollar": false
+        }
       }
     },
     "porto serviço": {
@@ -1035074,32 +1035074,7 @@
         }
       }
     },
-    "iherb": {
-      "programs": {
-        "esfera": {
-          "pts": 3,
-          "dollar": false
-        },
-        "meliuz": {
-          "pts": 2.5,
-          "dollar": false,
-          "ate": false,
-          "slug": "cupom-iherb"
-        }
-      },
-      "links": {
-        "meliuz": "https://www.meliuz.com.br/desconto/cupom-iherb"
-      }
-    },
     "integral médica": {
-      "programs": {
-        "esfera": {
-          "pts": 3,
-          "dollar": false
-        }
-      }
-    },
-    "nutrify": {
       "programs": {
         "esfera": {
           "pts": 3,
@@ -1035325,6 +1035300,14 @@
       }
     },
     "farmácias são joão": {
+      "programs": {
+        "esfera": {
+          "pts": 3,
+          "dollar": false
+        }
+      }
+    },
+    "nutrify": {
       "programs": {
         "esfera": {
           "pts": 3,
@@ -1035774,6 +1035757,23 @@
       },
       "links": {
         "meliuz": "https://www.meliuz.com.br/desconto/cupom-iguatemi365"
+      }
+    },
+    "iherb": {
+      "programs": {
+        "esfera": {
+          "pts": 1,
+          "dollar": false
+        },
+        "meliuz": {
+          "pts": 2.5,
+          "dollar": false,
+          "ate": false,
+          "slug": "cupom-iherb"
+        }
+      },
+      "links": {
+        "meliuz": "https://www.meliuz.com.br/desconto/cupom-iherb"
       }
     },
     "jbl": {
