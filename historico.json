@@ -1032093,6 +1032093,10 @@
         "livelo": {
           "pts": 4,
           "dollar": false
+        },
+        "esfera": {
+          "pts": 15,
+          "dollar": false
         }
       }
     },
@@ -1036262,10 +1036266,23 @@
           "dollar": false
         },
         "meliuz": {
-          "pts": 1.5,
+          "pts": 8,
           "dollar": false,
-          "ate": false,
-          "slug": "cupom-motorola"
+          "ate": true,
+          "slug": "cupom-motorola",
+          "categorias": [
+            {
+              "categoria": "Motorola Edge, Família Motorola Razr e Motorola Signature (exceto Signature27)",
+              "pts": 8,
+              "principal": false
+            },
+            {
+              "categoria": "Demais categorias",
+              "pts": 1.5,
+              "principal": true
+            }
+          ],
+          "ptsBase": 1.5
         }
       },
       "links": {
@@ -1036744,10 +1036761,23 @@
           "slug": "renner-3644"
         },
         "meliuz": {
-          "pts": 3,
+          "pts": 6,
           "dollar": false,
-          "ate": false,
-          "slug": "cupom-renner"
+          "ate": true,
+          "slug": "cupom-renner",
+          "categorias": [
+            {
+              "categoria": "Produtos Vendidos e Entregues por Renner",
+              "pts": 6,
+              "principal": false
+            },
+            {
+              "categoria": "Demais categorias",
+              "pts": 3,
+              "principal": true
+            }
+          ],
+          "ptsBase": 3
         }
       },
       "links": {
