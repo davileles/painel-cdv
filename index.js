@@ -5671,7 +5671,7 @@ function _inclNome(hubla, chave, email) {
   const e = _emailNorm(email);
   for (const a of Object.values((hubla && hubla.assinaturas) || {})) {
     if (!a || !a.nome) continue;
-    if ((chave && hublaAuditoria.chaveTelefone(a.telefone) === chave) || (e && _emailNorm(a.email) === e)) return hublaAss.nomeProprio(a.nome);
+    if ((chave && hublaAuditoria.chavesDaAssinatura(a).includes(chave)) || (e && _emailNorm(a.email) === e)) return hublaAss.nomeProprio(a.nome);
   }
   for (const p of Object.values((hubla && hubla.acessosPorProduto) || {})) {
     for (const [em, m] of Object.entries(p.membros || {})) {
@@ -5726,7 +5726,7 @@ async function direitoInclusao({ telefone, email }) {
     const emailsDoTel = new Set(e ? [e] : []);
     for (const [em, tels] of extras) if ((tels || []).some(t => hublaAuditoria.chaveTelefone(t) === chave)) emailsDoTel.add(em);
     const daPessoa = Object.values((hubla && hubla.assinaturas) || {}).filter(a => a &&
-      (hublaAuditoria.chaveTelefone(a.telefone) === chave || emailsDoTel.has(_emailNorm(a.email))));
+      (hublaAuditoria.chavesDaAssinatura(a).includes(chave) || emailsDoTel.has(_emailNorm(a.email))));
     const comSit = daPessoa.map(a => ({ a, s: hublaAss.calcularSituacao(a, agora) }));
     let ultima = null;
     for (const x of comSit) {

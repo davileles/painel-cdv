@@ -47,6 +47,16 @@ function chaveTelefone(t) {
   if (d.length === 10 || d.length === 11) return '55' + d.slice(0, 2) + d.slice(-8); // sem DDI
   return d;
 }
+// Chaves de telefone de uma assinatura: `telefone` + `telefones` (todos os que
+// já chegaram da Hubla), sem repetir.
+function chavesDaAssinatura(a) {
+  const out = [];
+  for (const t of [a && a.telefone, ...((a && Array.isArray(a.telefones)) ? a.telefones : [])]) {
+    const k = chaveTelefone(t);
+    if (k && !out.includes(k)) out.push(k);
+  }
+  return out;
+}
 function maisRecente(a, b) {
   if (!a) return b || null;
   if (!b) return a;
@@ -117,8 +127,11 @@ function indicePorTelefone(hubla, agora, telefonesExtras, tempos) {
       const f = a.inativadaEm || a.canceladaEm || a.modificadaEm;
       if (f && new Date(f).getTime() <= agora) fim = f;
     }
-    add(chaveTelefone(a.telefone), { tipo: 'assinatura', produtoId: a.produtoId || '', ofertaId: a.ofertaId || '', produto: a.produtoNome,
-      oferta: a.ofertaNome, nome: a.nome, email: a.email, ativo, fim, conta });
+    // Todos os telefones da assinatura valem (a Hubla manda números diferentes
+    // na fatura e nos eventos da assinatura — 02/12/2026).
+    const reg = { tipo: 'assinatura', produtoId: a.produtoId || '', ofertaId: a.ofertaId || '', produto: a.produtoNome,
+      oferta: a.ofertaNome, nome: a.nome, email: a.email, ativo, fim, conta };
+    for (const k of chavesDaAssinatura(a)) add(k, reg);
   }
   // Oferta do acesso, quando conhecida (ofertasAcesso, lida do painel da Hubla):
   // o acesso vale só nos grupos dessa oferta. Sem ela, vale o produto inteiro
@@ -356,4 +369,4 @@ function atualizarVistos(aud, antigos, agora = Date.now()) {
   return { vistos, mudou };
 }
 
-module.exports = { auditar, direitoNosGrupos, conciergePorChave, candidatosRemocao, atualizarVistos, chaveTelefone, grupoIgnorado, GRUPOS_IGNORADOS };
+module.exports = { auditar, direitoNosGrupos, conciergePorChave, candidatosRemocao, atualizarVistos, chaveTelefone, chavesDaAssinatura, grupoIgnorado, GRUPOS_IGNORADOS };

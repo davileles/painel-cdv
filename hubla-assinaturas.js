@@ -446,6 +446,26 @@ function pessoaDe(obj) {
   };
 }
 
+// Todos os telefones que já chegaram para a assinatura (desde 02/12/2026). A
+// Hubla manda números diferentes conforme o evento: a fatura traz o telefone da
+// compra e os eventos subscription.* o do perfil do pagador. `telefone` segue
+// sendo o último recebido; `telefones` guarda todos (o mais recente primeiro,
+// até 6) e a conferência dos grupos aceita qualquer um. Antes um evento
+// subscription.* trocava o número e o Tico removeu assinante em dia (29/11/2026).
+function telefonesDoRegistro(atual, novo) {
+  const a = atual || {}, n = novo || {};
+  const lista = [n.telefone, ...(Array.isArray(n.telefones) ? n.telefones : []), a.telefone,
+    ...(Array.isArray(a.telefones) ? a.telefones : [])];
+  const out = [], vistos = new Set();
+  for (const t of lista) {
+    const s = String(t || '').trim();
+    const d = s.replace(/\D/g, '');
+    if (d.length < 8 || vistos.has(d)) continue;
+    vistos.add(d); out.push(s);
+  }
+  return out.slice(0, 6);
+}
+
 // Mescla dados novos num registro. Campos da assinatura só sobrescrevem se a
 // versão recebida não for mais antiga (eventos chegam fora de ordem).
 function mesclarRegistro(atual, novo) {
@@ -468,6 +488,8 @@ function mesclarRegistro(atual, novo) {
   const candidatos = [r.inicio, novo.primeiraAtivacao, r.ativadaEm, novo.ativadaEm].filter(Boolean).sort();
   r.inicio = candidatos[0] || r.criadaEm || null;
   delete r.primeiraAtivacao;
+  r.telefones = telefonesDoRegistro(atual, novo);
+  if (!r.telefones.length) delete r.telefones;
   return r;
 }
 
@@ -1220,5 +1242,5 @@ function criarHublaAssinaturas({ ghGetJson, ghPutJson, fetch, log = console }) {
 module.exports = {
   criarHublaAssinaturas, nomeProprio, ofertaLiberaPainel, assinaturaLiberaPainel, produtoExcluidoNaHubla,
   definirRegrasAcesso, regrasAcessoAtivas, temposAcesso, normalizarTempo, situacaoPeloTempo, TEMPOS_ACESSO: TEMPOS, gruposAcesso, indiceGrupos, regraPadraoAcesso, regraAcesso, indiceRegras, REGRAS_ACESSO: REGRAS, ofertaPainelExigePrazo, OFERTAS_PAINEL_OUTROS_PRODUTOS, produtoOfertaDoEvento, calcularSituacao, membroAtivo, outroAcessoPainel, origemVitalicio,
-  camposDaAssinatura, mesclarRegistro, OFERTAS_PAINEL, PRODUTO_PAINEL_ID, ARQUIVO_HUBLA_ASSINATURAS: ARQUIVO,
+  camposDaAssinatura, mesclarRegistro, telefonesDoRegistro, OFERTAS_PAINEL, PRODUTO_PAINEL_ID, ARQUIVO_HUBLA_ASSINATURAS: ARQUIVO,
 };
