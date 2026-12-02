@@ -2694,25 +2694,33 @@ async function ghGetJson(filePath, fallback) {
   // um segundo GET pode cair numa versao diferente da que forneceu o SHA
   // (passagens.json sofre escrita concorrente), e o PUT seguinte usaria um SHA
   // que nao corresponde ao conteudo lido. O blob e imutavel e casa com o SHA.
+  // Leitura que falha com o arquivo EXISTENTE lança erro em vez de devolver
+  // { fallback, sha real }: com o SHA verdadeiro, o PUT seguinte aceitava o
+  // fallback vazio e apagava o arquivo. Foi o que zerou passagens.json em
+  // 02/12/2026 03h15 (8.812 -> 1 registro) na rajada de registros da coleta
+  // seats.aero, com o proxy reiniciando a cada commit.
   if (data.encoding === 'none' || !data.content) {
     const sha = data.sha || null;
     if (!sha) return { data: fallback, sha: null };
+    const blobUrl = `https://api.github.com/repos/${repoDoArquivo(filePath)}/git/blobs/${sha}`;
+    const blobRes = await fetch(blobUrl, { compress: false, headers: ghHeaders(true) });
+    if (!blobRes.ok) {
+      console.error(`[ghGetJson blob] ${filePath}: HTTP ${blobRes.status}`);
+      throw new Error(`leitura de ${filePath} falhou (blob HTTP ${blobRes.status})`);
+    }
+    const blob = await blobRes.json();
     try {
-      const blobUrl = `https://api.github.com/repos/${repoDoArquivo(filePath)}/git/blobs/${sha}`;
-      const blobRes = await fetch(blobUrl, { compress: false, headers: ghHeaders(true) });
-      if (!blobRes.ok) return { data: fallback, sha };
-      const blob = await blobRes.json();
-      const parsed = JSON.parse(Buffer.from(blob.content, 'base64').toString('utf8'));
-      return { data: parsed, sha };
+      return { data: JSON.parse(Buffer.from(blob.content, 'base64').toString('utf8')), sha };
     } catch (e) {
       console.error(`[ghGetJson blob] ${filePath}:`, e.message);
-      return { data: fallback, sha };
+      throw new Error(`leitura de ${filePath} falhou (JSON do blob: ${e.message})`);
     }
   }
   try {
     return { data: JSON.parse(Buffer.from(data.content, 'base64').toString('utf8')), sha: data.sha };
   } catch (e) {
-    return { data: fallback, sha: data.sha };
+    console.error(`[ghGetJson] ${filePath}:`, e.message);
+    throw new Error(`leitura de ${filePath} falhou (JSON: ${e.message})`);
   }
 }
 
@@ -3910,6 +3918,13 @@ app.post('/passagens/registrar', async (req, res) => {
 
     if (apenasConsulta) {
       return res.json({ ok: true, id: null, apenasConsulta: true, hist180: hist180Stats, ida: resumirDatas(datas_ida, agora) });
+    }
+
+    // Trava: arquivo existente que veio sem itens é leitura ruim, nunca janela
+    // vazia de verdade — gravar por cima apagaria o histórico de 180 dias.
+    if (atual.sha && items.length === 0) {
+      console.error('[passagens] leitura vazia com SHA existente — registro recusado para não apagar o histórico');
+      return res.status(503).json({ ok: false, erro: 'leitura de passagens.json veio vazia; tente de novo' });
     }
 
     // Adiciona nova passagem no início
