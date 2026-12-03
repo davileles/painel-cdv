@@ -1,5 +1,5 @@
 {
-  "coletadoEm": "2026-12-02T23:03:04.042Z",
+  "coletadoEm": "2026-12-03T09:03:37.741Z",
   "items": {
     "amobeleza": {
       "id": "AMO",
@@ -180,6 +180,18 @@
       "parityClub": 10,
       "parityBau": 1,
       "campanha": "PROMOTION_ONLY_CLUB"
+    },
+    "farmaciasapp": {
+      "id": "NCC",
+      "nome": "Farmacias App",
+      "categorias": null,
+      "legalTerms": "Campanha válida de 03 a 04/12/2026. Ganhe 9 pontos por real gasto exclusivo para assinantes Clube Livelo e 7 pontos por real para demais clientes mediante o uso do cupom LIVELO. Não é válido para medicamentos. Elegível a pontuação compras de até R$500 reais por CPF e quantidade máxima de 3 (três) unidades de um mesmo produto por transação. Consulte o regulamento.",
+      "dateStart": "2026-12-03",
+      "dateEnd": "2026-12-04",
+      "parity": 7,
+      "parityClub": 9,
+      "parityBau": 1,
+      "campanha": "PROMOTION_CLUB"
     },
     "fastshop": {
       "id": "FST",
@@ -601,16 +613,16 @@
       "parityBau": 3,
       "campanha": "PROMOTION_ONLY_CLUB"
     },
-    "zupper": {
-      "id": "ZUP",
-      "nome": "Zupper",
+    "universalassistanceseguroviagem": {
+      "id": "AST",
+      "nome": "Universal Assistance – Seguro Viagem",
       "categorias": null,
-      "legalTerms": "Campanha válida de 30/11 até 02/12/2026. 2 pontos por real gasto em todos os produtos com a Zupper. Consulte condições, imagem ilustrativa.",
-      "dateStart": "2026-11-30",
-      "dateEnd": "2026-12-02",
-      "parity": 2,
-      "parityClub": 2,
-      "parityBau": 1,
+      "legalTerms": "Campanha válida de 03 a 16/12/2026. Ganhe 12 pontos a cada real gasto na contratação do seguro viagem. Consulte o regulamento.",
+      "dateStart": "2026-12-03",
+      "dateEnd": "2026-12-16",
+      "parity": 12,
+      "parityClub": 12,
+      "parityBau": 6,
       "campanha": "PROMOTION"
     }
   },
