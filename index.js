@@ -9338,13 +9338,11 @@ app.post('/concierge/portal/verificar-codigo', (req, res) => {
 // da query string.
 // Unica fonte do portal.html: o browser do cliente recebe so o que e dele (antes
 // o portal baixava a base inteira de clientes, reservas e viagens e filtrava no
-// front). A regra de casamento por nome e a mesma que o portal usava.
-function _portalNormNome(s) {
-  const partes = String(s || '').trim().split(/\s+/).filter(Boolean);
-  if (!partes.length) return '';
-  const cap = (w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
-  return cap(partes[0]) + (partes[1] ? ' ' + cap(partes[1]) : '');
-}
+// front). Desde 03/12/2026 a resposta e montada por portal-concierge.js: so os
+// campos de exibicao de cada reserva, a forma de pagamento, a economia (por
+// reserva, por viagem e do periodo) e o casamento de nome sem ambiguidade (antes
+// bastava o primeiro nome igual, e dois clientes "Ana" viam as viagens um do outro).
+const portalConcierge = require('./portal-concierge');
 app.get('/concierge/portal', async (req, res) => {
   const email = emailDoTokenPortal(req.headers['x-cdv-portal']);
   if (!email) return res.status(401).json({ ok: false, erro: 'nao autorizado', motivo: 'sessao' });
@@ -9360,33 +9358,24 @@ app.get('/concierge/portal', async (req, res) => {
       .filter(c => c.email === email && c.nome);
 
     if (!clientesMatch.length) {
-      return res.json({ ok: true, clientes: [], nomesCliente: [], viagens: [], reservas: [] });
+      return res.json({ ok: true, clientes: [], nomesCliente: [], viagens: [], reservas: [], resumo: null });
     }
 
-    const nomesCliente = clientesMatch.map(c => _portalNormNome(c.nome));
-    const primeiros = nomesCliente.map(n => n.toLowerCase().split(' ')[0]);
-
-    const [rv, rr] = await Promise.all([
+    const [rv, rr, rc] = await Promise.all([
       getConciergeFile('viagens.json'),
       getConciergeFile('reservas.json'),
+      getConciergeFile('cfg.json').catch(() => ({ content: null })),
     ]);
-    const todasViagens  = Array.isArray(rv.content) ? rv.content : [];
-    const todasReservas = Array.isArray(rr.content) ? rr.content : [];
 
-    function nomeMatch(campo) {
-      if (!campo) return false;
-      const lista = Array.isArray(campo) ? campo : String(campo).split(',');
-      return lista.some(n => {
-        const norm = _portalNormNome(String(n || '').trim());
-        if (!norm) return false;
-        return nomesCliente.includes(norm) || primeiros.includes(norm.toLowerCase().split(' ')[0]);
-      });
-    }
-
-    const viagens  = todasViagens.filter(v => nomeMatch(v.clientes));
-    const reservas = todasReservas.filter(r => nomeMatch(r.cliente));
-
-    res.json({ ok: true, clientes: clientesMatch, nomesCliente, viagens, reservas });
+    // Quem e dono de cada viagem/reserva, quais campos saem e a economia: tudo
+    // em portal-concierge.js (o cliente nunca recebe a reserva inteira).
+    res.json(portalConcierge.montarPortal({
+      email,
+      baseClientes,
+      viagens:  Array.isArray(rv.content) ? rv.content : [],
+      reservas: Array.isArray(rr.content) ? rr.content : [],
+      valoresPontos: (rc.content && rc.content.valoresPontos) || {},
+    }));
   } catch(e) {
     console.error('[concierge/portal]', e.message);
     res.status(500).json({ ok: false, erro: e.message });
