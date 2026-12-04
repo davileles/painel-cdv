@@ -173,6 +173,77 @@ const CAMPOS_CLIENTE = [
   'seguradora', 'seguroPlano', 'seguroInicio', 'seguroFim', 'seguroDias', 'seguroTerritorio', 'seguroCobertura', 'seguroEmergencia',
 ];
 
+// Quando a reserva ACONTECE na viagem (nao quando foi cadastrada): 'AAAA-MM-DD HH:MM'.
+// E por ela que o portal ordena as reservas dentro da viagem.
+function quandoDaReserva(r) {
+  const pares = [['dataIda', 'horaPartida'], ['checkin', ''], ['retData', 'horaRetirada'], ['dataTransfer', 'horaTransfer'],
+    ['dataPasseio', 'hora'], ['seguroInicio', ''], ['voltaData', 'voltaHora'], ['dataVolta', 'horaPartidaVolta'], ['checkout', ''], ['devData', '']];
+  for (const [d, h] of pares) {
+    const data = String(r[d] || '').slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) continue;
+    const hora = String((h && (r[h] || r.horaTransfer || r.horaRetirada)) || '');
+    // sem hora: hospedagem e seguro ficam depois do voo do mesmo dia
+    return data + ' ' + (/^\d{2}:\d{2}/.test(hora) ? hora.slice(0, 5) : '23:59');
+  }
+  return '';
+}
+function porQuando(a, b) {
+  const qa = a.quando || '9999', qb = b.quando || '9999';
+  return qa < qb ? -1 : qa > qb ? 1 : 0;
+}
+
+// Mapa de rotas do portal: trechos voados (ou a voar) e os aeroportos deles com
+// coordenadas. Conexao vira dois trechos. Aeroporto fora da tabela = trecho fora do mapa.
+function iatas(v) { return String(v || '').toUpperCase().match(/\b[A-Z]{3}\b/g) || []; }
+function kmEntre(a, b) {
+  const R = 6371, rad = x => x * Math.PI / 180;
+  const dLat = rad(b[0] - a[0]), dLng = rad(b[1] - a[1]);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a[0])) * Math.cos(rad(b[0])) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+function mapaDoCliente(reservas, viagens) {
+  let coords;
+  try { coords = require('./aeroportos-coords'); } catch (e) { return null; }
+  const viagemDe = new Map();
+  (viagens || []).forEach(v => (v.atividades || []).forEach(a => { if (a.reservaId && !viagemDe.has(a.reservaId)) viagemDe.set(a.reservaId, v); }));
+  const aeroportos = {}, trechos = [];
+  let km = 0;
+  const perna = (r, pontos, data, hora, cia, voo, sentido) => {
+    if (!/^\d{4}-\d{2}-\d{2}/.test(String(data || ''))) return;
+    for (let i = 0; i + 1 < pontos.length; i++) {
+      const de = pontos[i], para = pontos[i + 1];
+      const a = coords[de], b = coords[para];
+      if (!a || !b || de === para) continue;
+      aeroportos[de]   = { lat: a[0], lng: a[1], cidade: a[2], pais: a[3] };
+      aeroportos[para] = { lat: b[0], lng: b[1], cidade: b[2], pais: b[3] };
+      const d = kmEntre(a, b);
+      km += d;
+      const v = viagemDe.get(r.id);
+      trechos.push({
+        de, para, data: String(data).slice(0, 10), hora: i === 0 ? String(hora || '').slice(0, 5) : '',
+        cia: String(cia || ''), voo: pontos.length === 2 ? String(voo || '') : '', sentido,
+        _k: String(data).slice(0, 10) + ' ' + (String(hora || '').slice(0, 5) || '99:99') + ' ' + String(100 + trechos.length),
+        km: Math.round(d), reservaId: r.id, viagemId: v ? v.id : '', viagem: v ? String(v.nome || '') : '',
+      });
+    }
+  };
+  (reservas || []).forEach(r => {
+    if (r.tipo !== 'voo' && r.tipo !== 'pacote') return;
+    const o = iatas(r.origem)[0], d = iatas(r.destino).pop();
+    if (!o || !d) return;
+    perna(r, [o, ...iatas(r.conexao), d], r.dataIda, r.horaPartida, r.ciaIda || r.cia, r.nvooIda, 'ida');
+    if (r.dataVolta) {
+      const ov = iatas(r.origemVolta)[0] || d, dv = iatas(r.destinoVolta).pop() || o;
+      perna(r, [ov, ...iatas(r.conexaoVolta), dv], r.dataVolta, r.horaPartidaVolta, r.ciaVolta || r.ciaIda || r.cia, r.nvooVolta, 'volta');
+    }
+  });
+  if (!trechos.length) return null;
+  trechos.sort((a, b) => (a._k < b._k ? -1 : a._k > b._k ? 1 : 0));
+  trechos.forEach(t => { delete t._k; });
+  const paises = new Set(Object.values(aeroportos).map(a => a.pais).filter(Boolean));
+  return { aeroportos, trechos, km: Math.round(km), paises: paises.size };
+}
+
 function reservaDoCliente(r, valoresPontos) {
   const out = {};
   CAMPOS_CLIENTE.forEach(k => {
@@ -185,6 +256,7 @@ function reservaDoCliente(r, valoresPontos) {
   out.estrategia = estrategiaDe(r);
   out.pagamento  = pagamentoDe(r);
   out.grupoTipo  = grupoTipo(r);
+  out.quando     = quandoDaReserva(r);
   return out;
 }
 
@@ -268,13 +340,14 @@ function montarPortal({ email, baseClientes, viagens, reservas, valoresPontos })
   const brutas = todas.filter(r => ehMeu(r.cliente) || idsExclusivos.has(r.id)
     || (idsDivididos.has(r.id) && !String(r.cliente || '').trim()));
   const porIdBruta = new Map(brutas.map(r => [r.id, r]));
-  const minhasReservas = brutas.map(r => reservaDoCliente(r, valoresPontos));
+  const minhasReservas = brutas.map(r => reservaDoCliente(r, valoresPontos)).sort(porQuando);
   const porId = new Map(minhasReservas.map(r => [r.id, r]));
 
   const outViagens = minhasViagens.map(v => {
     const o = viagemDoCliente(v);
     // O cliente so recebe as etapas que tem reserva dele: demanda/etapa sem reserva e interna.
-    o.atividades = o.atividades.filter(a => a.reservaId && porId.has(a.reservaId));
+    o.atividades = o.atividades.filter(a => a.reservaId && porId.has(a.reservaId))
+      .sort((a, b) => porQuando(porId.get(a.reservaId), porId.get(b.reservaId)));
     const vistos = new Set();
     let eco = 0, n = 0;
     o.atividades.forEach(a => {
@@ -307,6 +380,7 @@ function montarPortal({ email, baseClientes, viagens, reservas, valoresPontos })
     nomesCliente: clientes.map(c => c.nome),
     viagens: outViagens,
     reservas: minhasReservas,
+    mapa: mapaDoCliente(minhasReservas, outViagens),
     resumo: {
       economiaTotal: arred(total),
       reservas: minhasReservas.length,
@@ -321,4 +395,4 @@ function montarPortal({ email, baseClientes, viagens, reservas, valoresPontos })
   };
 }
 
-module.exports = { montarPortal, calcularEconomia, pagamentoDe, estrategiaDe, criarCasador, parseValorBR, VALORES_PONTOS_PADRAO };
+module.exports = { montarPortal, mapaDoCliente, calcularEconomia, pagamentoDe, estrategiaDe, criarCasador, parseValorBR, VALORES_PONTOS_PADRAO };
