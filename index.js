@@ -8014,13 +8014,15 @@ app.get('/concierge/reservas', async (req, res) => {
 });
 
 // POST /concierge/reservas
+// O painel grava a lista inteira: o que esta no arquivo e nao veio so sai se
+// vier em `removidos` (concierge-mescla.js) — aba antiga nao apaga reserva nova.
 app.post('/concierge/reservas', async (req, res) => {
-  const { data } = req.body;
+  const { data, removidos } = req.body;
   if (!Array.isArray(data)) return res.status(400).json({ ok: false, erro: 'data deve ser um array' });
   for (let tentativa = 0; tentativa < 3; tentativa++) {
     try {
       const { content: remoto, sha } = await getConciergeFile('reservas.json');
-      await putConciergeFile('reservas.json', preservarFlagsEnvio(remoto, data), sha);
+      await putConciergeFile('reservas.json', conciergeMescla.preservarItens(remoto, preservarFlagsEnvio(remoto, data), removidos, 'reservas'), sha);
       return res.json({ ok: true });
     } catch(e) {
       // 409 = SHA desatualizado (outra escrita concorrente venceu a corrida) — busca SHA fresco e tenta de novo
@@ -8044,12 +8046,12 @@ app.get('/concierge/viagens', async (req, res) => {
 
 // POST /concierge/viagens
 app.post('/concierge/viagens', async (req, res) => {
-  const { data } = req.body;
+  const { data, removidos, etapasRemovidas } = req.body;
   if (!Array.isArray(data)) return res.status(400).json({ ok: false, erro: 'data deve ser um array' });
   for (let tentativa = 0; tentativa < 3; tentativa++) {
     try {
       const { content: remoto, sha } = await getConciergeFile('viagens.json');
-      await putConciergeFile('viagens.json', preservarFlagsEnvio(remoto, data), sha);
+      await putConciergeFile('viagens.json', conciergeMescla.preservarViagens(remoto, preservarFlagsEnvio(remoto, data), removidos, etapasRemovidas), sha);
       return res.json({ ok: true });
     } catch(e) {
       // 409 = SHA desatualizado (outra escrita concorrente venceu a corrida) — busca SHA fresco e tenta de novo
@@ -9343,6 +9345,7 @@ app.post('/concierge/portal/verificar-codigo', (req, res) => {
 // reserva, por viagem e do periodo) e o casamento de nome sem ambiguidade (antes
 // bastava o primeiro nome igual, e dois clientes "Ana" viam as viagens um do outro).
 const portalConcierge = require('./portal-concierge');
+const conciergeMescla = require('./concierge-mescla');
 app.get('/concierge/portal', async (req, res) => {
   const email = emailDoTokenPortal(req.headers['x-cdv-portal']);
   if (!email) return res.status(401).json({ ok: false, erro: 'nao autorizado', motivo: 'sessao' });
