@@ -267,15 +267,14 @@ function montarPortal({ email, baseClientes, viagens, reservas, valoresPontos })
   const todas = (Array.isArray(reservas) ? reservas : []).filter(Boolean);
   const brutas = todas.filter(r => ehMeu(r.cliente) || idsExclusivos.has(r.id)
     || (idsDivididos.has(r.id) && !String(r.cliente || '').trim()));
-  const idsDeOutros = new Set(todas.filter(r => idsDivididos.has(r.id)).map(r => r.id));
-  brutas.forEach(r => idsDeOutros.delete(r.id));
   const porIdBruta = new Map(brutas.map(r => [r.id, r]));
   const minhasReservas = brutas.map(r => reservaDoCliente(r, valoresPontos));
   const porId = new Map(minhasReservas.map(r => [r.id, r]));
 
   const outViagens = minhasViagens.map(v => {
     const o = viagemDoCliente(v);
-    o.atividades = o.atividades.filter(a => !(a.reservaId && idsDeOutros.has(a.reservaId)));
+    // O cliente so recebe as etapas que tem reserva dele: demanda/etapa sem reserva e interna.
+    o.atividades = o.atividades.filter(a => a.reservaId && porId.has(a.reservaId));
     const vistos = new Set();
     let eco = 0, n = 0;
     o.atividades.forEach(a => {
