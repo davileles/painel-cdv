@@ -1054093,10 +1054093,23 @@
           "dollar": false
         },
         "meliuz": {
-          "pts": 1.5,
+          "pts": 6,
           "dollar": false,
-          "ate": false,
-          "slug": "cupom-motorola"
+          "ate": true,
+          "slug": "cupom-motorola",
+          "categorias": [
+            {
+              "categoria": "Motorola Edge, Família Motorola Razr e Motorola Signature (exceto Signature27)",
+              "pts": 6,
+              "principal": false
+            },
+            {
+              "categoria": "Demais categorias",
+              "pts": 1.5,
+              "principal": true
+            }
+          ],
+          "ptsBase": 1.5
         }
       },
       "links": {
