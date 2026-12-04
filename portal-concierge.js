@@ -254,17 +254,28 @@ function montarPortal({ email, baseClientes, viagens, reservas, valoresPontos })
 
   const ehMeu = criarCasador(baseClientes, email);
   const minhasViagens = (Array.isArray(viagens) ? viagens : []).filter(v => v && ehMeu(v.clientes));
-  const idsDasViagens = new Set();
-  minhasViagens.forEach(v => (v.atividades || []).forEach(a => { if (a && a.reservaId) idsDasViagens.add(a.reservaId); }));
-  // Reserva entra por estar no nome do cliente ou por pertencer a uma viagem dele
-  // (ex.: passagem emitida no nome do conjuge dentro da viagem da familia).
-  const brutas = (Array.isArray(reservas) ? reservas : []).filter(r => r && (ehMeu(r.cliente) || idsDasViagens.has(r.id)));
+  // Reserva entra por estar no nome do cliente. Reserva no nome de outra pessoa
+  // so entra pela viagem quando a viagem e SO dele (ex.: passagem do conjuge na
+  // viagem da familia). Em viagem dividida com outro cliente, cada um ve so as
+  // suas; reserva sem nome dentro da viagem aparece para todos.
+  const idsExclusivos = new Set(), idsDivididos = new Set();
+  minhasViagens.forEach(v => {
+    const nomes = String(v.clientes || '').split(',').map(s => s.trim()).filter(Boolean);
+    const soMinha = nomes.every(n => ehMeu([n]));
+    (v.atividades || []).forEach(a => { if (a && a.reservaId) (soMinha ? idsExclusivos : idsDivididos).add(a.reservaId); });
+  });
+  const todas = (Array.isArray(reservas) ? reservas : []).filter(Boolean);
+  const brutas = todas.filter(r => ehMeu(r.cliente) || idsExclusivos.has(r.id)
+    || (idsDivididos.has(r.id) && !String(r.cliente || '').trim()));
+  const idsDeOutros = new Set(todas.filter(r => idsDivididos.has(r.id)).map(r => r.id));
+  brutas.forEach(r => idsDeOutros.delete(r.id));
   const porIdBruta = new Map(brutas.map(r => [r.id, r]));
   const minhasReservas = brutas.map(r => reservaDoCliente(r, valoresPontos));
   const porId = new Map(minhasReservas.map(r => [r.id, r]));
 
   const outViagens = minhasViagens.map(v => {
     const o = viagemDoCliente(v);
+    o.atividades = o.atividades.filter(a => !(a.reservaId && idsDeOutros.has(a.reservaId)));
     const vistos = new Set();
     let eco = 0, n = 0;
     o.atividades.forEach(a => {
