@@ -24,8 +24,11 @@
 //  Quando roda: a cada 30 min para todas as viagens com roteiro (só lê página e
 //  docs-meta se o conjunto de anexos mudou desde a última rodada), logo depois
 //  de /roteiros/publicar com viagemId e pelo botão do Gerar Roteiro do concierge
-//  (POST /concierge/roteiro/anexos {viagemId?}, sessão do concierge).
+//  (POST /concierge/roteiro/anexos {viagemId?}, sessão do concierge). Desde
+//  04/12/2026 também na hora em que uma reserva é salva (roteiro-reservas.js).
 // ══════════════════════════════════════════════════════════════════════════
+
+const roteiroReservas = require('./roteiro-reservas');
 
 const ROTEIROS_REPO = 'davileles/roteiros';
 const GH = 'https://api.github.com';
@@ -85,6 +88,28 @@ function extrairRoteiroData(html) {
   }
   return null;
 }
+
+// O cartão "Cartão de Embarque · Praga → Estocolmo" é do trecho da reserva? Confere origem e
+// destino (ida ou volta) pelo código, pela cidade em português ou pelo nome da base de aeroportos.
+const PALAVRA_GENERICA = new Set(['sao', 'san', 'santa', 'santo', 'new', 'nova', 'novo', 'belo', 'porto', 'cidade', 'los', 'las', 'el', 'la', 'rio']);
+function tituloCita(titulo, iata) {
+  const t = ' ' + normalizar(titulo).replace(/[^a-z0-9]+/g, ' ') + ' ';
+  return roteiroReservas.nomesAeroporto(iata).some(n => {
+    const nome = n.replace(/[^a-z0-9]+/g, ' ').trim();
+    if (!nome) return false;
+    if (t.includes(' ' + nome + ' ')) return true;
+    const p = nome.split(' ');
+    // "Rio de Janeiro" escrito só como "Rio": vale a primeira palavra, se não for genérica demais
+    return p.length > 1 && p[0].length >= 3 && (!PALAVRA_GENERICA.has(p[0]) || p[0] === 'rio') && t.includes(' ' + p[0] + ' ');
+  });
+}
+function cartaoDoTrecho(titulo, r) {
+  if (!r) return false;
+  const trechos = [[r.origem, r.destino]];
+  if (r.dataVolta) trechos.push([r.origemVolta || r.destino, r.destinoVolta || r.origem]);
+  return trechos.some(([o, d]) => o && d && tituloCita(titulo, o) && tituloCita(titulo, d));
+}
+const TEM_TRECHO = /→|->|➝|➜|⇄|↔/;
 
 function extensaoDe(nome, mediaType) {
   const m = /\.([a-z0-9]{2,5})$/i.exec(String(nome || ''));
@@ -165,12 +190,20 @@ function registrar(app, { fetch, GITHUB_TOKEN, getConciergeFile, CONCIERGE_DADOS
     return porReserva;
   }
 
-  function escolherCard(cat, cards, deletados) {
+  function escolherCard(cat, cards, deletados, reserva) {
     const ordem = [cat];
     if (CATEGORIAS[cat] && CATEGORIAS[cat].depois) ordem.push(CATEGORIAS[cat].depois);
     for (const c of ordem) {
       const re = CATEGORIAS[c].re;
-      const achado = cards.find(d => re.test(normalizar(d.titulo)));
+      let candidatos = cards.filter(d => re.test(normalizar(d.titulo)));
+      if (c === 'voo' && candidatos.length > 1) {
+        // Roteiro com um cartão por trecho (desde 04/12/2026): o anexo vai para o cartão do trecho
+        // da reserva; sem ele, para um cartão geral de passagens — nunca para o trecho de outro voo
+        // (antes caía sempre no primeiro cartão de embarque da página).
+        const doTrecho = candidatos.filter(d => cartaoDoTrecho(d.titulo, reserva));
+        candidatos = doTrecho.length ? doTrecho : candidatos.filter(d => !TEM_TRECHO.test(String(d.titulo || '')));
+      }
+      const achado = candidatos[0];
       if (achado) return deletados.has(achado.docId) ? { removido: true } : { card: achado };
     }
     return null;
@@ -215,7 +248,7 @@ function registrar(app, { fetch, GITHUB_TOKEN, getConciergeFile, CONCIERGE_DADOS
     let n = 0;
     for (const it of pendentes) {
       const cat = categoriaDaReserva(it.reserva);
-      let esc = escolherCard(cat, cards, deletados);
+      let esc = escolherCard(cat, cards, deletados, it.reserva);
       if (esc && esc.removido) { novasChaves.push(it.chave); ignorados.push({ reservaId: it.reserva.id, motivo: 'cartão removido na página' }); continue; }
       let card = esc && esc.card;
       if (!card) {
@@ -305,7 +338,12 @@ function registrar(app, { fetch, GITHUB_TOKEN, getConciergeFile, CONCIERGE_DADOS
   setTimeout(rodar, 3 * 60 * 1000);
   setInterval(rodar, INTERVALO_MIN * 60 * 1000);
 
+  // Reservas → dados da página do roteiro (voos, hospedagem, serviços): roteiro-reservas.js.
+  // Fica registrado aqui porque usa as mesmas dependências e, a cada mudança nas reservas,
+  // chama esta sincronização de anexos na hora (sem esperar os 30 min).
+  roteiroReservas.registrar(app, { fetch, GITHUB_TOKEN, getConciergeFile, CONCIERGE_DADOS_REPO, CONCIERGE_PASTA, sincronizarAnexos: () => sincronizar() });
+
   return { sincronizar };
 }
 
-module.exports = { registrar, extrairRoteiroData, categoriaDaReserva };
+module.exports = { registrar, extrairRoteiroData, categoriaDaReserva, cartaoDoTrecho };

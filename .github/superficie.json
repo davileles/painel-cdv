@@ -397,7 +397,16 @@
       "minLinhas": 200,
       "obrigatorio": [
         "app.post('/concierge/roteiro/anexos'",
-        "async function sincronizarViagem("
+        "async function sincronizarViagem(",
+        "roteiroReservas.registrar("
+      ]
+    },
+    "roteiro-reservas.js": {
+      "minLinhas": 350,
+      "obrigatorio": [
+        "app.post('/concierge/roteiro/reservas'",
+        "function aplicarReservas(",
+        "function trocarRoteiroData("
       ]
     }
   }
