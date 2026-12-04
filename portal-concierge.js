@@ -253,6 +253,59 @@ function mapaDoCliente(reservas, viagens) {
   return { aeroportos, trechos, km: Math.round(km), paises: paises.size };
 }
 
+// O que ainda falta reservar na viagem, lido do roteiro vinculado (ROTEIRO_DATA da
+// pagina). As reservas feitas entram no roteiro sozinhas (roteiro-reservas.js marca
+// o item com _res), entao pendente = item do roteiro sem reserva: hospedagem sem
+// confirmacao, voo sem localizador e servico com selo de "a reservar/pendente".
+// So lista (tipo, titulo, detalhe, datas): nada de valores nem de dados de terceiros.
+const ROT_VAGO = /a definir|a reservar|a confirmar|a escolher|a emitir|em aberto|sugest|pendente/i;
+const ROT_PENDENTE = /reservar|pendente|emitir|providenciar|comprar|prioridade|obrigat|incluir/i;
+const ROT_FEITO = /confirmad|reservad|emitid|pago|conf\.|ap[oó]lice/i;
+function tipoDoServico(nome) {
+  const n = String(nome || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  if (/\b(ingresso|ingressos|jantar|passeio|tour)\b/.test(n)) return 'passeio';
+  if (/\b(trem|trens|train|tgv|eurostar)\b/.test(n)) return 'trem';
+  if (/\b(carro|locacao|aluguel de carro|locadora)\b/.test(n)) return 'carro';
+  if (/\b(transfer|onibus|ferry|balsa|traslado)\b/.test(n)) return 'transporte';
+  if (/\bseguro\b/.test(n)) return 'seguro';
+  if (/\b(hotel|hospedagem|pousada)\b/.test(n)) return 'hospedagem';
+  return 'passeio';
+}
+function pendenciasDoRoteiro(rd, ano) {
+  if (!rd || typeof rd !== 'object') return [];
+  const txt = v => String(v == null ? '' : v).trim();
+  const iso = v => (/^\d{4}-\d{2}-\d{2}/.test(txt(v)) ? txt(v).slice(0, 10) : '');
+  const out = [];
+  (Array.isArray(rd.hospedagem) ? rd.hospedagem : []).forEach(h => {
+    if (!h || h._res || txt(h.conf)) return;
+    const nome = txt(h.nome);
+    out.push({
+      tipo: 'hospedagem', titulo: 'Hospedagem' + (txt(h.cidade) ? ' em ' + txt(h.cidade) : ''),
+      detalhe: nome && !/^(hotel|hospedagem|pousada)?\s*(a definir|a reservar|a escolher|a confirmar|em aberto)/i.test(nome) ? nome.slice(0, 90) : '',
+      data: iso(h.checkin), ate: iso(h.checkout), noites: parseInt(h.noites, 10) || 0,
+    });
+  });
+  const voos = Array.isArray(rd.voos) ? rd.voos : [];
+  voos.forEach(v => {
+    if (!v || v._res || txt(v.pnr)) return;
+    const cia = txt(v.cia);
+    if (cia && !ROT_VAGO.test(cia)) return;
+    const o = txt(v.origemIata).replace(/[^A-Za-z]/g, ''), d = txt(v.destinoIata).replace(/[^A-Za-z]/g, '');
+    if (!o && !d) return;
+    out.push({ tipo: 'voo', titulo: 'Voo ' + (o && d ? o + ' → ' + d : o ? 'saindo de ' + o : 'para ' + d), detalhe: '', data: iso(v.data), ate: '', noites: 0 });
+  });
+  (Array.isArray(rd.servicos) ? rd.servicos : []).forEach(s => {
+    if (!s || s._res) return;
+    const nome = txt(s.nome), selo = txt(s.badge);
+    if (!nome || !ROT_PENDENTE.test(selo) || ROT_FEITO.test(selo)) return;
+    if (/^voos?\b/i.test(nome)) return;   // voo pendente vem da lista de voos do roteiro
+    const m = /\b(\d{1,2})\/(\d{1,2})\b/.exec(nome);
+    const data = m && ano ? ano + '-' + String(m[2]).padStart(2, '0') + '-' + String(m[1]).padStart(2, '0') : '';
+    out.push({ tipo: tipoDoServico(nome), titulo: nome.slice(0, 120), detalhe: '', data, ate: '', noites: 0 });
+  });
+  return out.sort((a, b) => ((a.data || '9999') < (b.data || '9999') ? -1 : (a.data || '9999') > (b.data || '9999') ? 1 : 0)).slice(0, 40);
+}
+
 function reservaDoCliente(r, valoresPontos) {
   const out = {};
   CAMPOS_CLIENTE.forEach(k => {
@@ -406,4 +459,4 @@ function montarPortal({ email, baseClientes, viagens, reservas, valoresPontos })
   };
 }
 
-module.exports = { montarPortal, mapaDoCliente, calcularEconomia, pagamentoDe, estrategiaDe, criarCasador, parseValorBR, VALORES_PONTOS_PADRAO };
+module.exports = { montarPortal, mapaDoCliente, pendenciasDoRoteiro, calcularEconomia, pagamentoDe, estrategiaDe, criarCasador, parseValorBR, VALORES_PONTOS_PADRAO };

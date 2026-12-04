@@ -9346,6 +9346,22 @@ app.post('/concierge/portal/verificar-codigo', (req, res) => {
 // bastava o primeiro nome igual, e dois clientes "Ana" viam as viagens um do outro).
 const portalConcierge = require('./portal-concierge');
 const conciergeMescla = require('./concierge-mescla');
+// Reservas pendentes de cada viagem com roteiro vinculado (desde 04/12/2026): lidas
+// da pagina do roteiro (hospedagem sem confirmacao, voo sem localizador, servico com
+// selo "a reservar/pendente"). Viagem ja encerrada nao lista. Falha = sem a lista.
+async function anexarPendenciasDoRoteiro(corpo) {
+  try {
+    const hoje = new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 10);
+    const alvo = ((corpo && corpo.viagens) || []).filter(v => v.slugRoteiro && !(v.fim && String(v.fim).slice(0, 10) < hoje)).slice(0, 12);
+    await Promise.all(alvo.map(async v => {
+      const rd = await roteiroAnexos.lerRoteiroData(v.slugRoteiro);
+      const ano = String(v.inicio || v.fim || '').slice(0, 4);
+      const lista = portalConcierge.pendenciasDoRoteiro(rd, /^\d{4}$/.test(ano) ? ano : '');
+      if (lista.length) v.pendentes = lista;
+    }));
+  } catch (e) { console.warn('[concierge/portal] pendencias do roteiro:', e.message); }
+  return corpo;
+}
 app.get('/concierge/portal', async (req, res) => {
   const email = emailDoTokenPortal(req.headers['x-cdv-portal']);
   if (!email) return res.status(401).json({ ok: false, erro: 'nao autorizado', motivo: 'sessao' });
@@ -9372,13 +9388,13 @@ app.get('/concierge/portal', async (req, res) => {
 
     // Quem e dono de cada viagem/reserva, quais campos saem e a economia: tudo
     // em portal-concierge.js (o cliente nunca recebe a reserva inteira).
-    res.json(portalConcierge.montarPortal({
+    res.json(await anexarPendenciasDoRoteiro(portalConcierge.montarPortal({
       email,
       baseClientes,
       viagens:  Array.isArray(rv.content) ? rv.content : [],
       reservas: Array.isArray(rr.content) ? rr.content : [],
       valoresPontos: (rc.content && rc.content.valoresPontos) || {},
-    }));
+    })));
   } catch(e) {
     console.error('[concierge/portal]', e.message);
     res.status(500).json({ ok: false, erro: e.message });
@@ -9413,6 +9429,7 @@ app.get('/concierge/portal/cliente', async (req, res) => {
     // O e-mail pode ser de mais de um cadastro (casal): o escolhido vem primeiro.
     const meu = String(cli.nome || '').trim();
     corpo.clientes.sort((a, b) => (a.nome === meu ? 0 : 1) - (b.nome === meu ? 0 : 1));
+    await anexarPendenciasDoRoteiro(corpo);
     res.json(corpo);
   } catch (e) {
     console.error('[concierge/portal/cliente]', e.message);

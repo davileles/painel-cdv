@@ -343,7 +343,22 @@ function registrar(app, { fetch, GITHUB_TOKEN, getConciergeFile, CONCIERGE_DADOS
   // chama esta sincronização de anexos na hora (sem esperar os 30 min).
   roteiroReservas.registrar(app, { fetch, GITHUB_TOKEN, getConciergeFile, CONCIERGE_DADOS_REPO, CONCIERGE_PASTA, sincronizarAnexos: () => sincronizar() });
 
-  return { sincronizar };
+  // Portal do cliente: ROTEIRO_DATA da pagina do roteiro (so leitura), com cache de
+  // 10 min e teto de espera — o portal nunca fica preso nem quebra se o GitHub falhar.
+  const _cacheRoteiro = new Map();
+  async function lerRoteiroData(slug, esperaMs) {
+    const s = String(slug || '').replace(/^\/+|\/+$/g, '');
+    if (!s || /\.\./.test(s)) return null;
+    const c = _cacheRoteiro.get(s);
+    if (c && Date.now() - c.em < 10 * 60 * 1000) return c.dados;
+    const busca = lerRaw(ROTEIROS_REPO, s + '/index.html')
+      .then(html => { const dados = html ? extrairRoteiroData(html) : null; _cacheRoteiro.set(s, { em: Date.now(), dados }); return dados; })
+      .catch(() => (c ? c.dados : null));
+    const teto = new Promise(ok => setTimeout(() => ok(c ? c.dados : null), esperaMs || 4000));
+    return Promise.race([busca, teto]);
+  }
+
+  return { sincronizar, lerRoteiroData };
 }
 
 module.exports = { registrar, extrairRoteiroData, categoriaDaReserva, cartaoDoTrecho };
