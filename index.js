@@ -9382,6 +9382,41 @@ app.get('/concierge/portal', async (req, res) => {
   }
 });
 
+// GET /concierge/portal/cliente?id=<id do cliente> — visao da equipe: o mesmo
+// corpo que o cliente recebe em /concierge/portal, para conferir o que ele ve.
+// NAO esta em CONC_ROTAS_PUBLICAS: exige a sessao do painel (X-CDV-Auth).
+// Aberta pelo botao "Ver portal do cliente" (portal.html#ver=<id>). So leitura.
+app.get('/concierge/portal/cliente', async (req, res) => {
+  const id = String(req.query.id || '').trim();
+  if (!id) return res.status(400).json({ ok: false, erro: 'Informe o cliente.' });
+  try {
+    const { lista: baseClientes } = await lerClientesConcierge();
+    const cli = baseClientes.find(c => String((c && c.id) || '') === id);
+    if (!cli) return res.status(404).json({ ok: false, erro: 'Cliente não encontrado.' });
+    const email = String(cli.email || '').trim().toLowerCase();
+    if (!email) return res.json({ ok: true, clientes: [], nomesCliente: [], viagens: [], reservas: [], resumo: null });
+    const [rv, rr, rc] = await Promise.all([
+      getConciergeFile('viagens.json'),
+      getConciergeFile('reservas.json'),
+      getConciergeFile('cfg.json').catch(() => ({ content: null })),
+    ]);
+    const corpo = portalConcierge.montarPortal({
+      email,
+      baseClientes,
+      viagens:  Array.isArray(rv.content) ? rv.content : [],
+      reservas: Array.isArray(rr.content) ? rr.content : [],
+      valoresPontos: (rc.content && rc.content.valoresPontos) || {},
+    });
+    // O e-mail pode ser de mais de um cadastro (casal): o escolhido vem primeiro.
+    const meu = String(cli.nome || '').trim();
+    corpo.clientes.sort((a, b) => (a.nome === meu ? 0 : 1) - (b.nome === meu ? 0 : 1));
+    res.json(corpo);
+  } catch (e) {
+    console.error('[concierge/portal/cliente]', e.message);
+    res.status(500).json({ ok: false, erro: e.message });
+  }
+});
+
 // GET /concierge/portal/tema — so o tema, para o portal publico nao ler o cfg
 // inteiro (que tem URL do Baileys, conta de envio e grupo de alertas).
 app.get('/concierge/portal/tema', async (req, res) => {
