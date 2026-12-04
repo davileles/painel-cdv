@@ -55,6 +55,13 @@ function pontosUsados(r) {
   return { pontos: parseValorBR(r.valorMilhas), programa: r.programaMilhas || '' };
 }
 
+// Desconto de uma reserva em dinheiro: valor normal (sem o beneficio) − valor pago. 0 = nao informado.
+function descontoDinheiro(r) {
+  const normal = parseValorBR(r.valorNormal);
+  const pago = parseValorBR(r.tipoEmissao === 'dinheiro_acumulo' ? r.valorAcumulo : r.valorDinheiro);
+  return (normal && pago && normal > pago) ? normal - pago : 0;
+}
+
 // Mesma conta do painel; devolve so o valor (0 = sem economia calculavel).
 function calcularEconomia(r, valoresPontos) {
   if (!r) return 0;
@@ -99,9 +106,9 @@ function calcularEconomia(r, valoresPontos) {
   if (te === 'dinheiro_acumulo') {
     const progA = (r.tipo === 'voo') ? (r.programaAcumuloVoo || '') : (r.programaAcumulo || '');
     const ptsA = parseValorBR(r.milhasAcumulo), vmA = valorMilheiro(progA, valoresPontos);
-    if (!ptsA || !vmA) return 0;
-    return ptsA / 1000 * vmA;
+    return ((ptsA && vmA) ? ptsA / 1000 * vmA : 0) + descontoDinheiro(r);
   }
+  if (te === 'dinheiro') return descontoDinheiro(r);
   return 0;
 }
 
@@ -112,6 +119,7 @@ const ESTRATEGIAS = {
   balcao:          'Emissão com milhas de terceiros',
   acumulo:         'Compra com acúmulo de pontos',
   pacote:          'Pacote aéreo + hospedagem',
+  desconto:        'Compra com desconto',
 };
 function estrategiaDe(r) {
   const te = r.tipoEmissao || '';
@@ -120,6 +128,7 @@ function estrategiaDe(r) {
   if (te === 'milhas') return 'resgate';
   if (te === 'balcao') return 'balcao';
   if (te === 'dinheiro_acumulo') return 'acumulo';
+  if (te === 'dinheiro' && descontoDinheiro(r) > 0) return 'desconto';
   return '';
 }
 
@@ -254,6 +263,8 @@ function reservaDoCliente(r, valoresPontos) {
   if (!(eco > 0)) eco = calcularEconomia(r, valoresPontos);
   out.economia   = eco > 0 ? arred(eco) : 0;
   out.estrategia = estrategiaDe(r);
+  // Beneficio usado na compra em dinheiro (texto curto digitado pela equipe); o valor normal nao sai.
+  if (/^dinheiro/.test(r.tipoEmissao || '') && r.beneficio && descontoDinheiro(r) > 0) out.beneficio = String(r.beneficio).slice(0, 80);
   out.pagamento  = pagamentoDe(r);
   out.grupoTipo  = grupoTipo(r);
   out.quando     = quandoDaReserva(r);
