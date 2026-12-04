@@ -1049794,7 +1049794,7 @@
           "dollar": false
         },
         "esfera": {
-          "pts": 1,
+          "pts": 6,
           "dollar": false
         }
       }
@@ -1050186,6 +1050186,53 @@
         }
       }
     },
+    "magazine luiza": {
+      "programs": {
+        "livelo": {
+          "pts": 5,
+          "dollar": false
+        },
+        "esfera": {
+          "pts": 1,
+          "dollar": false
+        },
+        "smiles": {
+          "pts": 6,
+          "dollar": false
+        },
+        "azul": {
+          "pts": 14,
+          "dollar": false
+        },
+        "meliuz": {
+          "pts": 10,
+          "dollar": false,
+          "ate": true,
+          "slug": "cupom-magazine-luiza",
+          "categorias": [
+            {
+              "categoria": "Games vendidos e entregues por Magalu",
+              "pts": 10,
+              "principal": false
+            },
+            {
+              "categoria": "Produtos vendidos e entregues por Magalu e Produtos vendidos por outras lojas em Magalu",
+              "pts": 5,
+              "principal": false
+            },
+            {
+              "categoria": "Demais categorias",
+              "pts": 2,
+              "principal": true
+            }
+          ],
+          "ptsBase": 2
+        }
+      },
+      "links": {
+        "meliuz": "https://www.meliuz.com.br/desconto/cupom-magazine-luiza"
+      }
+    },
     "maltacor": {
       "programs": {
         "livelo": {
@@ -1050384,7 +1050431,7 @@
           "dollar": false
         },
         "esfera": {
-          "pts": 5,
+          "pts": 1,
           "dollar": false
         },
         "meliuz": {
@@ -1050625,53 +1050672,6 @@
         "meliuz": "https://www.meliuz.com.br/desconto/cupom-torra"
       }
     },
-    "magazine luiza": {
-      "programs": {
-        "livelo": {
-          "pts": 3,
-          "dollar": false
-        },
-        "esfera": {
-          "pts": 1,
-          "dollar": false
-        },
-        "smiles": {
-          "pts": 6,
-          "dollar": false
-        },
-        "azul": {
-          "pts": 14,
-          "dollar": false
-        },
-        "meliuz": {
-          "pts": 10,
-          "dollar": false,
-          "ate": true,
-          "slug": "cupom-magazine-luiza",
-          "categorias": [
-            {
-              "categoria": "Games vendidos e entregues por Magalu",
-              "pts": 10,
-              "principal": false
-            },
-            {
-              "categoria": "Produtos vendidos e entregues por Magalu e Produtos vendidos por outras lojas em Magalu",
-              "pts": 5,
-              "principal": false
-            },
-            {
-              "categoria": "Demais categorias",
-              "pts": 2,
-              "principal": true
-            }
-          ],
-          "ptsBase": 2
-        }
-      },
-      "links": {
-        "meliuz": "https://www.meliuz.com.br/desconto/cupom-magazine-luiza"
-      }
-    },
     "nars": {
       "programs": {
         "livelo": {
@@ -1050703,7 +1050703,7 @@
           "dollar": false
         },
         "esfera": {
-          "pts": 1,
+          "pts": 5,
           "dollar": false
         },
         "azul": {
@@ -1052893,6 +1052893,23 @@
         }
       }
     },
+    "emma": {
+      "programs": {
+        "esfera": {
+          "pts": 7,
+          "dollar": false
+        },
+        "meliuz": {
+          "pts": 1.5,
+          "dollar": false,
+          "ate": false,
+          "slug": "emma"
+        }
+      },
+      "links": {
+        "meliuz": "https://www.meliuz.com.br/desconto/emma"
+      }
+    },
     "darkness": {
       "programs": {
         "esfera": {
@@ -1053419,23 +1053436,6 @@
       },
       "links": {
         "meliuz": "https://www.meliuz.com.br/desconto/cupom-e-lens"
-      }
-    },
-    "emma": {
-      "programs": {
-        "esfera": {
-          "pts": 1,
-          "dollar": false
-        },
-        "meliuz": {
-          "pts": 1.5,
-          "dollar": false,
-          "ate": false,
-          "slug": "emma"
-        }
-      },
-      "links": {
-        "meliuz": "https://www.meliuz.com.br/desconto/emma"
       }
     },
     "eótica": {
