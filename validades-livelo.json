@@ -1,5 +1,5 @@
 {
-  "coletadoEm": "2026-12-05T00:34:29.590Z",
+  "coletadoEm": "2026-12-05T13:03:00.892Z",
   "items": {
     "assinaturacoffeemais": {
       "id": "ASS",
@@ -24,6 +24,18 @@
       "parityClub": 30,
       "parityBau": 5,
       "campanha": "PROMOTION_CLUB"
+    },
+    "beep": {
+      "id": "BEP",
+      "nome": "Beep",
+      "categorias": null,
+      "legalTerms": "Campanha válida de 05 a 06/12/2026. Ganhe 7 pontos a cada real gasto. Consulte o regulamento.",
+      "dateStart": "2026-12-05",
+      "dateEnd": "2026-12-06",
+      "parity": 7,
+      "parityClub": 7,
+      "parityBau": 1,
+      "campanha": "PROMOTION"
     },
     "belezanaweb": {
       "id": "BLZ",
@@ -95,18 +107,6 @@
       "parity": 4,
       "parityClub": 4,
       "parityBau": 2,
-      "campanha": "PROMOTION"
-    },
-    "carrefourmercado": {
-      "id": "CRM",
-      "nome": "Carrefour Mercado",
-      "categorias": null,
-      "legalTerms": "Campanha válida em 04/12/2026. Ganhe 3 pontos por real gasto. Utilize o cupom LIVELO. Consulte o regulamento.",
-      "dateStart": "2026-12-04",
-      "dateEnd": "2026-12-04",
-      "parity": 3,
-      "parityClub": 3,
-      "parityBau": 1,
       "campanha": "PROMOTION"
     },
     "ciclicsegurocelular": {
@@ -185,13 +185,13 @@
       "id": "CRO",
       "nome": "Crocs",
       "categorias": null,
-      "legalTerms": "Campanha válida de 02 a 03/12/2026. Ganhe 8 pontos a cada real gasto, exclusivo para assinantes do Clube Livelo e 1 ponto por real demais clientes. Utilize o cupom LIVELO. Consulte o regulamento",
-      "dateStart": "2026-12-02",
-      "dateEnd": "2026-12-04",
-      "parity": 2,
+      "legalTerms": "Campanha válida de 05 a 06/12/2026. Ganhe 8 pontos por real gasto, exclusivo para assinantes do Clube Livelo e 6 pontos por real demais clientes. Utilize o cupom LIVELO. Consulte o regulamento.",
+      "dateStart": "2026-12-05",
+      "dateEnd": "2026-12-06",
+      "parity": 6,
       "parityClub": 8,
       "parityBau": 2,
-      "campanha": "PROMOTION_ONLY_CLUB"
+      "campanha": "PROMOTION_CLUB"
     },
     "dudalina": {
       "id": "DDL",
@@ -226,18 +226,6 @@
       "dateEnd": "2026-12-06",
       "parity": 8,
       "parityClub": 10,
-      "parityBau": 1,
-      "campanha": "PROMOTION_CLUB"
-    },
-    "farmaciasapp": {
-      "id": "NCC",
-      "nome": "Farmacias App",
-      "categorias": null,
-      "legalTerms": "Campanha válida de 03 a 04/12/2026. Ganhe 9 pontos por real gasto exclusivo para assinantes Clube Livelo e 7 pontos por real para demais clientes mediante o uso do cupom LIVELO. Não é válido para medicamentos. Elegível a pontuação compras de até R$500 reais por CPF e quantidade máxima de 3 (três) unidades de um mesmo produto por transação. Consulte o regulamento.",
-      "dateStart": "2026-12-03",
-      "dateEnd": "2026-12-04",
-      "parity": 7,
-      "parityClub": 9,
       "parityBau": 1,
       "campanha": "PROMOTION_CLUB"
     },
@@ -300,18 +288,6 @@
       "parityClub": 3,
       "parityBau": 1,
       "campanha": "PROMOTION_CLUB"
-    },
-    "individual": {
-      "id": "IND",
-      "nome": "Individual",
-      "categorias": null,
-      "legalTerms": "Campanha válida de 02 a 04/12/2026. Ganhe 6 pontos a cada real gasto, exclusivo para assinantes do Clube Livelo e 1 ponto por real demais clientes. Utilize o cupom LIVELO. Consulte o regulamento.",
-      "dateStart": "2026-12-02",
-      "dateEnd": "2026-12-04",
-      "parity": 1,
-      "parityClub": 6,
-      "parityBau": 1,
-      "campanha": "PROMOTION_ONLY_CLUB"
     },
     "johnjohn": {
       "id": "JOH",
