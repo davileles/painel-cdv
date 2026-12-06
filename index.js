@@ -8002,6 +8002,97 @@ function preservarFlagsEnvio(remoto, novo) {
   return novo;
 }
 
+// ── Lapides do concierge (desde 06/12/2026) ────────────────────────
+// Ids de reservas/viagens excluidos pelo painel ficam em
+// dados/concierge/removidos.json = { reservas:{<id>:<ISO>}, viagens:{<id>:<ISO>} }
+// (so ids e datas, 30 dias). A gravacao que tenta trazer de volta um item com
+// lapide que nao esta mais no arquivo e recusada (concierge-mescla.js).
+// Cache em memoria: o proxy e o unico que escreve o arquivo.
+let _concLapides = null;
+let _concLapidesFila = Promise.resolve();
+let _concLapidesIncompleto = false; // cache comecou do vazio porque a leitura falhou
+let _concLapidesPendente = false;   // ultima gravacao falhou: grava na proxima
+
+function _concLapidesNormalizar(c) {
+  const o = (c && typeof c === 'object' && !Array.isArray(c)) ? c : {};
+  const obj = v => (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
+  return { reservas: obj(o.reservas), viagens: obj(o.viagens) };
+}
+
+// Junta no cache (no proprio objeto) as lapides lidas do arquivo; memoria vence.
+function _concLapidesUnir(remoto) {
+  const r = _concLapidesNormalizar(remoto);
+  for (const tipo of ['reservas', 'viagens']) {
+    const mem = _concLapides[tipo];
+    for (const id of Object.keys(r[tipo])) {
+      if (!Object.prototype.hasOwnProperty.call(mem, id)) mem[id] = r[tipo][id];
+    }
+  }
+  _concLapidesIncompleto = false;
+}
+
+async function concLapides() {
+  if (_concLapides && !_concLapidesIncompleto) return _concLapides;
+  try {
+    const { content } = await getConciergeFile('removidos.json');
+    if (_concLapides) _concLapidesUnir(content);
+    else _concLapides = _concLapidesNormalizar(content);
+  } catch (e) {
+    if (e.status === 404) {
+      if (!_concLapides) _concLapides = { reservas: {}, viagens: {} };
+      _concLapidesIncompleto = false;
+    } else {
+      // Falha de leitura nunca derruba a gravacao de reservas; tenta de novo na proxima.
+      console.error('[concierge/lapides] leitura falhou:', e.message);
+      return _concLapides || { reservas: {}, viagens: {} };
+    }
+  }
+  return _concLapides;
+}
+
+// Grava as lapides (uma gravacao por vez). Une com o arquivo antes do PUT.
+// Nunca rejeita: erro so vai para o log e fica para a proxima exclusao.
+function concLapidesPersistir() {
+  const tarefa = _concLapidesFila.then(async () => {
+    if (!_concLapides) return;
+    for (let tentativa = 0; tentativa < 2; tentativa++) {
+      try {
+        let remoto = null, sha;
+        try {
+          const r = await getConciergeFile('removidos.json');
+          remoto = r.content; sha = r.sha;
+        } catch (e) {
+          if (e.status !== 404) throw e; // 404 = arquivo ainda nao existe (PUT sem sha cria)
+        }
+        _concLapidesUnir(remoto);
+        conciergeMescla.podarLapides(_concLapides.reservas, Date.now());
+        conciergeMescla.podarLapides(_concLapides.viagens, Date.now());
+        await putConciergeFile('removidos.json', _concLapides, sha);
+        _concLapidesPendente = false;
+        return;
+      } catch (e) {
+        if (e.status === 409 && tentativa < 1) continue;
+        _concLapidesPendente = true;
+        console.error('[concierge/lapides] gravacao falhou:', e.message);
+        return;
+      }
+    }
+  }).catch(e => { _concLapidesPendente = true; console.error('[concierge/lapides]', e.message); });
+  _concLapidesFila = tarefa;
+  return tarefa;
+}
+
+// tipo = 'reservas' | 'viagens'
+async function concRegistrarRemovidos(tipo, removidos) {
+  if (!Array.isArray(removidos) || !removidos.some(id => typeof id === 'string' && id.trim())) return;
+  const lap = await concLapides();
+  if (!_concLapides) { _concLapides = lap; _concLapidesIncompleto = true; } // leitura falhou: a gravacao une com o arquivo
+  const mudou = conciergeMescla.registrarLapides(_concLapides[tipo], removidos, new Date().toISOString());
+  const podouR = conciergeMescla.podarLapides(_concLapides.reservas, Date.now());
+  const podouV = conciergeMescla.podarLapides(_concLapides.viagens, Date.now());
+  if (mudou || podouR || podouV || _concLapidesPendente) await concLapidesPersistir();
+}
+
 // GET /concierge/reservas
 app.get('/concierge/reservas', async (req, res) => {
   try {
@@ -8016,14 +8107,18 @@ app.get('/concierge/reservas', async (req, res) => {
 // POST /concierge/reservas
 // O painel grava a lista inteira: o que esta no arquivo e nao veio so sai se
 // vier em `removidos` (concierge-mescla.js) — aba antiga nao apaga reserva nova.
+// Excluido nao volta: reserva com lapide (removidos.json) fora do arquivo e descartada (`descartados`).
 app.post('/concierge/reservas', async (req, res) => {
   const { data, removidos } = req.body;
   if (!Array.isArray(data)) return res.status(400).json({ ok: false, erro: 'data deve ser um array' });
+  try { await concRegistrarRemovidos('reservas', removidos); } catch (e) { console.error('[concierge/reservas lapides]', e.message); }
+  const lapides = await concLapides();
   for (let tentativa = 0; tentativa < 3; tentativa++) {
     try {
       const { content: remoto, sha } = await getConciergeFile('reservas.json');
-      await putConciergeFile('reservas.json', conciergeMescla.preservarItens(remoto, preservarFlagsEnvio(remoto, data), removidos, 'reservas'), sha);
-      return res.json({ ok: true });
+      const { lista, descartados } = conciergeMescla.aplicarLapides(remoto, data, lapides.reservas, 'reservas');
+      await putConciergeFile('reservas.json', conciergeMescla.preservarItens(remoto, preservarFlagsEnvio(remoto, lista), removidos, 'reservas'), sha);
+      return res.json({ ok: true, descartados });
     } catch(e) {
       // 409 = SHA desatualizado (outra escrita concorrente venceu a corrida) — busca SHA fresco e tenta de novo
       if (e.status === 409 && tentativa < 2) continue;
@@ -8044,15 +8139,18 @@ app.get('/concierge/viagens', async (req, res) => {
   }
 });
 
-// POST /concierge/viagens
+// POST /concierge/viagens — mesma regra das reservas (mescla + lapides; resposta traz `descartados`)
 app.post('/concierge/viagens', async (req, res) => {
   const { data, removidos, etapasRemovidas } = req.body;
   if (!Array.isArray(data)) return res.status(400).json({ ok: false, erro: 'data deve ser um array' });
+  try { await concRegistrarRemovidos('viagens', removidos); } catch (e) { console.error('[concierge/viagens lapides]', e.message); }
+  const lapides = await concLapides();
   for (let tentativa = 0; tentativa < 3; tentativa++) {
     try {
       const { content: remoto, sha } = await getConciergeFile('viagens.json');
-      await putConciergeFile('viagens.json', conciergeMescla.preservarViagens(remoto, preservarFlagsEnvio(remoto, data), removidos, etapasRemovidas), sha);
-      return res.json({ ok: true });
+      const { lista, descartados } = conciergeMescla.aplicarLapides(remoto, data, lapides.viagens, 'viagens');
+      await putConciergeFile('viagens.json', conciergeMescla.preservarViagens(remoto, preservarFlagsEnvio(remoto, lista), removidos, etapasRemovidas), sha);
+      return res.json({ ok: true, descartados });
     } catch(e) {
       // 409 = SHA desatualizado (outra escrita concorrente venceu a corrida) — busca SHA fresco e tenta de novo
       if (e.status === 409 && tentativa < 2) continue;

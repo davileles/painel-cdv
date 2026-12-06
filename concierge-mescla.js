@@ -8,6 +8,11 @@
 // que removeu (`removidos`, calculado pelo painel a partir do que ele ja tinha
 // visto). O que o painel nunca viu fica. Aba antiga, que nao manda `removidos`,
 // nao apaga nada que nao conheca.
+//
+// Lapides (desde 06/12/2026): o inverso tambem acontecia. Uma reserva excluida
+// as 09:24 voltou as 09:28, mandada por outra tela que ainda a tinha na memoria,
+// e o lembrete de voo saiu para o cliente. O proxy guarda os ids excluidos
+// (`removidos`) e recusa a gravacao que tenta traze-los de volta.
 
 function conjunto(lista) {
   return new Set((Array.isArray(lista) ? lista : []).map(x => String(x || '')).filter(Boolean));
@@ -58,4 +63,55 @@ function preservarViagens(remoto, novo, removidos, etapasRemovidas) {
   return preservarItens(remoto, mesclado, removidos, 'viagens');
 }
 
-module.exports = { preservarItens, preservarViagens };
+const LAPIDE_DIAS = 30;
+
+// Lapides = ids excluidos pelo painel: { <id>: <ISO de quando foi excluido> }.
+// Registra os ids de `removidos`. Devolve true se mudou algo.
+function registrarLapides(lapides, removidos, agoraIso) {
+  if (!lapides || typeof lapides !== 'object' || !Array.isArray(removidos)) return false;
+  const quando = agoraIso || new Date().toISOString();
+  let mudou = false;
+  for (const id of removidos) {
+    if (typeof id !== 'string' || !id.trim()) continue;
+    if (Object.prototype.hasOwnProperty.call(lapides, id)) continue;
+    lapides[id] = quando;
+    mudou = true;
+  }
+  return mudou;
+}
+
+// Tira lapides com mais de `dias` dias (padrao LAPIDE_DIAS). Devolve true se mudou.
+function podarLapides(lapides, agoraMs, dias) {
+  if (!lapides || typeof lapides !== 'object') return false;
+  const agora = typeof agoraMs === 'number' ? agoraMs : Date.now();
+  const limite = agora - (typeof dias === 'number' ? dias : LAPIDE_DIAS) * 86400000;
+  let mudou = false;
+  for (const id of Object.keys(lapides)) {
+    const t = Date.parse(lapides[id]);
+    if (!Number.isFinite(t) || t < limite) { delete lapides[id]; mudou = true; }
+  }
+  return mudou;
+}
+
+// Gravacao que tenta trazer de volta item excluido: o item que veio em `novo`,
+// tem lapide e NAO esta no arquivo (`remoto`) e descartado. Item com lapide que
+// esta no arquivo (restaurado a mao) passa.
+// Devolve { lista, descartados: [ids] }.
+function aplicarLapides(remoto, novo, lapides, rotulo) {
+  if (!Array.isArray(novo)) return { lista: novo, descartados: [] };
+  if (!lapides || typeof lapides !== 'object') return { lista: novo, descartados: [] };
+  const noArquivo = new Set((Array.isArray(remoto) ? remoto : []).map(x => x && x.id).filter(Boolean).map(String));
+  const descartados = [];
+  const lista = novo.filter(x => {
+    if (!x || !x.id) return true;
+    const id = String(x.id);
+    if (!Object.prototype.hasOwnProperty.call(lapides, id) || noArquivo.has(id)) return true;
+    descartados.push(id);
+    return false;
+  });
+  if (!descartados.length) return { lista: novo, descartados };
+  console.log(`[concierge/${rotulo || 'mescla'}] ${descartados.length} item(ns) excluido(s) recusado(s): ${descartados.join(', ')}`);
+  return { lista, descartados };
+}
+
+module.exports = { preservarItens, preservarViagens, registrarLapides, podarLapides, aplicarLapides, LAPIDE_DIAS };
