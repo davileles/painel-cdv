@@ -172,7 +172,7 @@ const CAMPOS_CLIENTE = [
   'id', 'tipo', 'subtipo', 'cliente', 'cadastro',
   'origem', 'destino', 'conexao', 'dataIda', 'dataChegadaIda', 'cia', 'ciaIda', 'nvooIda', 'horaPartida', 'horaChegada',
   'dataVolta', 'dataChegadaVolta', 'ciaVolta', 'nvooVolta', 'origemVolta', 'destinoVolta', 'conexaoVolta',
-  'horaPartidaVolta', 'horaChegadaVolta', 'classe', 'pnr', 'pax', 'passageiros',
+  'horaPartidaVolta', 'horaChegadaVolta', 'classe', 'pnr', 'numCompra', 'pax', 'passageiros',
   'hotelNome', 'hotelDestino', 'checkin', 'checkout', 'noites', 'conf', 'hospedes',
   'pacoteOperadora', 'pacoteLocalizador',
   'locadora', 'retLocal', 'devLocal', 'retData', 'devData', 'categoria', 'horaRetirada', 'horaDevolucao',
@@ -312,6 +312,16 @@ function reservaDoCliente(r, valoresPontos) {
     const v = r[k];
     if (v !== undefined && v !== null && v !== '') out[k] = v;
   });
+  // Reserva LATAM antiga sem numCompra: tira o nº de compra do nome do anexo do
+  // comprovante (ex. Comprovante-LATAM-LA9570318GJRO.pdf). So o numero sai; os anexos nao.
+  if (!out.numCompra) {
+    const nomes = (Array.isArray(r.arquivosAnexos) ? r.arquivosAnexos : []).map(a => a && a.nome)
+      .concat([r.arquivoAnexo && r.arquivoAnexo.nome]);
+    for (const nm of nomes) {
+      const m = /(?<![A-Z0-9])LA\d{6,8}[A-Z]{3,5}(?![A-Z0-9])/i.exec(String(nm || ''));
+      if (m) { out.numCompra = m[0].toUpperCase(); break; }
+    }
+  }
   let eco = parseValorBR(r.economiaGerada);
   if (!(eco > 0)) eco = calcularEconomia(r, valoresPontos);
   out.economia   = eco > 0 ? arred(eco) : 0;
