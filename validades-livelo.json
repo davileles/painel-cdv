@@ -1,17 +1,17 @@
 {
-  "coletadoEm": "2026-12-08T23:02:39.483Z",
+  "coletadoEm": "2026-12-09T12:03:02.253Z",
   "items": {
-    "amobeleza": {
-      "id": "AMO",
-      "nome": "AMOBELEZA",
+    "abcdaconstrucao": {
+      "id": "ABC",
+      "nome": "ABC da Construcao",
       "categorias": null,
-      "legalTerms": "Campanha válida em 08/12/2026. Ganhe 10 pontos por real gasto exclusivo para assinantes Clube Livelo nas marcas selecionadas Davines, Magic Beauty e Alfaparf; 5 pontos por real para demais clientes nas marcas selecionadas e 1 ponto por real nos demais produtos, válido para vendidos e entregues por Amobeleza. Consulte o regulamento.",
-      "dateStart": "2026-12-08",
-      "dateEnd": "2026-12-08",
-      "parity": 5,
-      "parityClub": 10,
+      "legalTerms": "Campanha váldia de 09 a 10/12/2026. Ganhe 5 pontos a cada real gasto, exclusivo para assinantes do Clube Livelo em produtos selecionados e 1 ponto por real demais clientes e itens. Utilize o cupom LIVELO. Consulte o regulamento.",
+      "dateStart": "2026-12-09",
+      "dateEnd": "2026-12-10",
+      "parity": 1,
+      "parityClub": 5,
       "parityBau": 1,
-      "campanha": "PROMOTION_CLUB"
+      "campanha": "PROMOTION_ONLY_CLUB"
     },
     "assistcardseguroviagem": {
       "id": "ASC",
@@ -25,27 +25,15 @@
       "parityBau": 10,
       "campanha": "PROMOTION"
     },
-    "beep": {
-      "id": "BEP",
-      "nome": "Beep",
-      "categorias": null,
-      "legalTerms": "Campanha válida de 07 a 08/12/2026. Ganhe 7 pontos a cada real gasto. Consulte o regulamento.",
-      "dateStart": "2026-12-07",
-      "dateEnd": "2026-12-08",
-      "parity": 7,
-      "parityClub": 7,
-      "parityBau": 1,
-      "campanha": "PROMOTION"
-    },
     "belezanaweb": {
       "id": "BLZ",
       "nome": "Beleza na web",
       "categorias": null,
-      "legalTerms": "Campanha válida de 07 a 08/12/2026. Ganhe 8 pontos por real gasto em produtos Mantecorp e 2 pontos por real nos demais produtos, válido para vendidos e entregues por Beleza na Web. Consulte o regulamento.",
-      "dateStart": "2026-12-07",
-      "dateEnd": "2026-12-08",
-      "parity": 8,
-      "parityClub": 8,
+      "legalTerms": "Campanha válida em 09/12/2026. Ganhe 5 pontos por real gasto em compras via App e 2 pontos por real nas demais compras. Consulte o regulamento.",
+      "dateStart": "2026-12-09",
+      "dateEnd": "2026-12-09",
+      "parity": 5,
+      "parityClub": 5,
       "parityBau": 2,
       "campanha": "PROMOTION"
     },
@@ -95,6 +83,18 @@
       "parity": 4,
       "parityClub": 4,
       "parityBau": 2,
+      "campanha": "PROMOTION"
+    },
+    "carrefourmercado": {
+      "id": "CRM",
+      "nome": "Carrefour Mercado",
+      "categorias": null,
+      "legalTerms": "Campanha válida em 09/12/2026. Ganhe 5 pontos por real gasto. Utilize o cupom LIVELO. Consulte o regulamento.",
+      "dateStart": "2026-12-09",
+      "dateEnd": "2026-12-09",
+      "parity": 5,
+      "parityClub": 5,
+      "parityBau": 1,
       "campanha": "PROMOTION"
     },
     "ciclicsegurocelular": {
@@ -205,18 +205,6 @@
       "parityBau": 6,
       "campanha": "PROMOTION"
     },
-    "hering": {
-      "id": "HRG",
-      "nome": "Hering",
-      "categorias": null,
-      "legalTerms": "Campanha válida em 08/12/2026. Ganhe 8 pontos a cada real gasto. Utilize o cupom LIVELO. Consulte o regulamento.",
-      "dateStart": "2026-12-08",
-      "dateEnd": "2026-12-08",
-      "parity": 8,
-      "parityClub": 8,
-      "parityBau": 3,
-      "campanha": "PROMOTION"
-    },
     "hoteiscom": {
       "id": "HTC",
       "nome": "Hoteis com",
@@ -251,6 +239,42 @@
       "parity": 2,
       "parityClub": 4,
       "parityBau": 1,
+      "campanha": "PROMOTION_CLUB"
+    },
+    "ligavitoriaseguroauto": {
+      "id": "LSA",
+      "nome": "Liga Vitória Seguro Auto",
+      "categorias": null,
+      "legalTerms": "Campanha válida em 09/12/2026. Ganhe 2 pontos a cada real gasto na contratação do seguro auto. Consulte o regulamento.",
+      "dateStart": "2026-12-09",
+      "dateEnd": "2026-12-09",
+      "parity": 2,
+      "parityClub": 2,
+      "parityBau": 1,
+      "campanha": "PROMOTION"
+    },
+    "mobifacil": {
+      "id": "MOB",
+      "nome": "Mobifácil",
+      "categorias": null,
+      "legalTerms": "Válido de 09 a 11/12/2026. 3 pontos por real gasto para clientes Clube e 2 pontos por real gasto para demais clientes, em passagens rodoviárias no site do parceiro, taxas não inclusas. Consulte condições.",
+      "dateStart": "2026-12-09",
+      "dateEnd": "2026-12-11",
+      "parity": 2,
+      "parityClub": 3,
+      "parityBau": 1,
+      "campanha": "PROMOTION_CLUB"
+    },
+    "mondaine": {
+      "id": "MDN",
+      "nome": "Mondaine",
+      "categorias": null,
+      "legalTerms": "Campanha válida em 09/12/2026. Ganhe 8 pontos a cada real gasto, exclusivo para assinantes do Clube Livelo em produtos selecionados; 5 pontos por real demais clientes na lista selecionada e 2 pontos por real demais itens. Consulte o regulamento.",
+      "dateStart": "2026-12-09",
+      "dateEnd": "2026-12-09",
+      "parity": 5,
+      "parityClub": 8,
+      "parityBau": 2,
       "campanha": "PROMOTION_CLUB"
     },
     "nespresso": {
@@ -301,6 +325,18 @@
       "parityBau": 1,
       "campanha": "PROMOTION"
     },
+    "portoservico": {
+      "id": "PTO",
+      "nome": "Porto Serviço",
+      "categorias": null,
+      "legalTerms": "Campanha válida de 09 a 10/12/2026. Ganhe 10 pontos a cada real gasto, exclusivo para assinantes do Clube Livelo e 8 pontos por real demais clientes. Utilize o cupom LIVELO. Consulte o regulamento.",
+      "dateStart": "2026-12-09",
+      "dateEnd": "2026-12-10",
+      "parity": 8,
+      "parityClub": 10,
+      "parityBau": 5,
+      "campanha": "PROMOTION_CLUB"
+    },
     "quemdisseberenice": {
       "id": "QDB",
       "nome": "Quem Disse, Berenice?",
@@ -311,18 +347,6 @@
       "parity": 6,
       "parityClub": 6,
       "parityBau": 3,
-      "campanha": "PROMOTION"
-    },
-    "renner": {
-      "id": "RNN",
-      "nome": "Renner",
-      "categorias": null,
-      "legalTerms": "Campanha válida de 07 a 08/12/2026. Ganhe 6 pontos por real gasto. Consulte o regulamento.",
-      "dateStart": "2026-12-07",
-      "dateEnd": "2026-12-08",
-      "parity": 6,
-      "parityClub": 6,
-      "parityBau": 2,
       "campanha": "PROMOTION"
     },
     "rentcars": {
@@ -337,6 +361,30 @@
       "parityBau": 5,
       "campanha": "PROMOTION"
     },
+    "samsclub": {
+      "id": "WMB",
+      "nome": "Sam's Club",
+      "categorias": null,
+      "legalTerms": "Campanha válida de 09 a 13/12/2026. Ganhe 100 pontos por real sob o valor da anuidade ao se tornar sócio Sam's Club do plano Club, válido apenas na primeira adesão, mediante a compra de no mínimo R$300 em até 30 dias após adesão, em loja física, site e app ou 14 pontos por real sob a adesão do plano Plus mediante a compra de no mínimo R$100 em até 30 dias após adesão. Ganhe 50% OFF em todos os...",
+      "dateStart": "2026-12-09",
+      "dateEnd": "2026-12-13",
+      "parity": 100,
+      "parityClub": 100,
+      "parityBau": 14,
+      "campanha": "PROMOTION"
+    },
+    "seculus": {
+      "id": "SCL",
+      "nome": "Seculus",
+      "categorias": null,
+      "legalTerms": "Campanha válida em 09/12/2026. Ganhe 8 pontos a cada real gasto, exclusivo para assinantes do Clube Livelo em produtos selecionados; 5 pontos por real demais clientes na lista selecionada e 2 pontos por real demais itens. Consulte o regulamento.",
+      "dateStart": "2026-12-09",
+      "dateEnd": "2026-12-09",
+      "parity": 5,
+      "parityClub": 8,
+      "parityBau": 2,
+      "campanha": "PROMOTION_CLUB"
+    },
     "sephora": {
       "id": "SPR",
       "nome": "Sephora",
@@ -346,6 +394,18 @@
       "dateEnd": "2026-12-09",
       "parity": 7,
       "parityClub": 7,
+      "parityBau": 1,
+      "campanha": "PROMOTION"
+    },
+    "shopee": {
+      "id": "PEE",
+      "nome": "Shopee",
+      "categorias": null,
+      "legalTerms": "Campanha válida de 09 a 11/12/2026. Ganhe 3 pontos por real gasto. Consulte o regulamento.",
+      "dateStart": "2026-12-09",
+      "dateEnd": "2026-12-11",
+      "parity": 3,
+      "parityClub": 3,
       "parityBau": 1,
       "campanha": "PROMOTION"
     },
@@ -360,6 +420,30 @@
       "parityClub": 20,
       "parityBau": 10,
       "campanha": "PROMOTION_CLUB"
+    },
+    "telhanorte": {
+      "id": "TLN",
+      "nome": "Telhanorte",
+      "categorias": null,
+      "legalTerms": "Campanha válida em 09/12/2026. Ganhe 3 pontos por real gasto exclusivo para assinantes Clube Livelo e 1 ponto por real para demais clientes. Utilize o cupom LIVELO. Consulte o regulamento.",
+      "dateStart": "2026-12-09",
+      "dateEnd": "2026-12-09",
+      "parity": 1,
+      "parityClub": 3,
+      "parityBau": 1,
+      "campanha": "PROMOTION_ONLY_CLUB"
+    },
+    "tokiomarineseguros": {
+      "id": "TOM",
+      "nome": "Tokio Marine Seguros",
+      "categorias": null,
+      "legalTerms": "Campanha válida em 09/12/2026. Ganhe 12 pontos a cada real gasto na contratação do seguro viagem. Utilize o cupom FERIAS55. Consulte o regulamento.",
+      "dateStart": "2026-12-09",
+      "dateEnd": "2026-12-09",
+      "parity": 12,
+      "parityClub": 12,
+      "parityBau": 10,
+      "campanha": "PROMOTION"
     },
     "truss": {
       "id": "TUS",
