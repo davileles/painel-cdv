@@ -9363,7 +9363,7 @@ setInterval(() => {
 }, 15 * 60 * 1000);
 
 // POST /concierge/portal/enviar-codigo { email }
-// Responde sempre ok:true para e-mail valido — nao revela se o e-mail e cliente.
+// E-mail fora da base de clientes -> ok:false, motivo 'nao_cadastrado' (decisao do Davi, 09/12/2026: mensagem clara no portal).
 app.post('/concierge/portal/enviar-codigo', async (req, res) => {
   const email = String((req.body || {}).email || '').toLowerCase().trim();
   if (!email || !email.includes('@') || email.length > 200) {
@@ -9376,7 +9376,7 @@ app.post('/concierge/portal/enviar-codigo', async (req, res) => {
   try {
     const { lista } = await lerClientesConcierge();
     const cliente = lista.find(c => String(c.email || '').trim().toLowerCase() === email && String(c.nome || '').trim());
-    if (!cliente) return res.json({ ok: true });
+    if (!cliente) return res.json({ ok: false, motivo: 'nao_cadastrado', erro: 'E-mail não cadastrado.' });
 
     const codigo = String(crypto.randomInt(100000, 1000000));
     portalOtpStore.set(email, { codigo, expira: Date.now() + PORTAL_OTP_TTL, tentativas: 0, enviadoEm: Date.now() });
