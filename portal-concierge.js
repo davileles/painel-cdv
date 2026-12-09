@@ -411,8 +411,11 @@ function montarPortal({ email, baseClientes, viagens, reservas, valoresPontos })
     (v.atividades || []).forEach(a => { if (a && a.reservaId) (soMinha ? idsExclusivos : idsDivididos).add(a.reservaId); });
   });
   const todas = (Array.isArray(reservas) ? reservas : []).filter(Boolean);
-  const brutas = todas.filter(r => ehMeu(r.cliente) || idsExclusivos.has(r.id)
-    || (idsDivididos.has(r.id) && !String(r.cliente || '').trim()));
+  // Reserva com mais de um cliente (09/12/2026): r.coClientes (array de nomes)
+  // tambem torna a reserva "minha"; os nomes nao vao para o cliente.
+  const coDe = r => (Array.isArray(r.coClientes) ? r.coClientes : []).filter(n => String(n || '').trim());
+  const brutas = todas.filter(r => ehMeu(r.cliente) || ehMeu(coDe(r)) || idsExclusivos.has(r.id)
+    || (idsDivididos.has(r.id) && !String(r.cliente || '').trim() && !coDe(r).length));
   const porIdBruta = new Map(brutas.map(r => [r.id, r]));
   const minhasReservas = brutas.map(r => reservaDoCliente(r, valoresPontos)).sort(porQuando);
   const porId = new Map(minhasReservas.map(r => [r.id, r]));
