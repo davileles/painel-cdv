@@ -1085219,6 +1085219,10 @@
           "pts": 10,
           "dollar": false
         },
+        "smiles": {
+          "pts": 4,
+          "dollar": false
+        },
         "meliuz": {
           "pts": 10,
           "dollar": false,
@@ -1085234,6 +1085238,10 @@
       "programs": {
         "esfera": {
           "pts": 10,
+          "dollar": false
+        },
+        "smiles": {
+          "pts": 4,
           "dollar": false
         },
         "meliuz": {
@@ -1085322,6 +1085330,10 @@
           "pts": 4,
           "dollar": false
         },
+        "latam": {
+          "pts": 6,
+          "dollar": true
+        },
         "meliuz": {
           "pts": 3.5,
           "dollar": false,
@@ -1085353,6 +1085365,10 @@
       "programs": {
         "esfera": {
           "pts": 3,
+          "dollar": false
+        },
+        "smiles": {
+          "pts": 4,
           "dollar": false
         },
         "azul": {
@@ -1085488,6 +1085504,10 @@
           "pts": 2,
           "dollar": false
         },
+        "smiles": {
+          "pts": 4,
+          "dollar": false
+        },
         "meliuz": {
           "pts": 6,
           "dollar": false,
@@ -1085503,6 +1085523,10 @@
       "programs": {
         "esfera": {
           "pts": 2,
+          "dollar": false
+        },
+        "smiles": {
+          "pts": 4,
           "dollar": false
         },
         "meliuz": {
@@ -1085585,6 +1085609,10 @@
       "programs": {
         "esfera": {
           "pts": 2,
+          "dollar": false
+        },
+        "smiles": {
+          "pts": 4,
           "dollar": false
         },
         "azul": {
@@ -1086000,6 +1086028,10 @@
       "programs": {
         "esfera": {
           "pts": 1,
+          "dollar": false
+        },
+        "smiles": {
+          "pts": 4,
           "dollar": false
         },
         "azul": {
@@ -1086749,6 +1086781,10 @@
           "pts": 1,
           "dollar": false
         },
+        "smiles": {
+          "pts": 4,
+          "dollar": false
+        },
         "azul": {
           "pts": 14,
           "dollar": false
@@ -1087232,6 +1087268,10 @@
           "pts": 1,
           "dollar": false
         },
+        "latam": {
+          "pts": 0.5,
+          "dollar": false
+        },
         "meliuz": {
           "pts": 1,
           "dollar": false,
@@ -1087247,6 +1087287,10 @@
       "programs": {
         "esfera": {
           "pts": 1,
+          "dollar": false
+        },
+        "smiles": {
+          "pts": 4,
           "dollar": false
         }
       }
@@ -1087592,19 +1087636,95 @@
         "meliuz": "https://www.meliuz.com.br/desconto/cupom-drogaria-araujo"
       }
     },
-    "assist card": {
+    "casas bahia": {
       "programs": {
+        "smiles": {
+          "pts": 4,
+          "dollar": false
+        },
         "azul": {
-          "pts": 27,
+          "pts": 2,
+          "dollar": false
+        }
+      }
+    },
+    "diageo": {
+      "programs": {
+        "smiles": {
+          "pts": 4,
+          "dollar": false
+        }
+      }
+    },
+    "extra": {
+      "programs": {
+        "smiles": {
+          "pts": 4,
+          "dollar": false
+        },
+        "azul": {
+          "pts": 2,
+          "dollar": false
+        },
+        "inter": {
+          "pts": 3,
+          "dollar": false,
+          "slug": "extra-2616"
+        }
+      },
+      "links": {
+        "inter": "https://shopping.inter.co/gift-card/extra-2616"
+      }
+    },
+    "ponto": {
+      "programs": {
+        "smiles": {
+          "pts": 4,
+          "dollar": false
+        },
+        "azul": {
+          "pts": 2,
           "dollar": false
         }
       }
     },
     "portal das malas": {
       "programs": {
+        "smiles": {
+          "pts": 4,
+          "dollar": false
+        },
         "azul": {
           "pts": 20,
           "dollar": false
+        }
+      }
+    },
+    "top store": {
+      "programs": {
+        "smiles": {
+          "pts": 4,
+          "dollar": false
+        }
+      }
+    },
+    "tramontina": {
+      "programs": {
+        "smiles": {
+          "pts": 4,
+          "dollar": false
+        }
+      }
+    },
+    "assist card": {
+      "programs": {
+        "azul": {
+          "pts": 27,
+          "dollar": false
+        },
+        "latam": {
+          "pts": 6,
+          "dollar": true
         }
       }
     },
@@ -1087628,38 +1087748,6 @@
       "programs": {
         "azul": {
           "pts": 10,
-          "dollar": false
-        }
-      }
-    },
-    "casas bahia": {
-      "programs": {
-        "azul": {
-          "pts": 2,
-          "dollar": false
-        }
-      }
-    },
-    "extra": {
-      "programs": {
-        "azul": {
-          "pts": 2,
-          "dollar": false
-        },
-        "inter": {
-          "pts": 3,
-          "dollar": false,
-          "slug": "extra-2616"
-        }
-      },
-      "links": {
-        "inter": "https://shopping.inter.co/gift-card/extra-2616"
-      }
-    },
-    "ponto": {
-      "programs": {
-        "azul": {
-          "pts": 2,
           "dollar": false
         }
       }
@@ -1087709,6 +1087797,135 @@
         "azul": {
           "pts": 1,
           "dollar": false
+        }
+      }
+    },
+    "alamo": {
+      "programs": {
+        "latam": {
+          "pts": 6,
+          "dollar": true
+        }
+      }
+    },
+    "avis": {
+      "programs": {
+        "latam": {
+          "pts": 6,
+          "dollar": true
+        }
+      }
+    },
+    "budget": {
+      "programs": {
+        "latam": {
+          "pts": 6,
+          "dollar": true
+        }
+      }
+    },
+    "esim gigs": {
+      "programs": {
+        "latam": {
+          "pts": 6,
+          "dollar": true
+        }
+      }
+    },
+    "europcar": {
+      "programs": {
+        "latam": {
+          "pts": 6,
+          "dollar": true
+        }
+      }
+    },
+    "localiza": {
+      "programs": {
+        "latam": {
+          "pts": 6,
+          "dollar": true
+        },
+        "meliuz": {
+          "pts": 1,
+          "dollar": false,
+          "ate": false,
+          "slug": "cupom-localiza"
+        }
+      },
+      "links": {
+        "meliuz": "https://www.meliuz.com.br/desconto/cupom-localiza"
+      }
+    },
+    "sixt": {
+      "programs": {
+        "latam": {
+          "pts": 6,
+          "dollar": true
+        }
+      }
+    },
+    "nomad": {
+      "programs": {
+        "latam": {
+          "pts": 5,
+          "dollar": true
+        }
+      }
+    },
+    "revo": {
+      "programs": {
+        "latam": {
+          "pts": 3,
+          "dollar": false
+        }
+      }
+    },
+    "ifriend": {
+      "programs": {
+        "latam": {
+          "pts": 2,
+          "dollar": false
+        }
+      }
+    },
+    "rappi": {
+      "programs": {
+        "latam": {
+          "pts": 2,
+          "dollar": true
+        },
+        "inter": {
+          "pts": 3,
+          "dollar": false,
+          "slug": "rappi-1662"
+        }
+      },
+      "links": {
+        "inter": "https://shopping.inter.co/gift-card/rappi-1662"
+      }
+    },
+    "angeloni": {
+      "programs": {
+        "latam": {
+          "pts": 1,
+          "dollar": false
+        }
+      }
+    },
+    "picpay": {
+      "programs": {
+        "latam": {
+          "pts": 0.5,
+          "dollar": false
+        }
+      }
+    },
+    "elite internacional realty": {
+      "programs": {
+        "latam": {
+          "pts": 0.07,
+          "dollar": true
         }
       }
     },
@@ -1087897,18 +1088114,6 @@
       },
       "links": {
         "inter": "https://shopping.inter.co/gift-card/carrefour-posto-4464"
-      }
-    },
-    "rappi": {
-      "programs": {
-        "inter": {
-          "pts": 3,
-          "dollar": false,
-          "slug": "rappi-1662"
-        }
-      },
-      "links": {
-        "inter": "https://shopping.inter.co/gift-card/rappi-1662"
       }
     },
     "free fire": {
@@ -1090160,19 +1090365,6 @@
       },
       "links": {
         "meliuz": "https://www.meliuz.com.br/desconto/cupom-le-lis-blanc"
-      }
-    },
-    "localiza": {
-      "programs": {
-        "meliuz": {
-          "pts": 1,
-          "dollar": false,
-          "ate": false,
-          "slug": "cupom-localiza"
-        }
-      },
-      "links": {
-        "meliuz": "https://www.meliuz.com.br/desconto/cupom-localiza"
       }
     },
     "loja do mecânico": {
