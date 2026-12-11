@@ -1,14 +1,15 @@
 {
   "smiles": {
-    "total": 286,
+    "total": 287,
     "origens": {
       "direto": 12,
       "grupo-emissao": 1,
       "alerta": 213,
       "of": 57,
-      "radar": 3
+      "radar": 3,
+      "ig": 1
     },
-    "ultimo": "2026-12-11T13:50:44.947Z"
+    "ultimo": "2026-12-11T17:20:44.830Z"
   },
   "latam": {
     "total": 153,
@@ -22,14 +23,15 @@
     "ultimo": "2026-12-10T20:46:24.801Z"
   },
   "azul": {
-    "total": 263,
+    "total": 264,
     "origens": {
       "direto": 2,
       "alerta": 103,
       "of": 152,
-      "radar": 6
+      "radar": 6,
+      "ig": 1
     },
-    "ultimo": "2026-12-11T16:40:44.783Z"
+    "ultimo": "2026-12-11T17:20:44.830Z"
   },
   "azul-mundo": {
     "total": 14,
@@ -182,13 +184,14 @@
     "ultimo": "2026-12-10T14:16:24.763Z"
   },
   "cb-lojas-renner": {
-    "total": 17,
+    "total": 18,
     "origens": {
       "of-esfera": 3,
       "of-livelo": 12,
-      "of-azul-fidelidade": 2
+      "of-azul-fidelidade": 2,
+      "ig-livelo": 1
     },
-    "ultimo": "2026-12-11T13:19:20.585Z"
+    "ultimo": "2026-12-11T17:20:44.830Z"
   },
   "cb-beleza-na-web": {
     "total": 6,
@@ -335,10 +338,24 @@
     "ultimo": "2026-11-10T20:55:07.782Z"
   },
   "balcao": {
-    "total": 67,
+    "total": 69,
     "origens": {
-      "direto": 67
+      "direto": 69
     },
-    "ultimo": "2026-12-11T17:10:44.793Z"
+    "ultimo": "2026-12-11T17:20:44.830Z"
+  },
+  "cb-esfera": {
+    "total": 1,
+    "origens": {
+      "ig": 1
+    },
+    "ultimo": "2026-12-11T17:20:44.830Z"
+  },
+  "cb-livelo": {
+    "total": 1,
+    "origens": {
+      "ig": 1
+    },
+    "ultimo": "2026-12-11T17:20:44.830Z"
   }
 }
