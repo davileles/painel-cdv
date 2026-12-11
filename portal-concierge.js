@@ -203,6 +203,11 @@ function porQuando(a, b) {
 
 // Mapa de rotas do portal: trechos voados (ou a voar) e os aeroportos deles com
 // coordenadas. Conexao vira dois trechos. Aeroporto fora da tabela = trecho fora do mapa.
+// Trem e ferry (reserva 'carro' com subtipo trem|ferry) tambem viram trechos, entre a
+// estacao/porto de embarque e de desembarque (texto livre). A coordenada vem de `locais`
+// (chave de locais-coords.js -> [lat, lng, cidade, pais]; sem ele, so a SEMENTE). O ponto
+// entra em `aeroportos` com codigo L_<chave>, `nome` e `local: true`. Cada trecho leva
+// `modo`: 'voo' | 'trem' | 'ferry'. Local sem coordenada = trecho fora do mapa.
 function iatas(v) { return String(v || '').toUpperCase().match(/\b[A-Z]{3}\b/g) || []; }
 function kmEntre(a, b) {
   const R = 6371, rad = x => x * Math.PI / 180;
@@ -210,7 +215,7 @@ function kmEntre(a, b) {
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a[0])) * Math.cos(rad(b[0])) * Math.sin(dLng / 2) ** 2;
   return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
 }
-function mapaDoCliente(reservas, viagens) {
+function mapaDoCliente(reservas, viagens, locais) {
   let coords;
   try { coords = require('./aeroportos-coords'); } catch (e) { return null; }
   const viagemDe = new Map();
@@ -230,7 +235,7 @@ function mapaDoCliente(reservas, viagens) {
       const v = viagemDe.get(r.id);
       trechos.push({
         de, para, data: String(data).slice(0, 10), hora: i === 0 ? String(hora || '').slice(0, 5) : '',
-        cia: String(cia || ''), voo: pontos.length === 2 ? String(voo || '') : '', sentido,
+        cia: String(cia || ''), voo: pontos.length === 2 ? String(voo || '') : '', sentido, modo: 'voo',
         _k: String(data).slice(0, 10) + ' ' + (String(hora || '').slice(0, 5) || '99:99') + ' ' + String(100 + trechos.length),
         km: Math.round(d), reservaId: r.id, viagemId: v ? v.id : '', viagem: v ? String(v.nome || '') : '',
       });
@@ -246,6 +251,49 @@ function mapaDoCliente(reservas, viagens) {
       perna(r, [ov, ...iatas(r.conexaoVolta), dv], r.dataVolta, r.horaPartidaVolta, r.ciaVolta || r.ciaIda || r.cia, r.nvooVolta, 'volta');
     }
   });
+  // Trem e ferry: depois dos voos; a ordenacao por data/hora junta tudo.
+  let tabLocais = locais && typeof locais === 'object' ? locais : null, chaveLocal = null;
+  try {
+    const lc = require('./locais-coords');
+    chaveLocal = lc.chaveLocal;
+    if (!tabLocais) tabLocais = lc.SEMENTE;
+  } catch (e) { chaveLocal = null; }
+  const pontoLocal = (nome) => {
+    const k = chaveLocal(nome);
+    const c = k && tabLocais[k];
+    if (!Array.isArray(c) || !Number.isFinite(c[0]) || !Number.isFinite(c[1])) return null;
+    const cod = 'L_' + k.replace(/ /g, '_');
+    if (!/^L_[a-z0-9_]+$/.test(cod)) return null;
+    return { k, cod, c, nome: String(nome).trim().slice(0, 60) };
+  };
+  const pernaLocal = (r, modo, deNome, paraNome, data, hora, cia, sentido) => {
+    const dia = String(data || '').slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dia)) return;
+    const a = pontoLocal(deNome), b = pontoLocal(paraNome);
+    if (!a || !b || a.k === b.k) return;
+    const d = kmEntre(a.c, b.c);
+    if (!(d >= 1)) return;
+    [a, b].forEach(p => {
+      if (!aeroportos[p.cod]) aeroportos[p.cod] = { lat: p.c[0], lng: p.c[1], cidade: String(p.c[2] || ''), pais: String(p.c[3] || ''), nome: p.nome, local: true };
+    });
+    km += d;
+    const v = viagemDe.get(r.id);
+    const h = String(hora || '').slice(0, 5);
+    trechos.push({
+      de: a.cod, para: b.cod, data: dia, hora: h, cia: String(cia || ''), voo: '', sentido, modo,
+      _k: dia + ' ' + (h || '99:99') + ' ' + String(100 + trechos.length),
+      km: Math.round(d), reservaId: r.id, viagemId: v ? v.id : '', viagem: v ? String(v.nome || '') : '',
+    });
+  };
+  if (chaveLocal && tabLocais) {
+    (reservas || []).forEach(r => {
+      if (!r || r.tipo !== 'carro' || (r.subtipo !== 'trem' && r.subtipo !== 'ferry')) return;
+      pernaLocal(r, r.subtipo, r.retLocal, r.devLocal, r.retData, r.horaTransfer, r.locadora, 'ida');
+      if (/^\d{4}-\d{2}-\d{2}/.test(String(r.voltaData || ''))) {
+        pernaLocal(r, r.subtipo, r.voltaOrigem || r.devLocal, r.voltaDestino || r.retLocal, r.voltaData, r.voltaHora, r.voltaOperadora || r.locadora, 'volta');
+      }
+    });
+  }
   if (!trechos.length) return null;
   trechos.sort((a, b) => (a._k < b._k ? -1 : a._k > b._k ? 1 : 0));
   trechos.forEach(t => { delete t._k; });
@@ -390,7 +438,7 @@ function somarEm(mapa, chave, rotulo, valor) {
 }
 
 // Corpo da resposta de GET /concierge/portal.
-function montarPortal({ email, baseClientes, viagens, reservas, valoresPontos }) {
+function montarPortal({ email, baseClientes, viagens, reservas, valoresPontos, locais }) {
   email = String(email || '').trim().toLowerCase();
   const clientes = (baseClientes || [])
     .map(c => ({ nome: String((c && c.nome) || '').trim(), email: String((c && c.email) || '').trim().toLowerCase() }))
@@ -457,7 +505,7 @@ function montarPortal({ email, baseClientes, viagens, reservas, valoresPontos })
     nomesCliente: clientes.map(c => c.nome),
     viagens: outViagens,
     reservas: minhasReservas,
-    mapa: mapaDoCliente(minhasReservas, outViagens),
+    mapa: mapaDoCliente(minhasReservas, outViagens, locais),
     resumo: {
       economiaTotal: arred(total),
       reservas: minhasReservas.length,

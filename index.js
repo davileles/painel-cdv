@@ -9447,6 +9447,64 @@ app.post('/concierge/portal/verificar-codigo', (req, res) => {
 // bastava o primeiro nome igual, e dois clientes "Ana" viam as viagens um do outro).
 const portalConcierge = require('./portal-concierge');
 const conciergeMescla = require('./concierge-mescla');
+// Trem e ferry no mapa do portal (desde 11/12/2026): estacao/porto (texto livre) ->
+// coordenada. SEMENTE em locais-coords.js + cache dados/concierge/locais-coords.json,
+// preenchido pela IA. Espera ate 3,5 s na leitura do portal; o resto segue em
+// segundo plano. Qualquer falha = mapa so com o que ja se conhece.
+const locaisCoords = require('./locais-coords');
+const resolvedorLocais = locaisCoords.criarResolvedor({
+  lerCache: async () => {
+    try {
+      const { content } = await getConciergeFile('locais-coords.json');
+      return content && typeof content === 'object' ? content : null;
+    } catch (e) {
+      if (e.status === 404) return null;
+      throw e;
+    }
+  },
+  gravarCache: async (estado) => {
+    let sha, atual = null;
+    try {
+      const r = await getConciergeFile('locais-coords.json');
+      sha = r.sha; atual = r.content;
+    } catch (e) { if (e.status !== 404) throw e; }
+    const base = atual && typeof atual === 'object' ? atual : {};
+    const conteudo = {
+      atualizadoEm: estado.atualizadoEm || new Date().toISOString(),
+      locais: Object.assign({}, base.locais || {}, estado.locais || {}),
+      naoResolvidos: Object.assign({}, base.naoResolvidos || {}, estado.naoResolvidos || {}),
+    };
+    // resolvido agora nao fica tambem na lista de nao resolvidos
+    Object.keys(conteudo.locais).forEach(k => { delete conteudo.naoResolvidos[k]; });
+    await putConciergeFile('locais-coords.json', conteudo, sha);
+  },
+  perguntarIA: async (nomes) => {
+    const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY;
+    if (!ANTHROPIC_API_KEY) throw new Error('ANTHROPIC_API_KEY não configurada');
+    const r = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-api-key': ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
+      body: JSON.stringify({ model: 'claude-sonnet-4-6', max_tokens: 4000, messages: [{ role: 'user', content: locaisCoords.promptLocais(nomes) }] }),
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error((data.error && data.error.message) || `Anthropic HTTP ${r.status}`);
+    const bloco = (data.content || []).find(b => b.type === 'text');
+    if (!bloco) throw new Error('Sem resposta da IA');
+    const arr = JSON.parse(bloco.text.replace(/```json|```/g, '').trim());
+    if (!Array.isArray(arr)) throw new Error('A IA não devolveu um array');
+    return arr;
+  },
+  log: (...a) => console.warn(...a),
+});
+async function locaisDoPortal(reservas) {
+  try {
+    await resolvedorLocais.garantir(locaisCoords.nomesDeLocais(reservas), 3500);
+    return resolvedorLocais.tabela();
+  } catch (e) {
+    console.warn('[concierge/portal] locais do mapa:', e.message);
+    return undefined;
+  }
+}
 // Reservas pendentes de cada viagem com roteiro vinculado (desde 04/12/2026): lidas
 // da pagina do roteiro (hospedagem sem confirmacao, voo sem localizador, servico com
 // selo "a reservar/pendente"). Viagem ja encerrada nao lista. Falha = sem a lista.
@@ -9489,12 +9547,15 @@ app.get('/concierge/portal', async (req, res) => {
 
     // Quem e dono de cada viagem/reserva, quais campos saem e a economia: tudo
     // em portal-concierge.js (o cliente nunca recebe a reserva inteira).
+    const reservasLidas = Array.isArray(rr.content) ? rr.content : [];
+    const locais = await locaisDoPortal(reservasLidas);
     res.json(await anexarPendenciasDoRoteiro(portalConcierge.montarPortal({
       email,
       baseClientes,
       viagens:  Array.isArray(rv.content) ? rv.content : [],
-      reservas: Array.isArray(rr.content) ? rr.content : [],
+      reservas: reservasLidas,
       valoresPontos: (rc.content && rc.content.valoresPontos) || {},
+      locais,
     })));
   } catch(e) {
     console.error('[concierge/portal]', e.message);
@@ -9520,12 +9581,15 @@ app.get('/concierge/portal/cliente', async (req, res) => {
       getConciergeFile('reservas.json'),
       getConciergeFile('cfg.json').catch(() => ({ content: null })),
     ]);
+    const reservasLidas = Array.isArray(rr.content) ? rr.content : [];
+    const locais = await locaisDoPortal(reservasLidas);
     const corpo = portalConcierge.montarPortal({
       email,
       baseClientes,
       viagens:  Array.isArray(rv.content) ? rv.content : [],
-      reservas: Array.isArray(rr.content) ? rr.content : [],
+      reservas: reservasLidas,
       valoresPontos: (rc.content && rc.content.valoresPontos) || {},
+      locais,
     });
     // O e-mail pode ser de mais de um cadastro (casal): o escolhido vem primeiro.
     const meu = String(cli.nome || '').trim();
