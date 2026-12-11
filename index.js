@@ -7915,7 +7915,10 @@ async function getConciergeFile(filename, repo) {
   const headers = {
     'Authorization': `token ${GITHUB_TOKEN}`,
     'User-Agent': 'cdv-proxy',
-    'Accept': 'application/vnd.github+json'
+    'Accept': 'application/vnd.github+json',
+    'Cache-Control': 'no-cache, no-store',
+    'If-None-Match': '',
+    'Pragma': 'no-cache'
   };
 
   const resMeta = await fetch(url, { headers, redirect: 'follow' });
@@ -7979,6 +7982,29 @@ async function putConciergeFile(filename, content, sha, repo) {
   const err = new Error(parsed.message || `GitHub PUT falhou (status ${res.status})`);
   err.status = res.status;
   throw err;
+}
+
+// ── Conflito de SHA nas gravacoes do concierge ─────────────────────────
+// O GitHub recusa o PUT com 409 ("is at <x> but expected <y>") quando o arquivo
+// mudou entre a leitura e a gravacao. Repetir na hora nao adianta: a leitura
+// logo apos uma escrita pode devolver o SHA antigo por alguns segundos. Entao
+// cada nova tentativa espera um pouco mais (0,6 s, 1,2 s, 1,8 s, 2,4 s).
+const CONC_TENTATIVAS = 5;
+function concEsperarConflito(tentativa) {
+  return new Promise(r => setTimeout(r, 600 * (tentativa + 1)));
+}
+
+// Fila por arquivo: duas gravacoes do mesmo arquivo dentro do proxy nunca
+// correm ao mesmo tempo (ler → mesclar → gravar de uma termina antes da outra
+// comecar). Erro de uma tarefa nao trava as seguintes.
+const _concFilas = new Map();
+function concNaFila(chave, fn) {
+  const anterior = _concFilas.get(chave) || Promise.resolve();
+  const tarefa = anterior.then(fn, fn);
+  const cauda = tarefa.catch(() => {});
+  _concFilas.set(chave, cauda);
+  cauda.then(() => { if (_concFilas.get(chave) === cauda) _concFilas.delete(chave); });
+  return tarefa;
 }
 
 // Preserva as marcas de envio automático gravadas pelo lembrete-voo.js.
@@ -8074,7 +8100,7 @@ function concLapidesPersistir() {
         _concLapidesPendente = false;
         return;
       } catch (e) {
-        if (e.status === 409 && tentativa < 1) continue;
+        if (e.status === 409 && tentativa < 1) { await concEsperarConflito(tentativa); continue; }
         _concLapidesPendente = true;
         console.error('[concierge/lapides] gravacao falhou:', e.message);
         return;
@@ -8116,19 +8142,21 @@ app.post('/concierge/reservas', async (req, res) => {
   if (!Array.isArray(data)) return res.status(400).json({ ok: false, erro: 'data deve ser um array' });
   try { await concRegistrarRemovidos('reservas', removidos); } catch (e) { console.error('[concierge/reservas lapides]', e.message); }
   const lapides = await concLapides();
-  for (let tentativa = 0; tentativa < 3; tentativa++) {
-    try {
-      const { content: remoto, sha } = await getConciergeFile('reservas.json');
-      const { lista, descartados } = conciergeMescla.aplicarLapides(remoto, data, lapides.reservas, 'reservas');
-      await putConciergeFile('reservas.json', conciergeMescla.preservarItens(remoto, preservarFlagsEnvio(remoto, lista), removidos, 'reservas'), sha);
-      return res.json({ ok: true, descartados });
-    } catch(e) {
-      // 409 = SHA desatualizado (outra escrita concorrente venceu a corrida) — busca SHA fresco e tenta de novo
-      if (e.status === 409 && tentativa < 2) continue;
-      console.error('[concierge/reservas POST]', e.message);
-      return res.status(500).json({ ok: false, erro: e.message });
+  await concNaFila('reservas.json', async () => {
+    for (let tentativa = 0; tentativa < CONC_TENTATIVAS; tentativa++) {
+      try {
+        const { content: remoto, sha } = await getConciergeFile('reservas.json');
+        const { lista, descartados } = conciergeMescla.aplicarLapides(remoto, data, lapides.reservas, 'reservas');
+        await putConciergeFile('reservas.json', conciergeMescla.preservarItens(remoto, preservarFlagsEnvio(remoto, lista), removidos, 'reservas'), sha);
+        return res.json({ ok: true, descartados });
+      } catch(e) {
+        // 409 = SHA desatualizado (outra escrita concorrente venceu a corrida) — busca SHA fresco e tenta de novo
+        if (e.status === 409 && tentativa < CONC_TENTATIVAS - 1) { await concEsperarConflito(tentativa); continue; }
+        console.error('[concierge/reservas POST]', e.message);
+        return res.status(500).json({ ok: false, erro: e.message });
+      }
     }
-  }
+  });
 });
 
 // GET /concierge/viagens
@@ -8148,19 +8176,21 @@ app.post('/concierge/viagens', async (req, res) => {
   if (!Array.isArray(data)) return res.status(400).json({ ok: false, erro: 'data deve ser um array' });
   try { await concRegistrarRemovidos('viagens', removidos); } catch (e) { console.error('[concierge/viagens lapides]', e.message); }
   const lapides = await concLapides();
-  for (let tentativa = 0; tentativa < 3; tentativa++) {
-    try {
-      const { content: remoto, sha } = await getConciergeFile('viagens.json');
-      const { lista, descartados } = conciergeMescla.aplicarLapides(remoto, data, lapides.viagens, 'viagens');
-      await putConciergeFile('viagens.json', conciergeMescla.preservarViagens(remoto, preservarFlagsEnvio(remoto, lista), removidos, etapasRemovidas), sha);
-      return res.json({ ok: true, descartados });
-    } catch(e) {
-      // 409 = SHA desatualizado (outra escrita concorrente venceu a corrida) — busca SHA fresco e tenta de novo
-      if (e.status === 409 && tentativa < 2) continue;
-      console.error('[concierge/viagens POST]', e.message);
-      return res.status(500).json({ ok: false, erro: e.message });
+  await concNaFila('viagens.json', async () => {
+    for (let tentativa = 0; tentativa < CONC_TENTATIVAS; tentativa++) {
+      try {
+        const { content: remoto, sha } = await getConciergeFile('viagens.json');
+        const { lista, descartados } = conciergeMescla.aplicarLapides(remoto, data, lapides.viagens, 'viagens');
+        await putConciergeFile('viagens.json', conciergeMescla.preservarViagens(remoto, preservarFlagsEnvio(remoto, lista), removidos, etapasRemovidas), sha);
+        return res.json({ ok: true, descartados });
+      } catch(e) {
+        // 409 = SHA desatualizado (outra escrita concorrente venceu a corrida) — busca SHA fresco e tenta de novo
+        if (e.status === 409 && tentativa < CONC_TENTATIVAS - 1) { await concEsperarConflito(tentativa); continue; }
+        console.error('[concierge/viagens POST]', e.message);
+        return res.status(500).json({ ok: false, erro: e.message });
+      }
     }
-  }
+  });
 });
 
 // ── Demandas avulsas (sem viagem vinculada) ─────────────────────────
@@ -8201,18 +8231,20 @@ function preservarDemandasAuto(remoto, novo, removidos) {
 app.post('/concierge/demandas', async (req, res) => {
   const { data, removidos } = req.body;
   if (!Array.isArray(data)) return res.status(400).json({ ok: false, erro: 'data deve ser um array' });
-  for (let tentativa = 0; tentativa < 3; tentativa++) {
-    try {
-      const { content: remoto, sha } = await getConciergeFile('demandas.json');
-      await putConciergeFile('demandas.json', preservarDemandasAuto(remoto, data, removidos), sha);
-      return res.json({ ok: true });
-    } catch(e) {
-      // 409 = SHA desatualizado (escrita concorrente venceu a corrida) — refaz com SHA fresco
-      if (e.status === 409 && tentativa < 2) continue;
-      console.error('[concierge/demandas POST]', e.message);
-      return res.status(500).json({ ok: false, erro: e.message });
+  await concNaFila('demandas.json', async () => {
+    for (let tentativa = 0; tentativa < CONC_TENTATIVAS; tentativa++) {
+      try {
+        const { content: remoto, sha } = await getConciergeFile('demandas.json');
+        await putConciergeFile('demandas.json', preservarDemandasAuto(remoto, data, removidos), sha);
+        return res.json({ ok: true });
+      } catch(e) {
+        // 409 = SHA desatualizado (escrita concorrente venceu a corrida) — refaz com SHA fresco
+        if (e.status === 409 && tentativa < CONC_TENTATIVAS - 1) { await concEsperarConflito(tentativa); continue; }
+        console.error('[concierge/demandas POST]', e.message);
+        return res.status(500).json({ ok: false, erro: e.message });
+      }
     }
-  }
+  });
 });
 
 // ── Check-in automático (fila do robô da extensão) ─────────────────────
@@ -8240,7 +8272,7 @@ app.post('/concierge/checkin/resultado', async (req, res) => {
   const { id, ok, erro, cartoes, definitivo } = req.body || {};
   if (!id) return res.status(400).json({ ok: false, erro: 'id obrigatório' });
   const agora = new Date().toISOString();
-  for (let tentativa = 0; tentativa < 3; tentativa++) {
+  for (let tentativa = 0; tentativa < CONC_TENTATIVAS; tentativa++) {
     try {
       const { content, sha } = await getConciergeFile('checkin-fila.json');
       const lista = Array.isArray(content) ? content : [];
@@ -8258,7 +8290,7 @@ app.post('/concierge/checkin/resultado', async (req, res) => {
       if (ok && item.demandaId) await concluirDemandaRobo(item.demandaId, agora);
       return res.json({ ok: true, status: item.status, tentativas: item.tentativas || 0 });
     } catch (e) {
-      if ((e.status === 409 || e.status === 422) && tentativa < 2) continue;
+      if ((e.status === 409 || e.status === 422) && tentativa < CONC_TENTATIVAS - 1) { await concEsperarConflito(tentativa); continue; }
       console.error('[concierge/checkin/resultado]', e.message);
       return res.status(500).json({ ok: false, erro: e.message });
     }
@@ -8266,22 +8298,24 @@ app.post('/concierge/checkin/resultado', async (req, res) => {
 });
 
 async function concluirDemandaRobo(demandaId, quando) {
-  for (let tentativa = 0; tentativa < 3; tentativa++) {
-    try {
-      const { content, sha } = await getConciergeFile('demandas.json');
-      const lista = Array.isArray(content) ? content : [];
-      const d = lista.find(x => x && x.id === demandaId);
-      if (!d || d.status === 'concluida') return;
-      d.status = 'concluida';
-      d.concluidaPeloRobo = quando;
-      await putConciergeFile('demandas.json', lista, sha);
-      return;
-    } catch (e) {
-      if ((e.status === 409 || e.status === 422) && tentativa < 2) continue;
-      console.error('[concierge/checkin] concluir demanda:', e.message);
-      return;
+  return concNaFila('demandas.json', async () => {
+    for (let tentativa = 0; tentativa < CONC_TENTATIVAS; tentativa++) {
+      try {
+        const { content, sha } = await getConciergeFile('demandas.json');
+        const lista = Array.isArray(content) ? content : [];
+        const d = lista.find(x => x && x.id === demandaId);
+        if (!d || d.status === 'concluida') return;
+        d.status = 'concluida';
+        d.concluidaPeloRobo = quando;
+        await putConciergeFile('demandas.json', lista, sha);
+        return;
+      } catch (e) {
+        if ((e.status === 409 || e.status === 422) && tentativa < CONC_TENTATIVAS - 1) { await concEsperarConflito(tentativa); continue; }
+        console.error('[concierge/checkin] concluir demanda:', e.message);
+        return;
+      }
     }
-  }
+  });
 }
 
 // ── Alertas do seats.aero (fila do concierge) ─────────────────────────
@@ -8302,7 +8336,7 @@ app.get('/concierge/seats-alertas', async (req, res) => {
 app.post('/concierge/seats-alertas', async (req, res) => {
   const { data } = req.body;
   if (!Array.isArray(data)) return res.status(400).json({ ok: false, erro: 'data deve ser um array' });
-  for (let tentativa = 0; tentativa < 3; tentativa++) {
+  for (let tentativa = 0; tentativa < CONC_TENTATIVAS; tentativa++) {
     try {
       let sha = null;
       try { ({ sha } = await getConciergeFile('seats-alertas.json')); }
@@ -8310,7 +8344,7 @@ app.post('/concierge/seats-alertas', async (req, res) => {
       await putConciergeFile('seats-alertas.json', data, sha);
       return res.json({ ok: true });
     } catch(e) {
-      if ((e.status === 409 || e.status === 422) && tentativa < 2) continue;
+      if ((e.status === 409 || e.status === 422) && tentativa < CONC_TENTATIVAS - 1) { await concEsperarConflito(tentativa); continue; }
       console.error('[concierge/seats-alertas POST]', e.message);
       return res.status(500).json({ ok: false, erro: e.message });
     }
@@ -8333,7 +8367,7 @@ app.get('/concierge/seats-modelos', async (req, res) => {
 app.post('/concierge/seats-modelos', async (req, res) => {
   const { data } = req.body;
   if (!Array.isArray(data)) return res.status(400).json({ ok: false, erro: 'data deve ser um array' });
-  for (let tentativa = 0; tentativa < 3; tentativa++) {
+  for (let tentativa = 0; tentativa < CONC_TENTATIVAS; tentativa++) {
     try {
       let sha = null;
       try { ({ sha } = await getConciergeFile('seats-modelos.json')); }
@@ -8341,7 +8375,7 @@ app.post('/concierge/seats-modelos', async (req, res) => {
       await putConciergeFile('seats-modelos.json', data, sha);
       return res.json({ ok: true });
     } catch(e) {
-      if ((e.status === 409 || e.status === 422) && tentativa < 2) continue;
+      if ((e.status === 409 || e.status === 422) && tentativa < CONC_TENTATIVAS - 1) { await concEsperarConflito(tentativa); continue; }
       console.error('[concierge/seats-modelos POST]', e.message);
       return res.status(500).json({ ok: false, erro: e.message });
     }
@@ -8652,13 +8686,13 @@ app.post('/concierge/clientes-perfil', async (req, res) => {
   const { data } = req.body;
   if (!Array.isArray(data)) return res.status(400).json({ ok: false, erro: 'data deve ser um array' });
   const lista = data.filter(p => p && String(p.id || '').trim()).map(perfilNormalizado);
-  for (let tentativa = 0; tentativa < 3; tentativa++) {
+  for (let tentativa = 0; tentativa < CONC_TENTATIVAS; tentativa++) {
     try {
       const { sha } = await lerArquivoConcierge(CONCIERGE_PERFIL);
       await putConciergeFile(CONCIERGE_PERFIL, lista, sha, CONCIERGE_DADOS_REPO);
       return res.json({ ok: true, total: lista.length });
     } catch(e) {
-      if (e.status === 409 && tentativa < 2) continue;
+      if (e.status === 409 && tentativa < CONC_TENTATIVAS - 1) { await concEsperarConflito(tentativa); continue; }
       console.error('[concierge/clientes-perfil POST]', e.message);
       return res.status(500).json({ ok: false, erro: e.message });
     }
@@ -8686,7 +8720,7 @@ app.post('/concierge/clientes', async (req, res) => {
   // salve a lista inteira nao apaga contratos registrados depois que ela abriu
   // (17/11/2026: 31 contratos sumiram assim).
   const remover = new Set((Array.isArray(req.body.removerContratos) ? req.body.removerContratos : []).map(x => String(x || '').trim()).filter(Boolean));
-  for (let tentativa = 0; tentativa < 3; tentativa++) {
+  for (let tentativa = 0; tentativa < CONC_TENTATIVAS; tentativa++) {
     try {
       const { lista: atual, sha } = await lerClientesConcierge();
       const lista = mesclarContratosConcierge(lista0, atual, remover);
@@ -8694,7 +8728,7 @@ app.post('/concierge/clientes', async (req, res) => {
       return res.json({ ok: true, total: lista.length });
     } catch(e) {
       // 409 = SHA desatualizado (escrita concorrente venceu a corrida) — refaz com SHA fresco
-      if (e.status === 409 && tentativa < 2) continue;
+      if (e.status === 409 && tentativa < CONC_TENTATIVAS - 1) { await concEsperarConflito(tentativa); continue; }
       console.error('[concierge/clientes POST]', e.message);
       return res.status(500).json({ ok: false, erro: e.message });
     }
@@ -8803,14 +8837,14 @@ app.post('/concierge/cadastro', async (req, res) => {
       atualizadoEm:    agora
     });
 
-    for (let tentativa = 0; tentativa < 3; tentativa++) {
+    for (let tentativa = 0; tentativa < CONC_TENTATIVAS; tentativa++) {
       try {
         const { lista, sha } = await lerArquivoConcierge(CONCIERGE_PENDENTES);
         lista.push({ id, recebidoEm: agora, ip, cadastro, perfil });
         await putConciergeFile(CONCIERGE_PENDENTES, lista, sha, CONCIERGE_DADOS_REPO);
         return res.json({ ok: true, id });
       } catch(e) {
-        if (e.status === 409 && tentativa < 2) continue;
+        if (e.status === 409 && tentativa < CONC_TENTATIVAS - 1) { await concEsperarConflito(tentativa); continue; }
         throw e;
       }
     }
@@ -9626,7 +9660,7 @@ app.get('/concierge/cfg', async (req, res) => {
 // POST /concierge/cfg
 app.post('/concierge/cfg', async (req, res) => {
   const { data } = req.body;
-  for (let tentativa = 0; tentativa < 3; tentativa++) {
+  for (let tentativa = 0; tentativa < CONC_TENTATIVAS; tentativa++) {
     try {
       let sha = null;
       try { ({ sha } = await getConciergeFile('cfg.json')); } catch(e) {}
@@ -9634,7 +9668,7 @@ app.post('/concierge/cfg', async (req, res) => {
       return res.json({ ok: true });
     } catch(e) {
       // 409 = SHA desatualizado (outra escrita concorrente venceu a corrida) — busca SHA fresco e tenta de novo
-      if (e.status === 409 && tentativa < 2) continue;
+      if (e.status === 409 && tentativa < CONC_TENTATIVAS - 1) { await concEsperarConflito(tentativa); continue; }
       console.error('[concierge/cfg POST]', e.message);
       return res.status(500).json({ ok: false, erro: e.message });
     }
