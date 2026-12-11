@@ -14,6 +14,8 @@
 
 const fs = require('fs');
 const path = require('path');
+const { normalizarDatas } = require('./passagens-datas.js');
+const feriados = require('./feriados-cdv.js');
 
 const BAILEYS = 'https://baileys-server-production-ebfe.up.railway.app';
 const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY;
@@ -240,7 +242,64 @@ const CIDADES_BR = [
 ];
 const isBR = (c) => CIDADES_BR.includes(norm(c));
 
-function montarResumoEmissoes() {
+// ── Bloco 🏖️ COM DATA EM FERIADO ─────────────────────────────────────────────
+// Mesma regra do selo de feriado das mensagens de emissao (feriados-cdv.js,
+// copia do baileys-server): nacional e America do Sul, ida e volta, feriado
+// prolongado de 3+ dias. Leitor de datas = normalizarDatas (passagens-datas.js),
+// so datas com precisao de dia, com o ano de referencia no enviadoEm do registro.
+const MAX_LINHAS_FERIADO = 8;
+
+function leitorDatasDe(p) {
+  return (texto, refDate) => {
+    const ref = p && p.enviadoEm ? p.enviadoEm : (refDate || new Date());
+    const r = normalizarDatas(texto, ref);
+    return r.status === 'ok' && r.precisao === 'dia' ? r.datas : [];
+  };
+}
+
+// Devolve { linhas: [...texto], chaves: Set } ou null quando nada encaixa.
+function blocoFeriadoEmissoes(doDia, chave, exec, hoje) {
+  const opts = { ehBrasil: (cod, nome) => isBR(nome) };
+  // Por chave (rota+programa+cabine): o registro do dia COM encaixe de menor pontos.
+  const porChave = {};
+  for (const p of doDia) {
+    const enc = feriados.encaixesDaEmissao(p, leitorDatasDe(p), hoje, opts);
+    if (!enc.length) continue;
+    const k = chave(p);
+    if (!porChave[k] || p.pontos < porChave[k].p.pontos) porChave[k] = { p, enc };
+  }
+  // Agrupa por feriado (id do encaixe).
+  const grupos = {};
+  for (const { p, enc } of Object.values(porChave)) {
+    for (const e of enc) {
+      if (!grupos[e.id]) grupos[e.id] = { e, itens: [] };
+      grupos[e.id].itens.push({ p, e });
+    }
+  }
+  const ordem = Object.values(grupos).sort((a, b) =>
+    (a.e.inicio < b.e.inicio ? -1 : a.e.inicio > b.e.inicio ? 1 : 0));
+  if (!ordem.length) return null;
+
+  const linhas = [];
+  const chaves = new Set();
+  let usadas = 0;
+  for (const g of ordem) {
+    if (usadas >= MAX_LINHAS_FERIADO) break;
+    const itens = g.itens.sort((a, b) => a.p.pontos - b.p.pontos)
+      .slice(0, MAX_LINHAS_FERIADO - usadas);
+    linhas.push(`*${g.e.titulo}* (${feriados.formatarIntervalo(g.e.inicio, g.e.fim)})`);
+    for (const { p, e } of itens) {
+      const cab = exec(p) ? ' *Executiva*' : '';
+      linhas.push(`• ${p.origem} → ${p.destino}${cab}: ${fmtPts(p.pontos)} pts (${p.programa})`
+        + ` · Ida ${feriados.formatarListaDatas(e.idas)} · Volta ${feriados.formatarListaDatas(e.voltas)}`);
+      chaves.add(chave(p));
+      usadas++;
+    }
+  }
+  return { linhas, chaves };
+}
+
+function montarResumoEmissoes(hojeOverride) {
   const data = JSON.parse(fs.readFileSync(PASSAGENS_FILE, 'utf8'));
   // Whitelist: só entram no resumo emissões efetivamente divulgadas no grupo.
   // 'alerta_pendente'  → candidata pré-registrada, ainda sem aprovação
@@ -248,7 +307,7 @@ function montarResumoEmissoes() {
   // sem fonte          → registros legados (anteriores ao campo)
   const FONTES_DIVULGADAS = new Set(['alerta', 'emissao']);
   const all = (data.items || []).filter((p) => !p.fonte || FONTES_DIVULGADAS.has(p.fonte));
-  const hoje = hojeSP();
+  const hoje = hojeOverride && /^\d{4}-\d{2}-\d{2}$/.test(hojeOverride) ? hojeOverride : hojeSP();
 
   const doDia = all.filter((p) => p.enviadoEm && diaSP(p.enviadoEm) === hoje);
   if (doDia.length === 0) {
@@ -283,7 +342,19 @@ function montarResumoEmissoes() {
   const fireKeys = new Set(fires.map(chave));
 
   const exec = (p) => /exec/i.test(p.cabine || '');
-  const restantes = unicos.filter((p) => !fireKeys.has(chave(p)));
+
+  // 🏖️ Feriado: quem entra no bloco sai de Nacionais/Internacionais/Executiva
+  // (o 🔥 nao muda). Erro aqui nunca impede o resumo de sair.
+  let feriado = null;
+  try {
+    feriado = blocoFeriadoEmissoes(doDia, chave, exec, hoje);
+  } catch (e) {
+    console.warn(`[Resumo] bloco de feriado falhou: ${e && e.message ? e.message : e}`);
+    feriado = null;
+  }
+  const feriadoKeys = feriado ? feriado.chaves : new Set();
+
+  const restantes = unicos.filter((p) => !fireKeys.has(chave(p)) && !feriadoKeys.has(chave(p)));
   const nac = restantes.filter((p) => isBR(p.origem) && isBR(p.destino) && !exec(p)).sort((a, b) => a.pontos - b.pontos);
   const intl = restantes.filter((p) => !(isBR(p.origem) && isBR(p.destino)) && !exec(p)).sort((a, b) => a.pontos - b.pontos);
   const execs = restantes.filter(exec).sort((a, b) => a.pontos - b.pontos);
@@ -304,14 +375,19 @@ function montarResumoEmissoes() {
   };
   const linha = (p) => `• ${p.origem} → ${p.destino}: ${fmtPts(p.pontos)} pts (${p.programa})`;
 
+  const [, mmH, ddH] = hoje.split('-');
   const partes = [
-    `✈️ *Resumo de emissões — ${hojeDDMM()}*`,
+    `✈️ *Resumo de emissões — ${ddH}/${mmH}*`,
     '',
     `Foram *${unicos.length} oportunidades* divulgadas hoje. Destaques:`,
   ];
   if (fires.length) {
     partes.push('', '🔥 *MENOR VALOR HISTÓRICO*');
     fires.forEach((p) => partes.push(linhaFire(p)));
+  }
+  if (feriado && feriado.linhas.length) {
+    partes.push('', '🏖️ *COM DATA EM FERIADO*');
+    feriado.linhas.forEach((l) => partes.push(l));
   }
   if (nac.length) {
     partes.push('', '🇧🇷 *Nacionais — menores valores do dia*');
@@ -435,7 +511,11 @@ async function main() {
   console.log('[Resumo] Concluído.');
 }
 
-main().catch((e) => {
-  console.error('[Resumo] Erro fatal:', e);
-  process.exit(1);
-});
+if (require.main === module) {
+  main().catch((e) => {
+    console.error('[Resumo] Erro fatal:', e);
+    process.exit(1);
+  });
+}
+
+module.exports = { montarResumoEmissoes };
