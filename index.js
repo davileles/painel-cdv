@@ -8400,6 +8400,45 @@ function aparelhoNormalizado(v) {
   return '';
 }
 
+// E-mails extras do portal (desde 11/12/2026): outros e-mails que entram no
+// portal do cliente e veem o mesmo que o titular. Minusculas, validos, sem
+// repetir, sem o principal, no maximo 10. Aceita array ou texto separado por
+// virgula, ponto e virgula, quebra de linha ou espaco.
+function emailsExtrasNormalizados(v, principal) {
+  const itens = Array.isArray(v) ? v : (typeof v === 'string' ? v.split(/[,;\s]+/) : []);
+  const prin = String(principal == null ? '' : principal).trim().toLowerCase();
+  const vistos = new Set();
+  const out = [];
+  for (const x of itens) {
+    const e = String(x == null ? '' : x).trim().toLowerCase();
+    if (!e || e.length > 200 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) continue;
+    if (e === prin || vistos.has(e)) continue;
+    vistos.add(e); out.push(e);
+    if (out.length >= 10) break;
+  }
+  return out;
+}
+
+// Todos os e-mails que entram no portal por este cliente: principal + extras.
+function emailsDoClientePortal(c) {
+  const prin = String((c && c.email) || '').trim().toLowerCase();
+  return (prin ? [prin] : []).concat(emailsExtrasNormalizados(c && c.emailsExtras, c && c.email));
+}
+
+// Base de clientes vista pelo portal para quem entrou com `email`: o cliente que
+// tem esse e-mail como extra passa a ter `email` como principal (copia). Assim
+// portal-concierge.js (montarPortal/criarCasador), que compara c.email === email,
+// trata o e-mail extra como o do titular, sem mudar o modulo.
+function baseParaPortal(baseClientes, email) {
+  const e = String(email || '').trim().toLowerCase();
+  return (Array.isArray(baseClientes) ? baseClientes : []).map(c => {
+    if (!c || !e) return c;
+    const prin = String(c.email || '').trim().toLowerCase();
+    if (prin === e) return c;
+    return emailsExtrasNormalizados(c.emailsExtras, c.email).includes(e) ? Object.assign({}, c, { email: e }) : c;
+  });
+}
+
 function clienteNormalizado(c) {
   const t = (v) => String(v == null ? '' : v).trim();
   return {
@@ -8408,6 +8447,7 @@ function clienteNormalizado(c) {
     tel:           t(c.tel),
     aparelho:      aparelhoNormalizado(c.aparelho),
     email:         t(c.email),
+    emailsExtras:  emailsExtrasNormalizados(c.emailsExtras, c.email),
     cpf:           t(c.cpf),
     nasc:          t(c.nasc),
     passaporte:    t(c.passaporte),
@@ -8714,7 +8754,14 @@ app.get('/concierge/clientes', async (req, res) => {
 app.post('/concierge/clientes', async (req, res) => {
   const { data } = req.body;
   if (!Array.isArray(data)) return res.status(400).json({ ok: false, erro: 'data deve ser um array' });
-  const lista0 = data.filter(c => c && String(c.nome || '').trim()).map(clienteNormalizado);
+  const recebidos = data.filter(c => c && String(c.nome || '').trim());
+  // E-mails extras do portal: uma aba antiga do painel (de antes de 11/12/2026)
+  // manda o cliente sem a propriedade emailsExtras; nesse caso valem os extras
+  // que ja estao no arquivo, para a aba antiga nao apagar o acesso de ninguem.
+  const semExtras = new Set(recebidos
+    .filter(c => !Object.prototype.hasOwnProperty.call(c, 'emailsExtras'))
+    .map(c => String(c.id || '').trim()).filter(Boolean));
+  const lista0 = recebidos.map(clienteNormalizado);
   // Periodos de contrato excluidos de proposito (botao ✕ do painel). Fora isso,
   // nenhum periodo que ja esta no arquivo some: uma aba antiga do painel que
   // salve a lista inteira nao apaga contratos registrados depois que ela abriu
@@ -8723,7 +8770,15 @@ app.post('/concierge/clientes', async (req, res) => {
   for (let tentativa = 0; tentativa < CONC_TENTATIVAS; tentativa++) {
     try {
       const { lista: atual, sha } = await lerClientesConcierge();
-      const lista = mesclarContratosConcierge(lista0, atual, remover);
+      let lista = mesclarContratosConcierge(lista0, atual, remover);
+      if (semExtras.size) {
+        const extrasPorId = new Map((Array.isArray(atual) ? atual : []).filter(c => c && c.id).map(c => [String(c.id).trim(), c.emailsExtras]));
+        lista = lista.map(c => {
+          const id = String((c && c.id) || '').trim();
+          if (!id || !semExtras.has(id)) return c;
+          return Object.assign({}, c, { emailsExtras: emailsExtrasNormalizados(extrasPorId.get(id), c.email) });
+        });
+      }
       await putConciergeFile(CONCIERGE_CLIENTES, lista, sha, CONCIERGE_DADOS_REPO);
       return res.json({ ok: true, total: lista.length });
     } catch(e) {
@@ -9398,6 +9453,8 @@ setInterval(() => {
 
 // POST /concierge/portal/enviar-codigo { email }
 // E-mail fora da base de clientes -> ok:false, motivo 'nao_cadastrado' (decisao do Davi, 09/12/2026: mensagem clara no portal).
+// Vale o e-mail principal ou um dos e-mails extras do cliente (emailsExtras, desde 11/12/2026);
+// o codigo vai sempre para o e-mail digitado.
 app.post('/concierge/portal/enviar-codigo', async (req, res) => {
   const email = String((req.body || {}).email || '').toLowerCase().trim();
   if (!email || !email.includes('@') || email.length > 200) {
@@ -9409,7 +9466,7 @@ app.post('/concierge/portal/enviar-codigo', async (req, res) => {
   }
   try {
     const { lista } = await lerClientesConcierge();
-    const cliente = lista.find(c => String(c.email || '').trim().toLowerCase() === email && String(c.nome || '').trim());
+    const cliente = lista.find(c => c && String(c.nome || '').trim() && emailsDoClientePortal(c).includes(email));
     if (!cliente) return res.json({ ok: false, motivo: 'nao_cadastrado', erro: 'E-mail não cadastrado.' });
 
     const codigo = String(crypto.randomInt(100000, 1000000));
@@ -9560,7 +9617,9 @@ app.get('/concierge/portal', async (req, res) => {
   if (!email) return res.status(401).json({ ok: false, erro: 'nao autorizado', motivo: 'sessao' });
 
   try {
-    const { lista: baseClientes } = await lerClientesConcierge();
+    const { lista: baseLida } = await lerClientesConcierge();
+    // E-mail extra vale como o e-mail do titular; tirado do cadastro, corta o acesso aqui.
+    const baseClientes = baseParaPortal(baseLida, email);
 
     const clientesMatch = baseClientes
       .map(c => ({
@@ -9608,7 +9667,8 @@ app.get('/concierge/portal/cliente', async (req, res) => {
     const { lista: baseClientes } = await lerClientesConcierge();
     const cli = baseClientes.find(c => String((c && c.id) || '') === id);
     if (!cli) return res.status(404).json({ ok: false, erro: 'Cliente não encontrado.' });
-    const email = String(cli.email || '').trim().toLowerCase();
+    // Sem e-mail principal, vale o primeiro e-mail extra (mesmo conteudo do portal).
+    const email = emailsDoClientePortal(cli)[0] || '';
     if (!email) return res.json({ ok: true, clientes: [], nomesCliente: [], viagens: [], reservas: [], resumo: null });
     const [rv, rr, rc] = await Promise.all([
       getConciergeFile('viagens.json'),
@@ -9619,7 +9679,7 @@ app.get('/concierge/portal/cliente', async (req, res) => {
     const locais = await locaisDoPortal(reservasLidas);
     const corpo = portalConcierge.montarPortal({
       email,
-      baseClientes,
+      baseClientes: baseParaPortal(baseClientes, email),
       viagens:  Array.isArray(rv.content) ? rv.content : [],
       reservas: reservasLidas,
       valoresPontos: (rc.content && rc.content.valoresPontos) || {},
