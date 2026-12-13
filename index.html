@@ -2997,7 +2997,8 @@ body{scroll-padding-top:calc(var(--stick-top) + 24px)}
     '.nb.waze{color:var(--cdv-blue);border-color:var(--cdv-blue-line)}',
     '.nav svg,.file svg{fill:var(--cdv-blue-line)}',
     '.file a:hover{color:var(--cdv-blue)}',
-    '.copy{color:var(--cdv-blue)}'
+    '.copy{color:var(--cdv-blue)}',
+    '.tip::before{content:"Dica do Clube"}'
   ].join('\n');
   function rotAplicarSkinCDV(html){
     if (html.indexOf('id="cdv-skin"') !== -1) return html;   // já aplicada
