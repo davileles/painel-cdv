@@ -2966,6 +2966,96 @@ body{scroll-padding-top:calc(var(--stick-top) + 24px)}
   var ROTEIRO_TEMPLATE_URL = 'https://raw.githubusercontent.com/davileles/roteiros/main/template/index.html';
   var ROTEIRO_DATA_ANCHOR = '// ROTEIRO_DATA será injetado aqui pelo gerador:\n// const ROTEIRO_DATA = { ... };';
 
+  // Identidade do Clube do Viajante nas páginas publicadas pelo painel: troca só
+  // cores e fontes do template (o layout é o mesmo do Travel Concierge). Entra
+  // antes de </head>, depois do <style> do template, com os mesmos seletores.
+  var ROTEIRO_CDV_FONTES = '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@900&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">';
+  var ROTEIRO_CDV_ESCURO = '--paper:#1b2130;--card:#232a3b;--text:#eef0f4;--muted:#a9b0bf;--line:rgba(238,240,244,.14);'
+    + '--gold:#ff6b70;--gold-soft:rgba(255,88,94,.14);--cdv-blue:#5c9dff;--cdv-blue-line:#5c9dff';
+  var ROTEIRO_CDV_SKIN = [
+    '/* Clube do Viajante: só cores e fontes (navy #2a3246, fundo #eeeeee, coral #ff585e, azul #126eff) */',
+    ':root{--ink:#2a3246;--ink2:#222a3c;--paper:#eeeeee;--card:#ffffff;--text:#1f2534;--muted:#5a6172;--line:rgba(42,50,70,.16);',
+    '  --gold:#c8333a;--gold-soft:rgba(255,88,94,.10);--gold-hi:#ff6b70;--gold-pale:#ffb3b6;',
+    '  --on-ink:#f5f6f9;--on-ink-muted:rgba(245,246,249,.76);--on-ink-line:rgba(245,246,249,.16);',
+    '  --cdv-blue:#0f5fd6;--cdv-blue-line:#126eff;',
+    "  --serif:'Barlow Condensed','Arial Narrow',Impact,sans-serif;",
+    "  --sans:'Plus Jakarta Sans',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}",
+    '@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){' + ROTEIRO_CDV_ESCURO + '}}',
+    ':root[data-theme="dark"]{' + ROTEIRO_CDV_ESCURO + '}',
+    '.brand .wrap,.cover h1,.blk-h h2,.overview .green .vl,.stay .n,.day-h .h2,.foot-brand{font-weight:900}',
+    'em.g,.blk-h h2 em,.brand span,.foot-brand span{font-style:normal}',
+    '.cover::after{background:radial-gradient(circle,rgba(255,88,94,.16),transparent 62%)}',
+    '.facts span{border-color:rgba(255,107,112,.5);background:rgba(26,31,45,.35)}',
+    '.bar{border-bottom-color:rgba(255,107,112,.3)}',
+    '.chip:hover,.chip.on{border-color:rgba(255,107,112,.6)}',
+    '.pill{border-color:rgba(255,107,112,.5)}',
+    '.chev{border-color:rgba(255,107,112,.55)}',
+    '.day-h:hover{background:#323c54}',
+    '.day-h .pic .cap{background:linear-gradient(180deg,transparent,rgba(26,31,45,.85))}',
+    ':focus-visible{outline-color:var(--cdv-blue-line)}',
+    '.nb:hover{border-color:var(--cdv-blue-line);color:var(--cdv-blue)}',
+    '.nb.waze{color:var(--cdv-blue);border-color:var(--cdv-blue-line)}',
+    '.nav svg,.file svg{fill:var(--cdv-blue-line)}',
+    '.file a:hover{color:var(--cdv-blue)}',
+    '.copy{color:var(--cdv-blue)}'
+  ].join('\n');
+  function rotAplicarSkinCDV(html){
+    if (html.indexOf('id="cdv-skin"') !== -1) return html;   // já aplicada
+    var i = html.indexOf('</head>');
+    if (i === -1) return html;
+    return html.slice(0, i) + ROTEIRO_CDV_FONTES + '\n<style id="cdv-skin">\n' + ROTEIRO_CDV_SKIN + '\n</style>\n' + html.slice(i);
+  }
+
+  // Foto de cada dia: o assistente manda imagem.busca (nome do ponto alto do dia)
+  // e a foto vem da API pública da Wikipédia, no navegador (mesmo caminho da capa).
+  // Tenta o título exato e depois a busca, em português e em inglês.
+  async function rotFotoWikipedia(busca){
+    var base = '/w/api.php?action=query&format=json&origin=*&redirects=1&prop=pageimages&piprop=thumbnail&pithumbsize=1280';
+    var q = encodeURIComponent(busca);
+    var urls = [
+      'https://pt.wikipedia.org' + base + '&titles=' + q,
+      'https://pt.wikipedia.org' + base + '&generator=search&gsrlimit=1&gsrsearch=' + q,
+      'https://en.wikipedia.org' + base + '&titles=' + q,
+      'https://en.wikipedia.org' + base + '&generator=search&gsrlimit=1&gsrsearch=' + q
+    ];
+    for (var i = 0; i < urls.length; i++) {
+      try {
+        var resp = await fetch(urls[i]);
+        var dados = await resp.json();
+        var paginas = (dados && dados.query && dados.query.pages) || {};
+        var chaves = Object.keys(paginas);
+        for (var k = 0; k < chaves.length; k++) {
+          var th = paginas[chaves[k]] && paginas[chaves[k]].thumbnail;
+          if (th && /^https:\/\//i.test(th.source || '')) return th.source;
+        }
+      } catch (e) { /* tenta a próxima */ }
+    }
+    return '';
+  }
+  function rotTemFotoUrl(im){
+    if (!im) return false;
+    return typeof im === 'string' ? /^https?:\/\//i.test(im) : !!im.url;
+  }
+  // Resolve em paralelo, com teto de tempo; dia sem foto achada fica sem "imagem".
+  // Dia que já tem imagem.url (republicação) fica como está.
+  async function rotResolverFotosDias(dados, limiteMs){
+    var dias = (dados && Array.isArray(dados.dias)) ? dados.dias : [];
+    var pend = dias.filter(function(d){ return d && d.imagem && !rotTemFotoUrl(d.imagem); });
+    if (!pend.length) return;
+    var tarefas = pend.map(function(d){
+      var im = d.imagem;
+      var busca = String(typeof im === 'string' ? im : (im.busca || '')).trim();
+      var legenda = typeof im === 'object' ? String(im.legenda || '').trim() : '';
+      if (!busca) { delete d.imagem; return Promise.resolve(); }
+      return rotFotoWikipedia(busca).then(function(url){
+        if (url) d.imagem = { url: url, legenda: legenda || busca, credito: 'Wikimedia Commons' };
+        else delete d.imagem;
+      }, function(){ delete d.imagem; });
+    });
+    await Promise.race([Promise.all(tarefas), new Promise(function(ok){ setTimeout(ok, limiteMs || 6000); })]);
+    dias.forEach(function(d){ if (d && d.imagem && !rotTemFotoUrl(d.imagem)) delete d.imagem; });
+  }
+
   // Usa o template real do repositório roteiros (o mesmo do Travel Concierge),
   // apenas trocando a marca para "Clube do Viajante" e injetando o ROTEIRO_DATA
   // extraído da conversa pela IA.
@@ -3017,6 +3107,12 @@ body{scroll-padding-top:calc(var(--stick-top) + 24px)}
     dados._slug = slug;
     if (!dados.footerNote) dados.footerNote = dados.titulo + ' · Roteiro personalizado';
 
+    if ((dados.dias || []).some(function(d){ return d && d.imagem && !rotTemFotoUrl(d.imagem); })) {
+      var btnFoto = document.getElementById('rot-modal-confirm-btn');
+      if (btnFoto) btnFoto.textContent = 'Buscando fotos dos dias…';
+      await rotResolverFotosDias(dados, 6000);
+    }
+
     var respTemplate = await fetch(ROTEIRO_TEMPLATE_URL + '?t=' + Date.now());
     if (!respTemplate.ok) throw new Error('Não foi possível carregar o template de roteiro');
     var templateHtml = await respTemplate.text();
@@ -3025,7 +3121,7 @@ body{scroll-padding-top:calc(var(--stick-top) + 24px)}
       throw new Error('Template de roteiro mudou de formato — ajuste o gerador.');
     }
     var scriptDados = 'const ROTEIRO_DATA = ' + JSON.stringify(dados) + ';';
-    return templateHtml.replace(ROTEIRO_DATA_ANCHOR, scriptDados);
+    return rotAplicarSkinCDV(templateHtml).replace(ROTEIRO_DATA_ANCHOR, scriptDados);
   }
 
   window.rotConfirmarPublicar = async function(){

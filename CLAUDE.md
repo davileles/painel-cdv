@@ -380,7 +380,7 @@ Cron do GitHub está degradado (atrasa 2–4 h): disparo real vem do Railway; cr
 - Planejado: estender a extensão para cadastros em sites (cias, hotéis) com dados do cliente.
 
 ### 4.5 `roteiros`
-- Raiz: `CNAME`, `README.md`, `CLAUDE.md`, `system-prompt-final.md` (assistente de roteiros: 11 perguntas uma a uma, entrega em blocos de 2 dias), `template/index.html`, `assets/images/`. **Sem `index.html` na raiz.**
+- Raiz: `CNAME`, `README.md`, `CLAUDE.md`, `regras-roteiro.md` (fonte única das regras do Assistente de Roteiros — 11 perguntas uma a uma, entrega em blocos de 2 dias, estrutura de cada dia e campos do `ROTEIRO_DATA`; lido pelo proxy em `/ia/roteiro-chat` e `/ia/roteiro-extrair`, cache de 10 min, e referenciado pelo projeto do Claude; publicação e design ficam fora dele), `template/index.html`, `assets/images/`. **Sem `index.html` na raiz.**
 - Cada roteiro = pasta `<slug>/` com `index.html` autocontido, `capa.jpg` (Open Graph), `docs/*.pdf`, `docs-meta.json`.
 - Publicação só pelo proxy (`POST /roteiros/publicar {slug, html}`), que injeta OG, sobe a capa e comita com o token do servidor.
   - Concierge: com `viagemId`, grava `slugRoteiro`, `urlRoteiro`, `roteiroPubEm` em `viagens.json` (origem do `{{link_roteiro}}`).

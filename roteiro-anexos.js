@@ -358,7 +358,10 @@ function registrar(app, { fetch, GITHUB_TOKEN, getConciergeFile, CONCIERGE_DADOS
     return Promise.race([busca, teto]);
   }
 
-  return { sincronizar, lerRoteiroData };
+  // Leitura de um arquivo do repo de roteiros pela API (token do servidor), ex.: regras-roteiro.md.
+  const lerArquivo = (caminho) => lerRaw(ROTEIROS_REPO, caminho);
+
+  return { sincronizar, lerRoteiroData, lerArquivo };
 }
 
 module.exports = { registrar, extrairRoteiroData, categoriaDaReserva, cartaoDoTrecho };

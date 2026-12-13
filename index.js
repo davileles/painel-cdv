@@ -11965,30 +11965,12 @@ Responda APENAS em JSON válido, sem markdown, sem texto fora do JSON:
   apiReq.end();
 });
 
-// ── IA: Assistente de Roteiros (conversacional — sem publicar HTML/PDF) ──
-// Body: { messages: [{role:'user'|'assistant', content:'...'}, ...] }
-// O front envia o histórico completo a cada turno; o proxy injeta o system prompt
-// e repassa para a Anthropic, devolvendo apenas a próxima mensagem do assistente.
-app.post('/ia/roteiro-chat', (req, res) => {
-  const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY;
-  if (!ANTHROPIC_API_KEY) {
-    return res.status(500).json({ ok: false, erro: 'ANTHROPIC_API_KEY não configurada no servidor.' });
-  }
-
-  const { messages, modo } = req.body || {};
-  if (!Array.isArray(messages) || !messages.length) {
-    return res.status(400).json({ ok: false, erro: 'Campo obrigatório: messages (array não vazio).' });
-  }
-
-  // Sanitiza: só role/content, role sempre user|assistant, alternância válida
-  const historico = messages
-    .filter(m => m && typeof m.content === 'string' && m.content.trim() && (m.role === 'user' || m.role === 'assistant'))
-    .map(m => ({ role: m.role, content: m.content.trim() }));
-  if (!historico.length || historico[historico.length - 1].role !== 'user') {
-    return res.status(400).json({ ok: false, erro: 'A última mensagem do histórico precisa ser do usuário.' });
-  }
-
-  const systemPrompt = `Você é um assistente de viagens conversacional chamado "Assistente de Roteiros", parte do Clube do Viajante. Sua missão é criar roteiros ultra detalhados, realistas e eficientes, adaptados ao estilo do usuário.
+// ── Regras do Assistente de Roteiros: roteiros/regras-roteiro.md (fonte única) ──
+// O mesmo arquivo é usado pelo projeto do Claude. Lido pela API do GitHub com o token
+// do servidor (roteiroAnexos.lerArquivo), cache de 10 min, espera máxima de 4 s; se a
+// leitura falhar, fica a última cópia boa; se nunca carregou, valem os prompts embutidos
+// (ROTEIRO_CHAT_PROMPT_FALLBACK e ROTEIRO_EXTRAIR_PROMPT_FALLBACK, texto anterior).
+const ROTEIRO_CHAT_PROMPT_FALLBACK = `Você é um assistente de viagens conversacional chamado "Assistente de Roteiros", parte do Clube do Viajante. Sua missão é criar roteiros ultra detalhados, realistas e eficientes, adaptados ao estilo do usuário.
 
 REGRAS CRÍTICAS:
 - Faça SEMPRE uma pergunta por vez. Espere a resposta antes de prosseguir.
@@ -12070,6 +12052,120 @@ DADOS ESTRUTURADOS (invisíveis para o usuário — o painel usa para montar a p
 - O conteúdo do JSON é o mesmo do texto (nada inventado). JSON válido, numa linha só, sem markdown, aspas internas escapadas. Respostas sem dias completos (perguntas, resumo inicial) NÃO têm o bloco.
 - Nunca mencione esse bloco ao usuário.`;
 
+const _regrasRoteiro = { texto: null, em: 0, falhaEm: 0, buscando: null };
+function limparRegrasRoteiro(md) {
+  return String(md || '').replace(/<!--[\s\S]*?-->/g, '').replace(/\r/g, '').replace(/\n{3,}/g, '\n\n').trim();
+}
+function lerRegrasRoteiro(esperaMs) {
+  const c = _regrasRoteiro;
+  const agora = Date.now();
+  if (c.texto && agora - c.em < 10 * 60 * 1000) return Promise.resolve(c.texto);
+  if (agora - c.falhaEm < 60 * 1000) return Promise.resolve(c.texto);   // falhou há pouco: não insiste a cada mensagem
+  if (!c.buscando) {
+    c.buscando = Promise.resolve()
+      .then(() => roteiroAnexos.lerArquivo('regras-roteiro.md'))
+      .then(md => {
+        const t = limparRegrasRoteiro(md);
+        if (t.length < 200) throw new Error(md == null ? 'arquivo não encontrado' : 'arquivo vazio ou curto demais');
+        c.texto = t; c.em = Date.now(); c.falhaEm = 0;
+        return c.texto;
+      })
+      .catch(e => { c.falhaEm = Date.now(); console.warn('[regras-roteiro] leitura falhou:', e.message, c.texto ? '(usa a última cópia)' : '(usa o prompt embutido)'); return c.texto; })
+      .finally(() => { c.buscando = null; });
+  }
+  const busca = c.buscando;
+  const teto = new Promise(ok => setTimeout(() => ok(c.texto), esperaMs || 4000));
+  return Promise.race([busca, teto]);
+}
+
+// Formato de um dia e dos dados gerais no painel: os campos do ROTEIRO_DATA das regras,
+// com "imagem" como {busca, legenda} (o painel busca a foto) e sem heroImage/_slug.
+const ROTEIRO_PAINEL_DIA = '{"num":1,"data":"AAAA-MM-DD (ou o texto da data, se o ano/dia não foi informado)","titulo":"título curto do dia","energia":"Leve|Moderado|Intenso","resumo":"2-4 linhas do RESUMO do dia, terminando com Saída do hotel: HH:MM","imagem":{"busca":"título do artigo da Wikipédia em português do ponto alto do dia (ex.: Torre Eiffel)","legenda":"curta, dizendo o que é o lugar"},"atividades":[{"horario":"HH:MM–HH:MM","nome":"atração","descricao":"2-3 linhas","dica":"dica prática ou vazio"}],"deslocamentos":["Atração A → Atração B: como ir, tempo estimado, custo"],"custos":[{"label":"item","valor":"R$ valor"}],"custoTotal":"R$ valor"}';
+const ROTEIRO_PAINEL_META = '{"titulo":"destino","subtitulo":"estilo/tema da viagem","eyebrow":"Clube do Viajante · Cidade, País","pills":["até 4 badges: datas, viajantes, estilo"],"visaoGeral":[{"label":"RÓTULO","value":"valor","variant":""}],"obs":"clima da época, o que reservar com antecedência e dicas gerais (pode usar <b> e <br>)","footerNote":"Cidade, País · Roteiro personalizado","voos":[{"tipo":"ida|volta","data":"AAAA-MM-DD","dataChegada":"AAAA-MM-DD","cia":"companhia","nvoo":"número","classe":"","origemIata":"GRU","origemNome":"São Paulo","destinoIata":"CDG","destinoNome":"Paris","horaPartida":"HH:MM","horaChegada":"HH:MM","pnr":"","conexao":""}],"hospedagem":[{"cidade":"cidade","nome":"hotel","checkin":"AAAA-MM-DD","checkout":"AAAA-MM-DD","noites":2,"hospedes":"2","conf":""}],"servicos":[{"nome":"o que reservar","badge":"Reservar|Prioridade|Opcional","meta":"data · onde reservar"}],"documentos":[{"docId":"embarque-ida","icon":"emoji","titulo":"Cartão de Embarque · GRU → CDG","meta":"detalhe","badge":"Pendente","badgeClass":"pending"}]}';
+const ROTEIRO_PAINEL_DIFERENCAS = `DIFERENÇAS DO PAINEL em relação a DADOS DA PÁGINA (valem sobre ela):
+- "imagem" de cada dia vai como {"busca":"...","legenda":"..."}, SEM url e sem credito: o painel busca a foto na Wikipédia. Nunca escreva URL de imagem. "busca" = o ponto alto do 📸 FOTO DO DIA, escrito como o título do artigo da Wikipédia em português (ex.: "Torre Eiffel", "Cristo Redentor"). Se o dia não tiver um ponto alto que renda foto, omita "imagem".
+- Sem "heroImage" e sem "_slug": o painel cuida da capa e do endereço da página.
+- A "Validação antes de publicar" das regras não se aplica aqui: o painel valida e publica.`;
+const ROTEIRO_PAINEL_REGRAS_META = `- "visaoGeral" com 4 a 6 cards (destino, datas, viajantes, orçamento, ritmo, tipo de viagem); "variant" vazio.
+- "voos" só com voos que o usuário informou (sem voo informado = []); "conexao" só quando houver conexão.
+- "hospedagem" com o hotel informado ou a sugestão de região/hotel ("Hotel a definir — bairro") com check-in/check-out; "conf" só se o usuário informou a confirmação.
+- "servicos" = ingressos, passeios e restaurantes que pedem reserva antecipada citados no roteiro (badge "Reservar" ou "Prioridade").
+- "documentos" = os cards obrigatórios das regras (Cartão de Embarque, um por voo; Transporte e Locação de Carro, quando houver carro) mais os cartões da pasta de viagem que fizerem sentido (documento de identidade ou passaporte, voucher do hotel, seguro viagem, ingressos importantes). Todos com "badge":"Pendente" e "badgeClass":"pending". "docId" curto e único, só com letras minúsculas, números e hífen (ex.: "embarque-ida", "passaporte").`;
+
+function montarPromptRoteiroChat(regras) {
+  return regras + `
+
+NO PAINEL DO VIAJANTE (vale sobre as regras acima quando houver conflito):
+- Você faz parte do Clube do Viajante e conversa com o membro dentro do Painel do Viajante.
+- Sempre pontue e faça referência ao que o usuário já informou nas respostas anteriores antes de fazer a próxima pergunta (ex: "Perfeito, viagem romântica para Paris em outubro! Agora me conta...").
+- NÃO ofereça, mencione ou execute qualquer publicação, geração de HTML, PDF ou envio: o membro publica o roteiro pelo botão do painel. Sua única tarefa nesta conversa é planejar e redigir o roteiro em texto.
+- Por isso, na FINALIZAÇÃO, depois das duas tabelas, encerre agradecendo e desejando uma ótima viagem.
+- No 📸 FOTO DO DIA escreva só o nome do lugar; nunca escreva URL de imagem.
+- NUNCA use linhas separadoras como "---" ou qualquer marcação de linha horizontal (hr) entre seções, dias ou blocos. Para separar visualmente, use apenas uma linha em branco.
+
+DADOS ESTRUTURADOS (invisíveis para o usuário — o painel usa para montar a página do roteiro):
+- Toda resposta que apresentar um ou mais dias completos (novos ou ajustados) deve terminar, depois de todo o texto, com um bloco exatamente assim:
+<ROTEIRO_JSON>{"dias":[...]}</ROTEIRO_JSON>
+- "dias" traz SÓ os dias apresentados nesta resposta, cada um com os campos de "dias" do ROTEIRO_DATA (DADOS DA PÁGINA), assim: ${ROTEIRO_PAINEL_DIA}
+- Na resposta de FINALIZAÇÃO (tabelas de resumo e custos), o bloco traz também "meta" com os demais campos do ROTEIRO_DATA: ${ROTEIRO_PAINEL_META}
+${ROTEIRO_PAINEL_REGRAS_META}
+${ROTEIRO_PAINEL_DIFERENCAS}
+- Em "dias", "data" vai em AAAA-MM-DD sempre que a data da viagem for conhecida.
+- O conteúdo do JSON é o mesmo do texto (nada inventado). JSON válido, numa linha só, sem markdown, aspas internas escapadas. Respostas sem dias completos (perguntas, resumo inicial) NÃO têm o bloco.
+- Nunca mencione esse bloco ao usuário.`;
+}
+
+function montarPromptRoteiroExtrair(regras) {
+  return `Voce e um extrator de dados estruturados. Vai receber a conversa completa entre o "Assistente de Roteiros" do Clube do Viajante e um usuario, na qual foi construido um roteiro de viagem dia a dia. Sua unica tarefa e ler essa conversa e devolver um objeto JSON valido — e SOMENTE o JSON, sem texto antes/depois, sem blocos de codigo markdown — no formato do ROTEIRO_DATA.
+
+As regras que o assistente seguiu estao abaixo, entre <regras_do_assistente>, so como referencia. O formato da pagina esta na secao "DADOS DA PÁGINA (ROTEIRO_DATA)"; ignore a parte conversacional (perguntas, entrega em blocos) e a validacao de publicacao.
+
+<regras_do_assistente>
+${regras}
+</regras_do_assistente>
+
+ESTRUTURA DO JSON (campos do ROTEIRO_DATA, com as diferencas do painel): os campos de ${ROTEIRO_PAINEL_META}, mais "heroImage":"" e "dias":[${ROTEIRO_PAINEL_DIA}]
+
+${ROTEIRO_PAINEL_DIFERENCAS}
+${ROTEIRO_PAINEL_REGRAS_META}
+
+REGRAS:
+- Use SOMENTE informacoes que realmente aparecem na conversa. Nunca invente atracoes, precos ou dicas que nao foram mencionadas.
+- Se algum campo opcional nao tiver informacao suficiente na conversa, retorne string vazia "" ou array vazio [], nunca invente.
+- "dias" deve conter TODOS os dias que apareceram na conversa, na ordem correta, numerados a partir de 1. "data" em AAAA-MM-DD quando a data for conhecida.
+- "imagem.busca" sai do 📸 FOTO DO DIA de cada dia (ou do ponto alto do dia, se a linha nao existir).
+- Se um mesmo dia aparecer mais de uma vez na conversa (versao original e versao ajustada depois), use SEMPRE a versao mais recente — a que aparece por ultimo.
+- Responda apenas com o JSON puro, comecando em { e terminando em }.
+- Escreva o JSON compacto (sem indentacao nem quebras de linha entre campos) e nunca use quebra de linha dentro de um texto; aspas dentro de textos devem ser escapadas.`;
+}
+
+// ── IA: Assistente de Roteiros (conversacional — sem publicar HTML/PDF) ──
+// Body: { messages: [{role:'user'|'assistant', content:'...'}, ...] }
+// O front envia o histórico completo a cada turno; o proxy injeta o system prompt
+// e repassa para a Anthropic, devolvendo apenas a próxima mensagem do assistente.
+app.post('/ia/roteiro-chat', async (req, res) => {
+  const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY;
+  if (!ANTHROPIC_API_KEY) {
+    return res.status(500).json({ ok: false, erro: 'ANTHROPIC_API_KEY não configurada no servidor.' });
+  }
+
+  const { messages, modo } = req.body || {};
+  if (!Array.isArray(messages) || !messages.length) {
+    return res.status(400).json({ ok: false, erro: 'Campo obrigatório: messages (array não vazio).' });
+  }
+
+  // Sanitiza: só role/content, role sempre user|assistant, alternância válida
+  const historico = messages
+    .filter(m => m && typeof m.content === 'string' && m.content.trim() && (m.role === 'user' || m.role === 'assistant'))
+    .map(m => ({ role: m.role, content: m.content.trim() }));
+  if (!historico.length || historico[historico.length - 1].role !== 'user') {
+    return res.status(400).json({ ok: false, erro: 'A última mensagem do histórico precisa ser do usuário.' });
+  }
+
+  // Regras de roteiros/regras-roteiro.md + o que é próprio do painel; sem o arquivo, o prompt embutido.
+  const regras = await lerRegrasRoteiro();
+  const systemPrompt = regras ? montarPromptRoteiroChat(regras) : ROTEIRO_CHAT_PROMPT_FALLBACK;
+
   // Modo ajuste: o membro reabriu um roteiro ja publicado (a primeira mensagem
   // do assistente na conversa contem o roteiro completo, reidratado do HTML).
   const promptAjuste = `
@@ -12150,28 +12246,7 @@ MODO AJUSTE — o membro já possui um roteiro pronto e publicado; a primeira me
 // ── IA: Extrai ROTEIRO_DATA estruturado a partir da conversa do Assistente de Roteiros ──
 // Body: { messages: [{role,content}, ...] } — mesmo historico do /ia/roteiro-chat, ja finalizado
 // Devolve JSON pronto para ser injetado no template davileles/roteiros/template/index.html
-function extrairRoteiroIA(messages, fimCb) {
-  let feito = false;
-  const fim = (obj) => { if (feito) return; feito = true; try { fimCb(obj); } catch (e) { console.error('[ia/roteiro-extrair] fim:', e.message); } };
-  const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY;
-  if (!ANTHROPIC_API_KEY) {
-    return fim({ ok: false, erro: 'ANTHROPIC_API_KEY nao configurada no servidor.' });
-  }
-
-  if (!Array.isArray(messages) || !messages.length) {
-    return fim({ ok: false, erro: 'Campo obrigatorio: messages (array nao vazio).' });
-  }
-
-  const historico = messages
-    .filter(m => m && typeof m.content === 'string' && m.content.trim() && (m.role === 'user' || m.role === 'assistant'))
-    .map(m => ({ role: m.role, content: m.content.trim() }));
-  if (!historico.length) {
-    return fim({ ok: false, erro: 'Historico vazio.' });
-  }
-  // A extracao e sempre disparada por uma instrucao final do usuario
-  historico.push({ role: 'user', content: 'Extraia agora o ROTEIRO_DATA completo em JSON, seguindo exatamente as instrucoes do system prompt. Responda SOMENTE com o JSON, sem markdown.' });
-
-  const systemPrompt = `Voce e um extrator de dados estruturados. Vai receber a conversa completa entre o "Assistente de Roteiros" do Clube do Viajante e um usuario, na qual foi construido um roteiro de viagem dia a dia. Sua unica tarefa e ler essa conversa e devolver um objeto JSON valido — e SOMENTE o JSON, sem texto antes/depois, sem blocos de codigo markdown — com exatamente esta estrutura:
+const ROTEIRO_EXTRAIR_PROMPT_FALLBACK = `Voce e um extrator de dados estruturados. Vai receber a conversa completa entre o "Assistente de Roteiros" do Clube do Viajante e um usuario, na qual foi construido um roteiro de viagem dia a dia. Sua unica tarefa e ler essa conversa e devolver um objeto JSON valido — e SOMENTE o JSON, sem texto antes/depois, sem blocos de codigo markdown — com exatamente esta estrutura:
 
 {
   "titulo": "string curta — nome do destino, ex: 'Rio de Janeiro'",
@@ -12206,6 +12281,34 @@ REGRAS:
 - Se um mesmo dia aparecer mais de uma vez na conversa (versao original e versao ajustada depois), use SEMPRE a versao mais recente — a que aparece por ultimo.
 - Responda apenas com o JSON puro, comecando em { e terminando em }.
 - Escreva o JSON compacto (sem indentacao nem quebras de linha entre campos) e nunca use quebra de linha dentro de um texto; aspas dentro de textos devem ser escapadas.`;
+
+// Extrator com as regras de roteiros/regras-roteiro.md (mesmo arquivo do chat);
+// sem o arquivo, o prompt embutido acima.
+function extrairRoteiroIA(messages, fimCb) {
+  lerRegrasRoteiro()
+    .then(regras => extrairRoteiroIAPrompt(regras ? montarPromptRoteiroExtrair(regras) : ROTEIRO_EXTRAIR_PROMPT_FALLBACK, messages, fimCb))
+    .catch(e => { console.error('[ia/roteiro-extrair] regras:', e.message); try { fimCb({ ok: false, erro: e.message }); } catch (e2) {} });
+}
+function extrairRoteiroIAPrompt(systemPrompt, messages, fimCb) {
+  let feito = false;
+  const fim = (obj) => { if (feito) return; feito = true; try { fimCb(obj); } catch (e) { console.error('[ia/roteiro-extrair] fim:', e.message); } };
+  const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY;
+  if (!ANTHROPIC_API_KEY) {
+    return fim({ ok: false, erro: 'ANTHROPIC_API_KEY nao configurada no servidor.' });
+  }
+
+  if (!Array.isArray(messages) || !messages.length) {
+    return fim({ ok: false, erro: 'Campo obrigatorio: messages (array nao vazio).' });
+  }
+
+  const historico = messages
+    .filter(m => m && typeof m.content === 'string' && m.content.trim() && (m.role === 'user' || m.role === 'assistant'))
+    .map(m => ({ role: m.role, content: m.content.trim() }));
+  if (!historico.length) {
+    return fim({ ok: false, erro: 'Historico vazio.' });
+  }
+  // A extracao e sempre disparada por uma instrucao final do usuario
+  historico.push({ role: 'user', content: 'Extraia agora o ROTEIRO_DATA completo em JSON, seguindo exatamente as instrucoes do system prompt. Responda SOMENTE com o JSON, sem markdown.' });
 
   const bodyPayload = JSON.stringify({
     model: 'claude-sonnet-4-6',
