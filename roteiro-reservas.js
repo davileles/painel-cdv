@@ -6,12 +6,38 @@
 //
 //  O roteiro publicado (davileles/roteiros/<slug>/index.html) guarda tudo num
 //  literal `const ROTEIRO_DATA = {...}`. Este módulo lê as reservas ligadas à
-//  viagem (viagens[].atividades[].reservaId) e ajusta SÓ três listas desse
-//  literal — o resto da página (dias, atividades, textos) nunca é tocado:
+//  viagem (viagens[].atividades[].reservaId) e ajusta três listas desse literal
+//  e, nos dias, só as atividades de transporte (ver abaixo); textos, resto dos
+//  dias e demais campos nunca são tocados:
 //    voo / pacote  → voos[]        (preenche o voo de mesma rota e data, ou cria)
 //    hotel / pacote → hospedagem[] (preenche a estadia da mesma cidade/período,
 //                                   inclusive "Hotel a definir", ou cria)
 //    trem, transfer, ônibus, ferry, carro, passeio, seguro → servicos[]
+//  Bilhetes do mesmo trecho viram UM cartão (desde 14/12/2026): voo com mesma
+//  origem, destino, data, classe e nº do voo ("KL-705" = "0705" = "KL 705"; sem
+//  nº, mesmo horário) junta passageiros na classe e localizadores no pnr (" · ");
+//  classes diferentes ficam em cartões separados. Trem/ônibus/ferry/transfer com
+//  mesma saída, chegada, data e hora juntam as reservas na meta. O `_res` do
+//  cartão leva todas as chaves, separadas por vírgula; na rodada seguinte o
+//  primeiro item com alguma dessas chaves vira o cartão do grupo e os outros
+//  saem (criado aqui) ou voltam ao `_antes` (já existia).
+//  Regras derivadas, todas reversíveis (recalculadas do zero a cada rodada):
+//    · voo "a reservar" escrito à mão (sem `_res`, cia vaga, sem localizador)
+//      coberto por reserva — mesmo destino, ±1 dia, origem vaga ou igual, ao
+//      menos metade dos nomes citados entre os passageiros — sai de voos[] e vai
+//      para `_ocultosPorReserva` (com `_cobertoPor` e `_posOriginal`); volta à
+//      lista quando nenhuma reserva cobre mais. A página ignora esse campo.
+//    · serviço com selo de pendência cujo nome cita trechos ("Trens: Estocolmo–
+//      Copenhague, Amsterdã–Bruxelas–Bruges", "Voos: PRG–ARN") — todos cobertos
+//      por reserva: selo "Confirmado"; só parte: a meta ganha " · reservado: …".
+//      Original em `_antes`, chaves em `_cobertoPor`. Cidades/estações/aeroportos
+//      reconhecidos pela tabela LUGARES (fácil de ampliar) + iata.js.
+//    · atividade do dia do trecho que cita o transporte (voo/trem/ônibus/ferry/
+//      transfer) e as duas pontas, se for exatamente uma: horário passa a ser o
+//      da reserva (sem chegada, mantém a duração) e a descrição ganha no começo a
+//      linha "Cia nº · localizador(es)". Nome, dica e o resto do texto ficam;
+//      nada é criado. Original em `_antes` da atividade, chaves em `_res`. Sem
+//      atividade (ou mais de uma): só um aviso no modo ensaio.
 //  Preenche, não reescreve: num item que já estava na página, a reserva manda nos
 //  FATOS (data, horários, companhia, nº do voo, localizador, check-in/out, noites,
 //  confirmação); o texto escrito à mão (classe com nomes, conexão, nome do
@@ -194,16 +220,94 @@ function servicoDaReserva(r, cat) {
   };
 }
 
-const limpo = o => { const c = Object.assign({}, o); delete c._res; delete c._criado; delete c._antes; return c; };
+const MARCAS = ['_res', '_criado', '_antes', '_cobertoPor', '_posOriginal'];
+const limpo = o => { const c = Object.assign({}, o); MARCAS.forEach(k => delete c[k]); return c; };
 const igual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+// `_res` guarda uma chave ("RES-1:ida") ou várias separadas por vírgula (bilhetes agrupados num cartão só).
+const chavesDe = e => txt(e && e._res).split(',').map(txt).filter(Boolean);
+const unicos = a => [...new Set(a.filter(Boolean))];
+
+// Lugares (cidade, estação ou aeroporto) e os nomes pelos quais aparecem nos textos da página.
+// Para ampliar, acrescente uma linha: chave = código IATA (ou um nome, se não houver aeroporto).
+// Os nomes do iata.js (nomesAeroporto) entram sozinhos para as chaves que são código IATA.
+const LUGARES = {
+  ARN: ['estocolmo', 'stockholm', 'arlanda'],
+  CPH: ['copenhague', 'copenhagen', 'kobenhavn', 'københavn', 'kastrup'],
+  AMS: ['amsterda', 'amsterdam', 'schiphol'],
+  BRU: ['bruxelas', 'bruxelles', 'brussels', 'brussel'],
+  BRUGES: ['bruges', 'brugge'],
+  PRG: ['praga', 'prague', 'praha'],
+  LIS: ['lisboa', 'lisbon'],
+  CDG: ['paris', 'ory'],
+  GIG: ['rio de janeiro', 'rio', 'galeao'],
+  CNF: ['belo horizonte', 'confins'],
+  GRU: ['sao paulo', 'guarulhos', 'cgh'],
+};
+// Companhia pelo prefixo do nº do voo, para a linha da reserva na atividade do dia quando a reserva não traz a cia.
+const CIA_PREFIXO = {
+  AD: 'Azul', AF: 'Air France', AZ: 'ITA Airways', BA: 'British Airways', D8: 'Norwegian', DY: 'Norwegian', G3: 'Gol',
+  IB: 'Iberia', KL: 'KLM', LA: 'LATAM', LH: 'Lufthansa', LX: 'Swiss', SK: 'SAS', TP: 'TAP', U2: 'easyJet', UX: 'Air Europa',
+};
+const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const temPalavra = (textoNorm, nome) => !!nome && new RegExp('(^|[^a-z0-9])' + escRe(nome) + '($|[^a-z0-9])').test(textoNorm);
+function criarLugares(codigos) {
+  const grupos = Object.entries(LUGARES).map(([id, nomes]) => ({
+    id, nomes: unicos([id.toLowerCase(), ...nomes.map(norm), ...(/^[A-Z]{3}$/.test(id) ? nomesAeroporto(id) : [])]),
+  }));
+  for (const c of codigos) {
+    const C = txt(c).toUpperCase();
+    if (/^[A-Z]{3}$/.test(C) && !grupos.some(g => g.id === C || g.nomes.includes(C.toLowerCase()))) grupos.push({ id: C, nomes: nomesAeroporto(C) });
+  }
+  // Lugar citado num pedaço de texto (código IATA sozinho, cidade ou estação); '' se não reconhece.
+  const lugar = texto => {
+    const t = txt(texto).replace(/<[^>]+>/g, ' ');
+    if (/^[A-Z]{3}$/.test(t)) { const g = grupos.find(x => x.id === t || x.nomes.includes(t.toLowerCase())); return g ? g.id : t; }
+    const n = norm(t);
+    const g = grupos.find(x => x.nomes.some(nm => nm.length >= 3 && temPalavra(n, nm)));
+    return g ? g.id : '';
+  };
+  // Nomes pelos quais uma ponta (aeroporto ou estação) pode aparecer no nome de uma atividade.
+  const nomesDaPonta = valor => {
+    const id = lugar(valor);
+    const g = id && grupos.find(x => x.id === id);
+    if (g) return g.nomes.filter(nm => nm.length >= 3);
+    const n = norm(valor).replace(/[^a-z0-9 ]+/g, ' ').trim();
+    return n.length >= 4 ? [n] : [];
+  };
+  return { lugar, nomesDaPonta };
+}
+// Nº do voo comparável: "KL-705", "KL 705", "0705" → {pre:'KL'|'' , num:'705'}.
+function numVoo(nv) {
+  const s = txt(nv).toUpperCase().replace(/[\s-]+/g, '');
+  if (!s) return null;
+  const m = /^([A-Z]{2}|[A-Z]\d|\d[A-Z])?(\d{1,5})$/.exec(s);
+  return m ? { pre: m[1] || '', num: String(parseInt(m[2], 10)) } : { pre: '', num: s };
+}
+function mesmoVoo(a, b) {
+  const x = numVoo(a.nvoo), y = numVoo(b.nvoo);
+  if (x && y) return x.num === y.num && (!x.pre || !y.pre || x.pre === y.pre) && (!txt(a.cia) || !txt(b.cia) || norm(a.cia) === norm(b.cia));
+  return !!txt(a.horaPartida) && txt(a.horaPartida) === txt(b.horaPartida);
+}
+const horaOk = h => /^\d{1,2}:\d{2}$/.test(txt(h));
+const minutos = h => { const [a, b] = txt(h).split(':').map(Number); return a * 60 + b; };
+const hhmm = m => { const x = ((m % 1440) + 1440) % 1440; return String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'); };
+// Selo de pendência escrito à mão (mesma regra de pendenciasDoRoteiro, portal-concierge.js).
+const SELO_PENDENTE = /reservar|pendente|emitir|providenciar|comprar|prioridade|obrigat|incluir/i;
+const SELO_FEITO = /confirmad|reservad|emitid|pago|conf\.|ap[oó]lice/i;
+const PALAVRA_TRANSPORTE = {
+  voo: /(^|[^a-z])(voo|voos|flight|aviao)([^a-z]|$)/, trem: /(^|[^a-z])(trem|trens|train)([^a-z]|$)/,
+  onibus: /(^|[^a-z])(onibus|bus)([^a-z]|$)/, ferry: /(^|[^a-z])(ferry|balsa)([^a-z]|$)/, transfer: /(^|[^a-z])(transfer|traslado)([^a-z]|$)/,
+};
 
 // ── Núcleo: aplica as reservas de UMA viagem ao ROTEIRO_DATA (sem rede) ─────
+// Devolve {dados, mudancas, avisos}: `mudancas` vazio = nada a gravar; `avisos` só informa (modo ensaio).
 function aplicarReservas(Dorig, viagem, reservas) {
   const D = JSON.parse(JSON.stringify(Dorig || {}));
-  const mudancas = [];
+  const mudancas = [], avisos = [];
   const voos = Array.isArray(D.voos) ? D.voos : [];
   const hospedagem = Array.isArray(D.hospedagem) ? D.hospedagem : [];
   const servicos = Array.isArray(D.servicos) ? D.servicos : [];
+  const dias = Array.isArray(D.dias) ? D.dias : [];
   const conhecidos = viajantesDaPagina(D);
   const emGrupo = txt(viagem.clientes).split(',').filter(s => txt(s)).length > 1;
   const noPeriodo = iso => {
@@ -212,19 +316,41 @@ function aplicarReservas(Dorig, viagem, reservas) {
     if (isoOk(viagem.fim) && diasEntre(viagem.fim, iso) > FOLGA_DIAS) return false;
     return true;
   };
-  const usados = new Set();   // marcadores que continuam valendo nesta rodada
 
-  // Cada item de reserva fica com o item da lista que já leva o marcador dele; os
-  // demais disputam os itens sem marcador pela maior nota (assim a executiva pega
-  // o cartão "Executiva" mesmo que a econômica do mesmo voo venha antes); quem
-  // sobra vira item novo.
-  function resolver(lista, itens, nomeLista) {
-    const livre = new Set(), destino = new Map();
+  // Desfaz, para recalcular do zero, o que as regras derivadas fizeram na rodada anterior
+  // (selo de pendência baixado, atividade do dia ajustada, voo "a reservar" oculto). O estado
+  // anterior fica guardado para só contar como mudança o que de fato muda.
+  const servAnterior = new Map();
+  servicos.forEach((e, k) => {
+    if (!e || e._res || !e._cobertoPor) return;
+    const o = Object.assign({}, e._antes || limpo(e));
+    servicos[k] = o; servAnterior.set(o, e);
+  });
+  const ativAnterior = new Map();
+  dias.forEach(d => (Array.isArray(d && d.atividades) ? d.atividades : []).forEach((a, k) => {
+    if (!a || !a._res) return;
+    const o = Object.assign({}, a);
+    const antes = a._antes && typeof a._antes === 'object' ? a._antes : {};
+    ['nome', 'horario', 'descricao'].forEach(c => { if (c in antes) o[c] = antes[c]; else delete o[c]; });
+    delete o._res; delete o._antes;
+    d.atividades[k] = o; ativAnterior.set(o, a);
+  }));
+  const ocultosAntes = Array.isArray(D._ocultosPorReserva) ? D._ocultosPorReserva.filter(Boolean) : [];
+  delete D._ocultosPorReserva;
+
+  const mantidos = new Set();   // itens das listas que continuam ligados a reserva nesta rodada
+  const chavesVivas = new Set();
+
+  // Cada item de reserva fica com o primeiro item da lista que já leva alguma das chaves dele; os
+  // demais disputam os itens sem marcador pela maior nota (assim a executiva pega o cartão
+  // "Executiva" mesmo que a econômica do mesmo voo venha antes); quem sobra vira item novo.
+  function resolver(lista, itens) {
+    const livre = new Set(), destino = new Map(), tomados = new Set();
     lista.forEach((e, k) => { if (e && !e._res) livre.add(k); });
     const semMarca = [];
     for (const it of itens) {
-      const i = lista.findIndex(e => e && e._res === it.chave);
-      if (i >= 0) destino.set(it, i); else semMarca.push(it);
+      const i = lista.findIndex((e, k) => e && e._res && !tomados.has(k) && chavesDe(e).some(c => it.chaves.includes(c)));
+      if (i >= 0) { destino.set(it, i); tomados.add(i); } else semMarca.push(it);
     }
     const pares = [];
     for (const it of semMarca) for (const k of livre) { const n = it.pontuar(lista[k]); if (n > 0) pares.push({ it, k, n }); }
@@ -234,18 +360,27 @@ function aplicarReservas(Dorig, viagem, reservas) {
       destino.set(p.it, p.k); livre.delete(p.k);
     }
     for (const it of itens) {
-      usados.add(it.chave);
+      it.chaves.forEach(c => chavesVivas.add(c));
       const i = destino.has(it) ? destino.get(it) : -1;
       const atual = i >= 0 ? lista[i] : null;
       const novo = it.montar(atual);
-      if (!atual) { lista.push(Object.assign({}, novo, { _res: it.chave, _criado: true })); mudancas.push(it.rotulo + ' (novo)'); continue; }
-      const ja = atual._res === it.chave;
-      const final = Object.assign({}, novo, { _res: it.chave }, atual._criado ? { _criado: true } : {}, ja ? (atual._antes ? { _antes: atual._antes } : {}) : { _antes: limpo(atual) });
-      if (!igual(atual, final)) { lista[i] = final; mudancas.push(it.rotulo + (ja ? ' (atualizado)' : ' (preenchido)')); }
+      if (!atual) {
+        const obj = Object.assign({}, novo, { _res: it.chave, _criado: true });
+        lista.push(obj); mantidos.add(obj); mudancas.push(it.rotulo + ' (novo)'); continue;
+      }
+      const ja = !!atual._res;
+      const original = atual._cobertoPor && atual._antes ? atual._antes : limpo(atual);
+      const final = Object.assign({}, novo, { _res: it.chave }, atual._criado ? { _criado: true } : {}, ja ? (atual._antes ? { _antes: atual._antes } : {}) : { _antes: original });
+      if (!igual(atual, final)) {
+        lista[i] = final;
+        mudancas.push(it.rotulo + (!ja ? ' (preenchido)' : it.chaves.length > chavesDe(atual).length ? ' (bilhetes juntados num cartão)' : ' (atualizado)'));
+      }
+      mantidos.add(lista[i]);
     }
   }
   const itensVoo = [], itensHotel = [], itensServ = [];
-  const rotas = new Map();      // rota|data → quantos bilhetes da viagem
+  const bilhetes = [];          // trechos de voo de todas as reservas (agrupados depois)
+  const transportes = [];       // trem/ônibus/ferry/transfer (agrupados depois)
 
   for (const r of reservas) {
     if (!r || !r.id) continue;
@@ -253,48 +388,11 @@ function aplicarReservas(Dorig, viagem, reservas) {
     if (!cat) continue;
 
     if (cat === 'voo' || cat === 'pacote') {
-      const nomes = emGrupo ? listaNomes(nomesDaReserva(r, conhecidos)) : '';
-      const classeRes = [txt(r.classe), nomes].filter(Boolean).join(' · ');
-      const nomesNorm = emGrupo ? nomesDaReserva(r, conhecidos).map(norm) : [];
+      const nomes = nomesDaReserva(r, conhecidos);
+      const pnr = txt(r.pnr) || txt(r.pacoteLocalizador);
       for (const t of trechosDaReserva(r)) {
         if (!noPeriodo(t.data)) continue;
-        const pnr = txt(r.pnr) || txt(r.pacoteLocalizador);
-        const pontuar = e => {
-          if (txt(e.origemIata).toUpperCase() !== t.origemIata || txt(e.destinoIata).toUpperCase() !== t.destinoIata) return 0;
-          const d = Math.abs(diasEntre(txt(e.data), t.data));
-          if (!(d <= 1)) return 0;
-          if (pnrReal(e.pnr) && txt(e.pnr) !== pnr) return 0;       // é o bilhete de outra pessoa
-          const rot = norm(txt(e.classe) + ' ' + txt(e.conexao));
-          let n = 1 + (d === 0 ? 1 : 0);
-          if (txt(r.classe) && rot.includes(norm(r.classe))) n += 2;
-          if (nomesNorm.length && nomesNorm.every(x => rot.includes(x))) n += 4;
-          return n;
-        };
-        const fimViagem = isoOk(viagem.fim) && diasEntre(t.data, viagem.fim) <= 2 && (!isoOk(viagem.inicio) || diasEntre(viagem.inicio, t.data) > 2);
-        const rota = t.origemIata + '|' + t.destinoIata + '|' + t.data;
-        rotas.set(rota, (rotas.get(rota) || 0) + 1);
-        const montar = ex => {
-          const nosso = !ex || ex._criado;              // item criado aqui: refeito inteiro
-          const novo = Object.assign({}, nosso ? {} : limpo(ex));
-          novo.tipo = ex && ex.tipo ? ex.tipo : (t.volta || fimViagem ? 'volta' : 'ida');
-          novo.data = t.data;
-          if (t.dataChegada) novo.dataChegada = t.dataChegada; else delete novo.dataChegada;
-          novo.cia = t.cia || (ex && !vago(ex.cia) ? txt(ex.cia) : '');
-          novo.nvoo = t.nvoo || (ex && !nosso ? txt(ex.nvoo) : '');
-          // vários bilhetes do mesmo voo na viagem em grupo: a classe leva os nomes
-          const soClasse = ex && (!txt(ex.classe) || norm(ex.classe) === norm(r.classe));
-          novo.classe = nosso || vago(ex.classe) || (soClasse && emGrupo && rotas.get(rota) > 1) ? classeRes : ex.classe;
-          novo.origemIata = t.origemIata;
-          novo.origemNome = ex && txt(ex.origemNome) ? ex.origemNome : nomeAeroporto(t.origemIata);
-          novo.destinoIata = t.destinoIata;
-          novo.destinoNome = ex && txt(ex.destinoNome) ? ex.destinoNome : nomeAeroporto(t.destinoIata);
-          novo.horaPartida = t.horaPartida || (ex && !nosso && !/^~/.test(txt(ex.horaPartida)) ? txt(ex.horaPartida) : '');
-          novo.horaChegada = t.horaChegada || (ex && !nosso && !/^~/.test(txt(ex.horaChegada)) ? txt(ex.horaChegada) : '');
-          novo.pnr = pnr;
-          novo.conexao = nosso || vago(ex.conexao) ? t.conexao : ex.conexao;
-          return novo;
-        };
-        itensVoo.push({ chave: t.chave, pontuar, montar, rotulo: 'voo ' + t.origemIata + '→' + t.destinoIata + ' ' + ddmm(t.data) });
+        bilhetes.push({ r, t, pnr, nomes, classe: txt(r.classe) });
       }
     }
 
@@ -340,12 +438,13 @@ function aplicarReservas(Dorig, viagem, reservas) {
         novo.conf = txt(r.conf);
         return novo;
       };
-      itensHotel.push({ chave, pontuar, montar, rotulo: 'hotel ' + (txt(r.hotelNome) || cidade) + ' ' + ddmm(r.checkin) });
+      itensHotel.push({ chave, chaves: [chave], pontuar, montar, rotulo: 'hotel ' + (txt(r.hotelNome) || cidade) + ' ' + ddmm(r.checkin) });
     }
 
     if (['passeio', 'seguro', 'locacao', 'trem', 'transfer', 'onibus', 'ferry'].includes(cat)) {
       const s = servicoDaReserva(r, cat);
       if (isoOk(s.data) && !noPeriodo(s.data)) continue;
+      if (['trem', 'transfer', 'onibus', 'ferry'].includes(cat)) { transportes.push({ r, cat }); continue; }
       const chave = r.id + ':serv';
       const conf = norm(r.conf);
       const pontuar = e => {
@@ -354,14 +453,109 @@ function aplicarReservas(Dorig, viagem, reservas) {
         const ch = s.chaves.map(norm).filter(c => c.length >= 4);
         return ch.length && ch.every(c => alvoTxt.includes(c)) && (!isoOk(s.data) || alvoTxt.includes(ddmm(s.data))) ? 3 : 0;
       };
-      const montar = ex => {
-        if (!ex || ex._criado) return { nome: s.nome, badge: 'Confirmado', meta: s.meta };
-        const novo = limpo(ex);                                   // texto escrito à mão fica; só o selo de pendente vira confirmado
-        if (vago(novo.badge) || /reservar/i.test(txt(novo.badge))) novo.badge = 'Confirmado';
-        return novo;
-      };
-      itensServ.push({ chave, pontuar, montar, rotulo: s.nome });
+      const montar = ex => montarServico(ex, s);
+      itensServ.push({ chave, chaves: [chave], pontuar, montar, rotulo: s.nome });
     }
+  }
+  function montarServico(ex, s) {
+    if (!ex || ex._criado) return { nome: s.nome, badge: 'Confirmado', meta: s.meta };
+    const novo = limpo(ex);                                   // texto escrito à mão fica; só o selo de pendente vira confirmado
+    if (vago(novo.badge) || /reservar/i.test(txt(novo.badge))) novo.badge = 'Confirmado';
+    return novo;
+  }
+
+  // Bilhetes do mesmo voo (mesma rota, data, classe e nº do voo — ou mesmo horário, sem nº) = um cartão.
+  const gruposVoo = [];
+  for (const b of bilhetes) {
+    const g = gruposVoo.find(x => x[0].t.origemIata === b.t.origemIata && x[0].t.destinoIata === b.t.destinoIata && x[0].t.data === b.t.data &&
+      norm(x[0].classe) === norm(b.classe) && x.some(y => mesmoVoo(y.t, b.t)));
+    if (g) g.push(b); else gruposVoo.push([b]);
+  }
+  const rotas = new Map();      // rota|data → quantos cartões de voo da viagem
+  gruposVoo.forEach(g => { const rota = g[0].t.origemIata + '|' + g[0].t.destinoIata + '|' + g[0].t.data; rotas.set(rota, (rotas.get(rota) || 0) + 1); });
+  const trechosReservados = [];  // para as regras derivadas (voo oculto, pendência, atividade do dia)
+  for (const g of gruposVoo) {
+    const t = g[0].t;
+    const pega = k => { const x = g.find(y => txt(y.t[k])); return x ? txt(x.t[k]) : ''; };
+    const chaves = unicos(g.map(x => x.t.chave)).sort();
+    const pnrs = unicos(g.map(x => x.pnr));
+    const pnr = pnrs.join(' · ');
+    const nomesG = unicos(g.flatMap(x => x.nomes));
+    const classe = g[0].classe;
+    const classeRes = [classe, emGrupo ? listaNomes(nomesG) : ''].filter(Boolean).join(' · ');
+    const nomesNorm = emGrupo ? nomesG.map(norm) : [];
+    const comPrefixo = g.find(y => /^[A-Za-z]/.test(txt(y.t.nvoo)));
+    const nvoo = comPrefixo ? txt(comPrefixo.t.nvoo) : pega('nvoo');
+    const cia = pega('cia');
+    const volta = g.some(y => y.t.volta);
+    const rota = t.origemIata + '|' + t.destinoIata + '|' + t.data;
+    const pontuar = e => {
+      if (txt(e.origemIata).toUpperCase() !== t.origemIata || txt(e.destinoIata).toUpperCase() !== t.destinoIata) return 0;
+      const d = Math.abs(diasEntre(txt(e.data), t.data));
+      if (!(d <= 1)) return 0;
+      if (pnrReal(e.pnr) && !pnrs.includes(txt(e.pnr)) && txt(e.pnr) !== pnr) return 0;   // é o bilhete de outra pessoa
+      const rot = norm(txt(e.classe) + ' ' + txt(e.conexao));
+      let n = 1 + (d === 0 ? 1 : 0);
+      if (classe && rot.includes(norm(classe))) n += 2;
+      if (nomesNorm.length && nomesNorm.every(x => rot.includes(x))) n += 4;
+      return n;
+    };
+    const fimViagem = isoOk(viagem.fim) && diasEntre(t.data, viagem.fim) <= 2 && (!isoOk(viagem.inicio) || diasEntre(viagem.inicio, t.data) > 2);
+    const montar = ex => {
+      const nosso = !ex || ex._criado;              // item criado aqui: refeito inteiro
+      const novo = Object.assign({}, nosso ? {} : limpo(ex));
+      novo.tipo = ex && ex.tipo ? ex.tipo : (volta || fimViagem ? 'volta' : 'ida');
+      novo.data = t.data;
+      const chegada = pega('dataChegada');
+      if (chegada) novo.dataChegada = chegada; else delete novo.dataChegada;
+      novo.cia = cia || (ex && !vago(ex.cia) ? txt(ex.cia) : '');
+      novo.nvoo = nvoo || (ex && !nosso ? txt(ex.nvoo) : '');
+      // vários cartões do mesmo voo na viagem em grupo: a classe leva os nomes
+      const soClasse = ex && (!txt(ex.classe) || norm(ex.classe) === norm(classe));
+      novo.classe = nosso || vago(ex.classe) || (soClasse && emGrupo && rotas.get(rota) > 1) ? classeRes : ex.classe;
+      novo.origemIata = t.origemIata;
+      novo.origemNome = ex && txt(ex.origemNome) ? ex.origemNome : nomeAeroporto(t.origemIata);
+      novo.destinoIata = t.destinoIata;
+      novo.destinoNome = ex && txt(ex.destinoNome) ? ex.destinoNome : nomeAeroporto(t.destinoIata);
+      novo.horaPartida = pega('horaPartida') || (ex && !nosso && !/^~/.test(txt(ex.horaPartida)) ? txt(ex.horaPartida) : '');
+      novo.horaChegada = pega('horaChegada') || (ex && !nosso && !/^~/.test(txt(ex.horaChegada)) ? txt(ex.horaChegada) : '');
+      novo.pnr = pnr;
+      novo.conexao = nosso || vago(ex.conexao) ? pega('conexao') : ex.conexao;
+      return novo;
+    };
+    itensVoo.push({ chave: chaves.join(','), chaves, pontuar, montar, rotulo: 'voo ' + t.origemIata + '→' + t.destinoIata + ' ' + ddmm(t.data) + (g.length > 1 ? ' (' + g.length + ' reservas)' : '') });
+    const pv = numVoo(nvoo);
+    trechosReservados.push({
+      tipo: 'voo', o: t.origemIata, d: t.destinoIata, data: t.data, hp: pega('horaPartida'), hc: pega('horaChegada'), chaves, pnrs, prefixo: !!comPrefixo,
+      nomes: unicos(g.flatMap(x => x.nomes.map(norm))), linha: unicos([cia || (pv && CIA_PREFIXO[pv.pre]) || '', nvoo]).join(' '),
+    });
+  }
+
+  // Trem/ônibus/ferry/transfer com mesma saída, chegada, data e hora = um cartão.
+  const gruposTransp = [];
+  const chaveTransp = x => [x.cat, norm(x.r.retLocal), norm(x.r.devLocal), txt(x.r.retData), txt(x.r.horaTransfer), txt(x.r.voltaData), txt(x.r.voltaHora)].join('|');
+  for (const x of transportes) {
+    const g = gruposTransp.find(y => chaveTransp(y[0]) === chaveTransp(x));
+    if (g) g.push(x); else gruposTransp.push([x]);
+  }
+  for (const g of gruposTransp) {
+    const r0 = g[0].r, cat = g[0].cat;
+    const pega = k => { const y = g.find(z => txt(z.r[k])); return y ? txt(y.r[k]) : ''; };
+    const confs = unicos(g.map(y => txt(y.r.conf)));
+    const s = servicoDaReserva(Object.assign({}, r0, { locadora: pega('locadora'), categoria: pega('categoria'), conf: confs.join(' · ') }), cat);
+    const chaves = unicos(g.map(y => y.r.id + ':serv')).sort();
+    const confsNorm = confs.map(norm).filter(c => c.length >= 5);
+    const pontuar = e => {
+      const alvoTxt = norm(txt(e.nome) + ' ' + txt(e.meta));
+      if (confsNorm.some(c => alvoTxt.includes(c))) return 5;
+      const ch = s.chaves.map(norm).filter(c => c.length >= 4);
+      return ch.length && ch.every(c => alvoTxt.includes(c)) && (!isoOk(s.data) || alvoTxt.includes(ddmm(s.data))) ? 3 : 0;
+    };
+    itensServ.push({ chave: chaves.join(','), chaves, pontuar, montar: ex => montarServico(ex, s), rotulo: s.nome + (g.length > 1 ? ' (' + g.length + ' reservas)' : '') });
+    trechosReservados.push({
+      tipo: cat, o: txt(r0.retLocal), d: txt(r0.devLocal), data: txt(r0.retData), hp: txt(r0.horaTransfer), hc: '', chaves, pnrs: confs, nomes: [],
+      linha: unicos([pega('locadora'), cat === 'ferry' ? '' : pega('categoria')]).join(' '),
+    });
   }
 
   resolver(voos, itensVoo);
@@ -369,20 +563,153 @@ function aplicarReservas(Dorig, viagem, reservas) {
   resolver(servicos, itensServ);
 
   // Reserva excluída ou desligada da viagem: o item criado sai; o que já existia volta ao que era.
+  // Bilhete que passou a ser cartão de grupo: os outros cartões das mesmas chaves saem do mesmo jeito.
   for (const [nomeLista, lista] of [['voo', voos], ['hotel', hospedagem], ['serviço', servicos]]) {
     for (let k = lista.length - 1; k >= 0; k--) {
       const e = lista[k];
-      if (!e || !e._res || usados.has(e._res)) continue;
+      if (!e || !e._res || mantidos.has(e)) continue;
       if (e._criado) lista.splice(k, 1);
       else lista[k] = e._antes ? e._antes : limpo(e);
-      mudancas.push(nomeLista + ' de ' + String(e._res).split(':')[0] + ' (reserva saiu da viagem)');
+      const ch = chavesDe(e);
+      mudancas.push(nomeLista + ' de ' + unicos(ch.map(c => c.split(':')[0])).join(', ') +
+        (ch.some(c => chavesVivas.has(c)) ? ' (juntado ao cartão do grupo)' : ' (reserva saiu da viagem)'));
     }
   }
+
+  const L = criarLugares(trechosReservados.filter(t => t.tipo === 'voo').flatMap(t => [t.o, t.d]));
+  trechosReservados.forEach(t => { t.lo = L.lugar(t.o); t.ld = L.lugar(t.d); });
+  const trechosVoo = trechosReservados.filter(t => t.tipo === 'voo');
+
+  // Voo "a reservar" escrito à mão que já está coberto por reserva (mesmo destino, ±1 dia, origem
+  // vaga ou igual, e ao menos metade dos nomes citados entre os passageiros): sai da lista de voos e
+  // fica em D._ocultosPorReserva (com _cobertoPor); volta sozinho quando a reserva some.
+  const cobertura = e => {
+    if (!e || e._res || !vago(e.cia) || pnrReal(e.pnr)) return null;
+    const dest = txt(e.destinoIata).toUpperCase(), orig = txt(e.origemIata).toUpperCase();
+    if (!/^[A-Z]{3}$/.test(dest)) return null;
+    const origVaga = !/^[A-Z]{3}$/.test(orig);
+    const cand = trechosVoo.filter(t => t.d === dest && Math.abs(diasEntre(txt(e.data), t.data)) <= 1 && (origVaga || t.o === orig));
+    if (!cand.length) return null;
+    const rot = norm(txt(e.classe) + ' ' + txt(e.conexao));
+    const citados = unicos(conhecidos.map(norm)).filter(n => temPalavra(rot, n));
+    if (citados.length) {
+      const pax = new Set(cand.flatMap(t => t.nomes));
+      if (citados.filter(n => pax.has(n)).length * 2 < citados.length) return null;
+    }
+    return unicos(cand.flatMap(t => t.chaves)).sort();
+  };
+  const rotVoo = e => 'voo ' + (txt(e.origemIata) || '?') + '→' + (txt(e.destinoIata) || '?') + ' ' + ddmm(e.data);
+  const ocultos = [];
+  for (let k = voos.length - 1; k >= 0; k--) {
+    const cob = cobertura(voos[k]);
+    if (!cob) continue;
+    const e = voos.splice(k, 1)[0];
+    ocultos.push(Object.assign({}, e, { _cobertoPor: cob, _posOriginal: k }));
+    mudancas.push(rotVoo(e) + ' (a reservar, coberto por reserva: oculto)');
+  }
+  const devolver = [];
+  for (const h of ocultosAntes) {
+    const base = limpo(h);
+    const cob = cobertura(base);
+    if (cob) {
+      const novo = Object.assign({}, base, { _cobertoPor: cob, _posOriginal: h._posOriginal });
+      if (!igual(novo, h)) mudancas.push(rotVoo(base) + ' (oculto, coberto por outra reserva)');
+      ocultos.push(novo);
+    } else { devolver.push(h); mudancas.push(rotVoo(base) + ' (reserva saiu: voo a reservar volta)'); }
+  }
+  devolver.sort((a, b) => (Number(a._posOriginal) || 0) - (Number(b._posOriginal) || 0))
+    .forEach(h => voos.splice(Math.min(Math.max(Number(h._posOriginal) || 0, 0), voos.length), 0, limpo(h)));
+  ocultos.sort((a, b) => (Number(a._posOriginal) || 0) - (Number(b._posOriginal) || 0));
+  if (ocultos.length) D._ocultosPorReserva = ocultos;
+
+  // Pendência escrita à mão nos serviços ("Trens: Estocolmo–Copenhague, Amsterdã–Bruxelas–Bruges"):
+  // cada trecho citado coberto por reserva conta; todos cobertos → selo "Confirmado"; parte → a meta
+  // ganha " · reservado: …". Original em _antes, chaves em _cobertoPor (volta quando a reserva some).
+  const cobreTrecho = (a, b) => trechosReservados.filter(t => a && b && t.lo === a && t.ld === b);
+  servicos.forEach((e, k) => {
+    if (!e || e._res) return;
+    const nome = txt(e.nome), selo = txt(e.badge);
+    let novo = e;
+    if (nome && SELO_PENDENTE.test(selo) && !SELO_FEITO.test(selo)) {
+      const corpo = nome.replace(/<[^>]+>/g, ' ').replace(/^[^:]*:/, '');
+      const pares = [];
+      for (const seg of corpo.split(/[,;]/)) {
+        const forte = /[–—→]|->/.test(seg);
+        const partes = seg.split(/\s*(?:->|[–—→-])\s*/).map(txt).filter(Boolean);
+        for (let i = 0; i + 1 < partes.length; i++) {
+          const a = L.lugar(partes[i]), b = L.lugar(partes[i + 1]);
+          if (!a && !b && !forte) continue;
+          const rot = p => txt(p.replace(/\(.*$/, ''));
+          pares.push({ a, b, rotulo: rot(partes[i]) + '–' + rot(partes[i + 1]), por: cobreTrecho(a, b) });
+        }
+      }
+      const cobertos = pares.filter(p => p.por.length);
+      if (cobertos.length) {
+        novo = Object.assign({}, e);
+        if (cobertos.length === pares.length) novo.badge = 'Confirmado';
+        else novo.meta = [txt(e.meta), 'reservado: ' + cobertos.map(p => p.rotulo).join(', ')].filter(Boolean).join(' · ');
+        novo._antes = e;
+        novo._cobertoPor = unicos(cobertos.flatMap(p => p.por.flatMap(t => t.chaves))).sort();
+        servicos[k] = novo;
+      }
+    }
+    const anterior = servAnterior.has(e) ? servAnterior.get(e) : e;
+    if (!igual(anterior, novo)) {
+      mudancas.push('serviço ' + nome.slice(0, 60) + (novo === e ? ' (reserva saiu: pendência volta)' : novo.badge === 'Confirmado' ? ' (pendência coberta por reserva)' : ' (pendência em parte reservada)'));
+    }
+  });
+
+  // Atividade de transporte do dia (ex.: "Voo Copenhague → Amsterdã"): com exatamente uma atividade
+  // no dia do trecho citando o transporte e as duas pontas, o horário passa a ser o da reserva e a
+  // descrição ganha no começo a linha "Cia nº · localizador(es)". Original em _antes; nada é criado.
+  const alvos = new Map();      // atividade → trechos reservados que caem nela
+  for (const t of trechosReservados) {
+    const doDia = dias.filter(d => d && txt(d.data) === t.data && Array.isArray(d.atividades));
+    if (!doDia.length) continue;
+    const palavra = PALAVRA_TRANSPORTE[t.tipo];
+    const no = L.nomesDaPonta(t.o), nd = L.nomesDaPonta(t.d);
+    const achadas = [];
+    doDia.forEach(d => d.atividades.forEach(a => {
+      const n = norm(txt(a && a.nome).replace(/<[^>]+>/g, ' '));
+      if (a && palavra && palavra.test(n) && no.some(x => temPalavra(n, x)) && nd.some(x => temPalavra(n, x))) achadas.push(a);
+    }));
+    const rot = t.tipo + ' ' + t.o + '→' + t.d + ' ' + ddmm(t.data);
+    if (achadas.length !== 1) { avisos.push(rot + (achadas.length ? ': mais de uma atividade no dia' : ': sem atividade no dia')); continue; }
+    if (!alvos.has(achadas[0])) alvos.set(achadas[0], []);
+    alvos.get(achadas[0]).push(t);
+  }
+  const ajustadas = new Map();
+  for (const [a, ts] of alvos) {
+    // executiva e econômica do mesmo voo caem na mesma atividade: juntam; horários diferentes: não mexe
+    if (unicos(ts.map(t => t.hp)).length > 1) { avisos.push('atividade "' + txt(a.nome).slice(0, 60) + '": reservas com horários diferentes'); continue; }
+    const t = ts.find(x => x.prefixo) || ts[0];   // a linha mostra o nº com o prefixo da cia, se algum bilhete tiver
+    const antes = {};
+    ['nome', 'horario', 'descricao'].forEach(c => { if (c in a) antes[c] = a[c]; });
+    const novo = Object.assign({}, a);
+    if (horaOk(t.hp)) {
+      const [ini, fim] = txt(a.horario).split(/\s*[–—-]\s*/);
+      const dur = horaOk(ini) && horaOk(fim) ? minutos(fim) - minutos(ini) : NaN;
+      novo.horario = hhmm(minutos(t.hp)) + (horaOk(t.hc) ? '–' + hhmm(minutos(t.hc)) : Number.isFinite(dur) ? '–' + hhmm(minutos(t.hp) + dur) : '');
+    }
+    const linha = [t.linha, ...unicos(ts.flatMap(x => x.pnrs))].filter(Boolean).join(' · ');
+    if (linha) novo.descricao = linha + (txt(a.descricao) ? '<br>' + a.descricao : '');
+    novo._res = unicos(ts.flatMap(x => x.chaves)).sort().join(',');
+    novo._antes = antes;
+    ajustadas.set(a, novo);
+  }
+  dias.forEach(d => (Array.isArray(d && d.atividades) ? d.atividades : []).forEach((a, k) => {
+    const novo = ajustadas.has(a) ? ajustadas.get(a) : a;
+    d.atividades[k] = novo;
+    const anterior = ativAnterior.has(a) ? ativAnterior.get(a) : a;
+    if (!igual(anterior, novo)) {
+      mudancas.push('dia ' + (d.num || ddmm(d.data)) + ' "' + txt(a.nome).slice(0, 50) + '"' + (novo === a ? ' (reserva saiu: atividade volta ao original)' : ' (horário/linha da reserva)'));
+    }
+  }));
 
   if (voos.length || Array.isArray(D.voos)) D.voos = voos;
   if (hospedagem.length || Array.isArray(D.hospedagem)) D.hospedagem = hospedagem;
   if (servicos.length || Array.isArray(D.servicos)) D.servicos = servicos;
-  return { dados: D, mudancas };
+  return { dados: D, mudancas, avisos };
 }
 
 // Posição do literal de ROTEIRO_DATA na página (nunca executa a página).
@@ -467,11 +794,13 @@ function registrar(app, { fetch, GITHUB_TOKEN, getConciergeFile, CONCIERGE_DADOS
       if (!pag) return { viagemId: v.id, slug, erro: 'página do roteiro não encontrada' };
       const loc = localizarRoteiroData(pag.html);
       if (!loc) return { viagemId: v.id, slug, pulado: 'página sem ROTEIRO_DATA' };
-      const { dados, mudancas } = aplicarReservas(loc.dados, v, lista);
-      if (!mudancas.length) { ultimaAssinatura.set(v.id, assinatura); return { viagemId: v.id, slug, mudancas: [] }; }
+      const { dados, mudancas, avisos } = aplicarReservas(loc.dados, v, lista);
+      // avisos (ex.: trecho reservado sem atividade no dia) só aparecem no ensaio; nunca disparam gravação
+      const comAvisos = ensaio && avisos.length ? mudancas.concat(avisos.map(a => 'aviso: ' + a)) : mudancas;
+      if (!mudancas.length) { ultimaAssinatura.set(v.id, assinatura); return { viagemId: v.id, slug, mudancas: comAvisos }; }
       if (ensaio || modo() === 'sombra') {
         if (!ensaio) { console.log(`[roteiro-reservas] (sombra) ${slug}: ${mudancas.join('; ')}`); ultimaAssinatura.set(v.id, assinatura); }
-        return { viagemId: v.id, slug, mudancas, ensaio: true };
+        return { viagemId: v.id, slug, mudancas: comAvisos, ensaio: true };
       }
       const novo = trocarRoteiroData(pag.html, loc, dados);
       if (!novo) return { viagemId: v.id, slug, erro: 'conferência da página nova falhou; nada foi gravado' };
