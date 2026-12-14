@@ -1109502,7 +1109502,7 @@
           "dollar": false
         },
         "esfera": {
-          "pts": 1,
+          "pts": 7,
           "dollar": false
         },
         "meliuz": {
@@ -1109783,7 +1109783,7 @@
           "dollar": false
         },
         "esfera": {
-          "pts": 1,
+          "pts": 6,
           "dollar": false
         },
         "inter": {
@@ -1109895,7 +1109895,7 @@
           "dollar": false
         },
         "esfera": {
-          "pts": 4,
+          "pts": 10,
           "dollar": false
         },
         "meliuz": {
@@ -1110022,7 +1110022,7 @@
           "dollar": false
         },
         "esfera": {
-          "pts": 1,
+          "pts": 3,
           "dollar": false
         },
         "inter": {
@@ -1110942,10 +1110942,6 @@
         },
         "smiles": {
           "pts": 4,
-          "dollar": false
-        },
-        "azul": {
-          "pts": 16,
           "dollar": false
         },
         "inter": {
@@ -1111973,7 +1111969,7 @@
           "dollar": false
         },
         "inter": {
-          "pts": 2,
+          "pts": 8,
           "dollar": false,
           "slug": "kabum-4131"
         },
@@ -1112065,7 +1112061,7 @@
           "dollar": false
         },
         "esfera": {
-          "pts": 1,
+          "pts": 4,
           "dollar": false
         },
         "meliuz": {
@@ -1112671,30 +1112667,6 @@
         }
       }
     },
-    "concha y toro": {
-      "programs": {
-        "esfera": {
-          "pts": 24,
-          "dollar": false
-        }
-      }
-    },
-    "utensílios do chef": {
-      "programs": {
-        "esfera": {
-          "pts": 10,
-          "dollar": false
-        }
-      }
-    },
-    "world wine": {
-      "programs": {
-        "esfera": {
-          "pts": 10,
-          "dollar": false
-        }
-      }
-    },
     "emma": {
       "programs": {
         "esfera": {
@@ -1112732,10 +1112704,23 @@
           "dollar": false
         },
         "meliuz": {
-          "pts": 9,
+          "pts": 14,
           "dollar": false,
-          "ate": false,
-          "slug": "cupom-adidas"
+          "ate": true,
+          "slug": "cupom-adidas",
+          "categorias": [
+            {
+              "categoria": "Calçados de Corridas",
+              "pts": 14,
+              "principal": false
+            },
+            {
+              "categoria": "Demais categorias",
+              "pts": 3,
+              "principal": true
+            }
+          ],
+          "ptsBase": 3
         }
       },
       "links": {
@@ -1112796,6 +1112781,14 @@
       }
     },
     "chocolat du jour": {
+      "programs": {
+        "esfera": {
+          "pts": 2,
+          "dollar": false
+        }
+      }
+    },
+    "concha y toro": {
       "programs": {
         "esfera": {
           "pts": 2,
@@ -1112927,6 +1112920,14 @@
         "meliuz": "https://www.meliuz.com.br/desconto/cupom-soldiers-nutrition-br"
       }
     },
+    "utensílios do chef": {
+      "programs": {
+        "esfera": {
+          "pts": 2,
+          "dollar": false
+        }
+      }
+    },
     "wala place": {
       "programs": {
         "esfera": {
@@ -1112936,6 +1112937,14 @@
       }
     },
     "weconnect": {
+      "programs": {
+        "esfera": {
+          "pts": 2,
+          "dollar": false
+        }
+      }
+    },
+    "world wine": {
       "programs": {
         "esfera": {
           "pts": 2,
@@ -1114104,7 +1114113,7 @@
     "assaí": {
       "programs": {
         "inter": {
-          "pts": 3,
+          "pts": 7,
           "dollar": false,
           "slug": "assai-1389"
         }
@@ -1114176,7 +1114185,7 @@
     "sorte online": {
       "programs": {
         "inter": {
-          "pts": 3,
+          "pts": 7,
           "dollar": false,
           "slug": "sorte-online-122"
         },
@@ -1114303,13 +1114312,13 @@
     "free fire": {
       "programs": {
         "inter": {
-          "pts": 5,
+          "pts": 7,
           "dollar": false,
-          "slug": "free-fire-1659"
+          "slug": "free-fire-34"
         }
       },
       "links": {
-        "inter": "https://shopping.inter.co/gift-card/free-fire-1659"
+        "inter": "https://shopping.inter.co/gift-card/free-fire-34"
       }
     },
     "nintendo eshop": {
@@ -1114466,7 +1114475,7 @@
     "renner": {
       "programs": {
         "inter": {
-          "pts": 2,
+          "pts": 10,
           "dollar": false,
           "slug": "renner-3644"
         },
@@ -1115672,7 +1115681,7 @@
     "brawl stars": {
       "programs": {
         "inter": {
-          "pts": 5,
+          "pts": 10,
           "dollar": false,
           "slug": "brawl-stars-4157"
         }
