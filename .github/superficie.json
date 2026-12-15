@@ -142,7 +142,8 @@
         "app.post('/hubla/grupos-remocao/entrada'",
         "app.get('/hubla/contatos'",
         "app.post('/hubla/contatos/relatorio'",
-        "require('./notas-fiscais').registrar(app"
+        "require('./notas-fiscais').registrar(app",
+        "require('./redes-conteudo').registrar(app"
       ]
     },
     "index.html": {
@@ -416,6 +417,19 @@
         "function preservarViagens(",
         "function aplicarLapides(",
         "function registrarLapides("
+      ]
+    },
+    "redes-conteudo.js": {
+      "minLinhas": 250,
+      "obrigatorio": [
+        "app.get('/redes/status'",
+        "app.get('/redes/colecao/:col'",
+        "app.post('/redes/doc/salvar'",
+        "app.post('/redes/doc/atualizar'",
+        "app.post('/redes/doc/novo'",
+        "app.post('/redes/doc/excluir'",
+        "app.get('/redes/img/:id'",
+        "app.post('/redes/img'"
       ]
     }
   }

@@ -9253,6 +9253,11 @@ notasFiscais = require('./notas-fiscais').registrar(app, {
   hublaArquivo: async () => (await ghGetJson(hublaAss.ARQUIVO_HUBLA_ASSINATURAS, {})).data,
 });
 
+// ── Redes sociais › Conteúdo 10x (redes-conteudo.js, desde 14/12/2026) ──
+// Calendário de conteúdo do Instagram no repo privado stories (CONTEUDO_REPO), pasta conteudo/.
+// Rotas /redes/* (X-CDV-Op), usadas pelo Gestor CDV.
+require('./redes-conteudo').registrar(app, { fetch, ghHeaders, opAutorizado });
+
 // Merge de cadastro reaprovado. O formulario e a fonte mais recente, mas so
 // sobrescreve campo que veio preenchido — o resto do registro fica intacto.
 // `id`, `grupo` e `ativo` sao gestao interna (o formulario nunca os traz).
