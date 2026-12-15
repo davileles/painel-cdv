@@ -1120001,7 +1120001,20 @@
           "pts": 8,
           "dollar": false,
           "ate": true,
-          "slug": "cupom-renner"
+          "slug": "cupom-renner",
+          "categorias": [
+            {
+              "categoria": "Produtos da Categoria Infantil Vendidos e Entregues por Renner",
+              "pts": 8,
+              "principal": false
+            },
+            {
+              "categoria": "Demais categorias",
+              "pts": 3,
+              "principal": true
+            }
+          ],
+          "ptsBase": 3
         }
       },
       "links": {
@@ -1121022,7 +1121035,7 @@
     "xbox game pass ultimate": {
       "programs": {
         "inter": {
-          "pts": 17,
+          "pts": 15,
           "dollar": false,
           "slug": "xbox-game-pass-ultimate-81"
         }
