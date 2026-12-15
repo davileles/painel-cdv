@@ -143,7 +143,8 @@
         "app.get('/hubla/contatos'",
         "app.post('/hubla/contatos/relatorio'",
         "require('./notas-fiscais').registrar(app",
-        "require('./redes-conteudo').registrar(app"
+        "require('./redes-conteudo').registrar(app",
+        "require('./anuncios').registrar(app"
       ]
     },
     "index.html": {
@@ -430,6 +431,13 @@
         "app.post('/redes/doc/excluir'",
         "app.get('/redes/img/:id'",
         "app.post('/redes/img'"
+      ]
+    },
+    "anuncios.js": {
+      "minLinhas": 50,
+      "obrigatorio": [
+        "app.get('/anuncios'",
+        "app.get('/anuncios/ui.js'"
       ]
     }
   }

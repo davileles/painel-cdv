@@ -1,0 +1,641 @@
+// ── Tela "Anúncios" (compartilhada) — desde 15/12/2026 ───────────────────────
+// Servida por GET /anuncios/ui.js (anuncios.js) e usada pelo Gestor CDV e pelo
+// painel Tica Promos. Um código só: a diferença entre as duas telas vem dos
+// dados (meta, orçamento, seguidores, páginas...), nunca de regra fixa aqui.
+//
+//   AnunciosMeta.abrir(elemento, { painel: 'cdv' | 'tica', proxy: 'https://...' })
+//
+// Arquivo público: só código, nenhum número nem nome de anúncio. Todo texto que
+// vem dos dados entra por textContent. A chave/token é posta pelo wrapper de
+// window.fetch de cada painel.
+(function () {
+  'use strict';
+
+  var NS = 'http://www.w3.org/2000/svg';
+  var FUSO = 'America/Sao_Paulo';
+  var VELHO_MS = 48 * 3600 * 1000;
+
+  var TOM_ACAO = {
+    'Aumentar': 'verde',
+    'Conferir preços': 'ambar',
+    'Não julgar': 'ambar',
+    'Não religar': 'vermelho',
+    'Observar': 'ambar',
+    'Pausar': 'vermelho',
+    'Reduzir': 'vermelho',
+    'Refazer': 'ambar',
+    'Testar separado': 'ambar'
+  };
+
+  // Em ordem alfabética (convenção de seletores).
+  var ORDENS = [
+    { id: 'custo', rotulo: 'Custo (menor primeiro)' },
+    { id: 'gasto', rotulo: 'Gasto (maior primeiro)' },
+    { id: 'plano', rotulo: 'Plano' }
+  ];
+
+  var CSS = [
+    '.anm{--anm-card:var(--card,var(--surface));--anm-verde:var(--green,#34d399);--anm-vermelho:var(--red,#f87171);--anm-ambar:var(--amber,#fbbf24);color:var(--text);font-family:inherit;font-size:14px;line-height:1.5;min-width:0;overflow-wrap:anywhere}',
+    'body[data-tema="light"] .anm,[data-theme="light"] .anm{--anm-verde:#16a34a;--anm-vermelho:#dc2626;--anm-ambar:#b45309}',
+    '.anm *{box-sizing:border-box}',
+    '.anm-verde{color:var(--anm-verde)}.anm-vermelho{color:var(--anm-vermelho)}.anm-ambar{color:var(--anm-ambar)}',
+    '.anm-topo{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin:0 0 16px}',
+    '.anm-titulo{font-size:22px;font-weight:800;line-height:1.2;margin:0 0 4px;letter-spacing:-.3px}',
+    '.anm-sub{font-size:12.5px;color:var(--muted);margin:0}',
+    '.anm-velho{font-size:12.5px;font-weight:600;color:var(--anm-ambar);margin:4px 0 0}',
+    '.anm-btn{flex:none;background:transparent;border:1px solid var(--border);border-radius:10px;color:var(--text);font:inherit;font-size:13px;font-weight:700;padding:9px 14px;cursor:pointer;width:auto;text-transform:none;letter-spacing:0}',
+    '.anm-btn:hover{border-color:var(--accent);color:var(--accent)}.anm-btn:disabled{opacity:.55;cursor:default}',
+    '.anm-btn:focus-visible,.anm-chip:focus-visible,.anm-sel:focus-visible{outline:2px solid var(--accent);outline-offset:2px}',
+    '.anm-aviso{background:var(--anm-card);border:1px solid var(--border);border-radius:12px;padding:18px;margin:0 0 16px;display:flex;flex-wrap:wrap;align-items:center;gap:12px}',
+    '.anm-aviso p{margin:0;flex:1 1 200px}',
+    '.anm-resumo{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}',
+    '.anm-kpi{background:var(--anm-card);border:1px solid var(--border);border-radius:12px;padding:14px;min-width:0}',
+    '.anm-kpi-rot{font-size:12px;font-weight:600;color:var(--muted);margin:0 0 6px;line-height:1.35}',
+    '.anm-kpi-val{font-size:22px;font-weight:800;line-height:1.2;margin:0 0 6px;letter-spacing:-.3px}',
+    '.anm-kpi-det{font-size:12px;color:var(--muted);margin:0;line-height:1.45}',
+    '.anm-explica{font-size:12.5px;color:var(--muted);margin:12px 0 0;max-width:80ch}',
+    '.anm-sec{margin:32px 0 0}',
+    '.anm-h2{font-size:17px;font-weight:800;line-height:1.3;margin:0 0 12px}',
+    '.anm-h2+.anm-explica{margin:-6px 0 14px}',
+    '.anm-prios{list-style:none;counter-reset:anm;margin:0;padding:0;background:var(--anm-card);border:1px solid var(--border);border-radius:12px}',
+    '.anm-prios li{counter-increment:anm;position:relative;padding:14px 16px 14px 50px}',
+    '.anm-prios li+li{border-top:1px solid var(--border)}',
+    '.anm-prios li::before{content:counter(anm);position:absolute;left:16px;top:14px;width:22px;height:22px;border-radius:50%;background:var(--accent);color:#fff;font-size:12px;font-weight:800;line-height:22px;text-align:center}',
+    '.anm-prios b{display:block;font-weight:700;margin-bottom:2px}.anm-prios span{color:var(--muted);font-size:13px}',
+    '.anm-filtros{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px;margin:0 0 14px}',
+    '.anm-chips{display:flex;flex-wrap:wrap;gap:8px;flex:1 1 300px;min-width:0}',
+    '.anm-chip{background:transparent;border:1px solid var(--border);border-radius:999px;color:var(--muted);font:inherit;font-size:12.5px;font-weight:600;padding:7px 12px;cursor:pointer;width:auto;text-transform:none;letter-spacing:0}',
+    '.anm-chip:hover{color:var(--text)}.anm-chip[aria-pressed="true"]{border-color:var(--accent);color:var(--accent);font-weight:700}',
+    '.anm-ordem{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:var(--muted);text-transform:none;letter-spacing:0;margin:0}',
+    '.anm-sel{width:auto;max-width:100%;background:var(--surface);border:1px solid var(--border);border-radius:10px;color:var(--text);font:inherit;font-size:13px;font-weight:600;padding:8px 10px;appearance:auto;-webkit-appearance:auto}',
+    '.anm-ordem-nota{font-size:12px;color:var(--muted);margin:0 0 12px}',
+    '.anm-item{background:var(--anm-card);border:1px solid var(--border);border-radius:12px;padding:16px;margin:0 0 12px;display:grid;grid-template-columns:64px minmax(0,1fr);column-gap:16px;align-items:start}',
+    '.anm-mini{width:64px;height:104px;border-radius:8px;object-fit:cover;display:block;background:var(--border)}',
+    '.anm-item>.anm-mini{grid-row:1/span 2}',
+    '.anm-mini-vazia{opacity:.5}',
+    '.anm-acao{font-size:13px;font-weight:800;margin:0 0 2px}',
+    '.anm-nome{font-size:15.5px;font-weight:700;line-height:1.3;margin:0}',
+    '.anm-publico,.anm-verba{font-size:12.5px;color:var(--muted);margin:2px 0 0}.anm-verba b{color:var(--text);font-weight:700}',
+    '.anm-corpo{grid-column:2;margin-top:12px;min-width:0}',
+    '.anm-pers{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:0 0 12px;padding:12px 0;border-top:1px solid var(--border);border-bottom:1px solid var(--border)}',
+    '.anm-per-rot{font-size:12px;color:var(--muted);margin:0}',
+    '.anm-per-val{font-size:17px;font-weight:800;line-height:1.3;margin:0}',
+    '.anm-per-val.anm-vazio{font-size:14px;font-weight:600;color:var(--muted)}',
+    '.anm-per-det{font-size:12px;color:var(--muted);margin:2px 0 0;line-height:1.45}',
+    '.anm-sug{margin:0;max-width:80ch}.anm-sug b{font-weight:700}',
+    '.anm-h3{font-size:13px;font-weight:800;margin:18px 0 8px}',
+    '.anm-cri{display:flex;gap:12px;padding:10px 0;border-top:1px solid var(--border)}',
+    '.anm-cri .anm-mini{flex:none;width:40px;height:64px;border-radius:6px}',
+    '.anm-cri>div{min-width:0;flex:1}',
+    '.anm-cri-tit{margin:0;font-size:13.5px;font-weight:700}.anm-cri-num{margin:2px 0;font-size:12px;color:var(--muted)}.anm-cri-sug{margin:0;font-size:13px}',
+    '.anm-vies{margin:0;padding:0 0 0 18px;list-style:disc}.anm-vies li{margin:0 0 5px;font-size:13px}.anm-vies b{font-weight:700}',
+    '.anm-caixa{background:var(--anm-card);border:1px solid var(--border);border-radius:12px;padding:16px;min-width:0}',
+    '.anm-graf{position:relative;width:100%;min-height:240px}.anm-graf svg{display:block;touch-action:pan-y}',
+    '.anm-graf text{font-family:inherit;font-size:12px;fill:var(--muted)}',
+    '.anm-dica{position:absolute;top:0;left:0;pointer-events:none;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:6px 10px;font-size:12px;line-height:1.35;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.18);visibility:hidden}',
+    '.anm-dica b{display:block;font-size:14px;font-weight:800}',
+    '.anm-rola{overflow-x:auto;-webkit-overflow-scrolling:touch}.anm-graf+.anm-rola{margin-top:16px}',
+    '.anm-tab{border-collapse:collapse;width:100%;font-size:13px}',
+    '.anm-tab th{font-size:12px;font-weight:600;color:var(--muted);text-align:right;vertical-align:bottom;padding:8px 10px;border-bottom:1px solid var(--border);white-space:nowrap;text-transform:none;letter-spacing:0}',
+    '.anm-tab td{text-align:right;vertical-align:top;padding:9px 10px;border-top:1px solid var(--border);white-space:nowrap;font-variant-numeric:tabular-nums}',
+    '.anm-tab th:first-child,.anm-tab td:first-child{text-align:left;padding-left:0}.anm-tab td:first-child{font-weight:600;white-space:normal;min-width:130px}',
+    '.anm-tab .anm-txt{text-align:left;white-space:normal;min-width:230px}',
+    '.anm-barra+.anm-barra{margin-top:14px}',
+    '.anm-barra-cab{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 12px;font-size:13px;margin:0 0 5px}',
+    '.anm-barra-num{color:var(--muted);font-size:12.5px;font-variant-numeric:tabular-nums}.anm-barra-num b{font-size:13.5px;font-weight:800}.anm-barra-num b:not([class]){color:var(--text)}',
+    '.anm-trilho{position:relative;height:12px}',
+    '.anm-trilho::before{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:var(--border)}',
+    '.anm-cheio{position:absolute;left:0;top:0;bottom:0;min-width:2px;border-radius:0 4px 4px 0;background:var(--muted)}',
+    '.anm-cheio.anm-verde{background:var(--anm-verde)}.anm-cheio.anm-vermelho{background:var(--anm-vermelho)}',
+    '.anm-meta{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--text)}',
+    '.anm-meta-leg{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted);margin:0 0 14px}',
+    '.anm-meta-leg i{display:block;height:14px;width:2px;background:var(--text)}',
+    '@media(max-width:900px){.anm-resumo{grid-template-columns:repeat(2,minmax(0,1fr))}}',
+    '@media(max-width:600px){.anm-item{padding:14px;column-gap:12px}.anm-item>.anm-mini{grid-row:auto}.anm-corpo{grid-column:1/-1}.anm-pers{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}.anm-kpi{padding:12px}.anm-kpi-val{font-size:18px}.anm-titulo{font-size:19px}.anm-caixa{padding:14px}.anm-resumo{gap:10px}}'
+  ].join('\n');
+
+  // ── Utilidades ─────────────────────────────────────────────────────────────
+  function el(tag, classe, texto) {
+    var n = document.createElement(tag);
+    if (classe) n.className = classe;
+    if (texto !== undefined && texto !== null) n.textContent = String(texto);
+    return n;
+  }
+  function por(pai) {
+    for (var i = 1; i < arguments.length; i++) {
+      var f = arguments[i];
+      if (f !== null && f !== undefined) pai.appendChild(typeof f === 'string' ? document.createTextNode(f) : f);
+    }
+    return pai;
+  }
+  function svg(tag, attrs) {
+    var n = document.createElementNS(NS, tag);
+    for (var k in attrs) n.setAttribute(k, attrs[k]);
+    return n;
+  }
+  function lista(v) { return Array.isArray(v) ? v : []; }
+  function ehNum(v) { return typeof v === 'number' && isFinite(v); }
+  function centavos(v) { return Math.round(v * 100) / 100; }
+  function dinheiro(v) {
+    // Espaço não quebrável: o "R$" nunca fica sozinho no fim da linha.
+    return 'R$\u00a0' + (Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  function inteiro(v) { return (Number(v) || 0).toLocaleString('pt-BR', { maximumFractionDigits: 0 }); }
+  function pct(v) { return (Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%'; }
+  function comSinal(v) { return (v > 0 ? '+' : '') + inteiro(v); }
+  function divide(a, b) { return ehNum(a) && ehNum(b) && b > 0 ? a / b : null; }
+  function cap(s) { s = String(s || ''); return s.charAt(0).toUpperCase() + s.slice(1); }
+  function quantos(n, res) { return inteiro(n) + ' ' + (n === 1 ? res.um : res.varios); }
+
+  // Compara o valor como ele aparece (em centavos), para R$ 0,70 bater com a meta de R$ 0,70.
+  function tomMeta(custo, meta) {
+    if (!ehNum(custo) || !ehNum(meta)) return '';
+    return centavos(custo) <= centavos(meta) ? 'verde' : 'vermelho';
+  }
+  function classeTom(tom) { return tom ? 'anm-' + tom : ''; }
+  function tomAcao(acao) { return Object.prototype.hasOwnProperty.call(TOM_ACAO, acao) ? TOM_ACAO[acao] : ''; }
+
+  function dataHora(iso) {
+    var d = new Date(iso);
+    if (!iso || isNaN(d.getTime())) return '';
+    var dia = d.toLocaleDateString('pt-BR', { timeZone: FUSO, day: '2-digit', month: '2-digit' });
+    var hora = d.toLocaleTimeString('pt-BR', { timeZone: FUSO, hour: '2-digit', minute: '2-digit' });
+    return 'Dados de ' + dia + ' às ' + hora;
+  }
+  // Dia "AAAA-MM-DD" → número do dia (sem fuso: a data já é de São Paulo).
+  function numDia(iso) {
+    var p = String(iso).split('-');
+    return Math.round(Date.UTC(+p[0], +p[1] - 1, +p[2]) / 864e5);
+  }
+  function diaCurto(n) {
+    var d = new Date(n * 864e5);
+    return ('0' + d.getUTCDate()).slice(-2) + '/' + ('0' + (d.getUTCMonth() + 1)).slice(-2);
+  }
+
+  function somaPeriodo(itens, chave) {
+    var s = { gasto: 0, resultados: 0, tem: false };
+    itens.forEach(function (it) {
+      var p = it.periodos && it.periodos[chave];
+      if (!p) return;
+      s.tem = true; s.gasto += p.gasto || 0; s.resultados += p.resultados || 0;
+    });
+    s.custo = divide(s.gasto, s.resultados);
+    return s;
+  }
+
+  function injetarCss() {
+    if (document.getElementById('anm-css')) return;
+    var s = document.createElement('style');
+    s.id = 'anm-css';
+    s.textContent = CSS;
+    document.head.appendChild(s);
+  }
+
+  function miniatura(dados, chave) {
+    var src = chave && dados.imagens ? dados.imagens[chave] : null;
+    if (typeof src === 'string' && src.indexOf('data:image/') === 0) {
+      var i = el('img', 'anm-mini');
+      i.alt = ''; i.src = src;
+      return i;
+    }
+    return null;
+  }
+  function secao(titulo, explica) {
+    var s = el('section', 'anm-sec');
+    s.appendChild(el('h2', 'anm-h2', titulo));
+    if (explica) s.appendChild(el('p', 'anm-explica', explica));
+    return s;
+  }
+
+  // ── 1. Cabeçalho ───────────────────────────────────────────────────────────
+  function cabecalho(resp, recarregar) {
+    var d = resp.dados, topo = el('div', 'anm-topo'), txt = el('div');
+    txt.appendChild(el('h1', 'anm-titulo', d.titulo));
+    txt.appendChild(el('p', 'anm-sub', [d.conta, dataHora(resp.atualizadoEm)].filter(Boolean).join(' · ')));
+    var t = Date.parse(resp.atualizadoEm);
+    if (t && Date.now() - t > VELHO_MS) txt.appendChild(el('p', 'anm-velho', 'Dados antigos: peça ao Claude uma nova leitura'));
+    var b = el('button', 'anm-btn', 'Atualizar');
+    b.type = 'button';
+    b.addEventListener('click', recarregar);
+    return por(topo, txt, b);
+  }
+
+  // ── 2. Resumo ──────────────────────────────────────────────────────────────
+  function cartao(rotulo, valor, detalhe, tom) {
+    var c = el('div', 'anm-kpi');
+    por(c, el('p', 'anm-kpi-rot', rotulo), el('p', ('anm-kpi-val ' + classeTom(tom)).trim(), valor));
+    [].concat(detalhe || []).forEach(function (t) { c.appendChild(el('p', 'anm-kpi-det', t)); });
+    return c;
+  }
+  function resumo(d) {
+    var r = d.resultado || {}, itens = lista(d.itens), pers = d.periodos || {}, temMeta = ehNum(d.meta);
+    var caixa = el('div', 'anm-resumo');
+    var seg = d.seguidores ? lista(d.seguidores.periodos) : [];
+    var atual = seg[seg.length - 1], antes = seg[seg.length - 2];
+    var ant = somaPeriodo(itens, 'ant');
+
+    function custoPeriodo(chave, comAnterior) {
+      var s = somaPeriodo(itens, chave);
+      if (!s.tem || !pers[chave]) return;
+      var det = [], tom = temMeta ? tomMeta(s.custo, d.meta) : '';
+      if (tom) det.push((tom === 'verde' ? 'Dentro' : 'Acima') + ' da meta de ' + dinheiro(d.meta));
+      if (comAnterior && ant.custo !== null) det.push(pers.ant + ': ' + dinheiro(ant.custo));
+      if (!comAnterior) det.push(dinheiro(s.gasto) + ', ' + quantos(s.resultados, r));
+      caixa.appendChild(cartao(r.custo + ', ' + pers[chave].replace(/^Hoje/, 'hoje'), s.custo === null ? 'Sem ' + r.varios : dinheiro(s.custo), det, tom));
+    }
+
+    if (atual) {
+      var cs = divide(atual.gasto, atual.saldo), csAntes = antes ? divide(antes.gasto, antes.saldo) : null;
+      caixa.appendChild(cartao('Custo por seguidor, ' + atual.nome, cs === null ? 'Sem saldo' : dinheiro(cs),
+        csAntes !== null ? cap(antes.nome) + ': ' + dinheiro(csAntes) : ''));
+    }
+    custoPeriodo('d7', true);
+    if (temMeta) custoPeriodo('hoje', false);
+    if (d.total30) {
+      caixa.appendChild(cartao('Gasto, ' + d.total30.rotulo, dinheiro(d.total30.gasto), quantos(d.total30.resultados, r)));
+    }
+    if (temMeta) {
+      var hoje = 0, prop = 0;
+      itens.forEach(function (it) {
+        hoje += it.orcamento || 0;
+        prop += ehNum(it.proposto) ? it.proposto : (it.orcamento || 0);
+      });
+      caixa.appendChild(cartao('Orçamento por dia recomendado', dinheiro(prop), 'Hoje: ' + dinheiro(hoje)));
+    }
+    if (atual) {
+      caixa.appendChild(cartao('Saldo de seguidores, ' + atual.nome, comSinal(atual.saldo), antes ? cap(antes.nome) + ': ' + comSinal(antes.saldo) : ''));
+    }
+    var bloco = por(el('div'), caixa);
+    if (r.explica) bloco.appendChild(el('p', 'anm-explica', r.explica));
+    return bloco;
+  }
+
+  // ── 3. Prioridades ─────────────────────────────────────────────────────────
+  function prioridades(d) {
+    var ps = lista(d.prioridades);
+    if (!ps.length) return null;
+    var ol = el('ol', 'anm-prios');
+    ps.forEach(function (p) { ol.appendChild(por(el('li'), el('b', '', p.titulo), el('span', '', p.texto))); });
+    return por(secao('O que fazer agora'), ol);
+  }
+
+  // ── 4. Anúncio por anúncio ─────────────────────────────────────────────────
+  function periodo(rotulo, p, d) {
+    var r = d.resultado || {}, c = el('div'), custo = divide(p.gasto, p.resultados);
+    c.appendChild(el('p', 'anm-per-rot', rotulo));
+    if (custo === null) c.appendChild(el('p', 'anm-per-val anm-vazio', 'sem ' + r.varios));
+    else c.appendChild(el('p', ('anm-per-val ' + classeTom(tomMeta(custo, d.meta))).trim(), dinheiro(custo)));
+    var det = dinheiro(p.gasto) + ' gastos';
+    if (p.resultados > 0) det += ', ' + quantos(p.resultados, r);
+    c.appendChild(el('p', 'anm-per-det', det));
+    if (p.cliques > 0) c.appendChild(el('p', 'anm-per-det', dinheiro(p.gasto / p.cliques) + ' por clique'));
+    return c;
+  }
+  function verba(it) {
+    var tem = ehNum(it.orcamento), muda = ehNum(it.proposto) && it.proposto !== it.orcamento;
+    if (!tem && !muda) return null;
+    var p = el('p', 'anm-verba');
+    if (tem) por(p, 'Verba: ', el('b', '', dinheiro(it.orcamento)), ' por dia');
+    if (muda) por(p, tem ? ', passa para ' : 'Passa para ', el('b', '', dinheiro(it.proposto)), tem ? '' : ' por dia');
+    return p;
+  }
+  function criativo(c, d) {
+    var r = d.resultado || {}, linha = el('div', 'anm-cri'), t = el('div'), tit = el('p', 'anm-cri-tit');
+    var mini = miniatura(d, c.img);
+    if (mini) linha.appendChild(mini);
+    por(tit, el('span', classeTom(tomAcao(c.acao)), c.acao), ' · ' + c.nome);
+    t.appendChild(tit);
+    var num = 'sem entrega hoje';
+    if (c.hoje) {
+      var custo = divide(c.hoje.gasto, c.hoje.resultados), taxa = divide(c.hoje.cliques, c.hoje.impressoes);
+      num = 'Hoje: ' + (custo === null ? 'sem ' + r.varios : dinheiro(custo) + ' por ' + r.um) + ', ' + dinheiro(c.hoje.gasto) + ' gastos'
+        + (taxa === null ? '' : ', ' + pct(taxa * 100) + ' de cliques');
+    }
+    por(t, el('p', 'anm-cri-num', num), c.sugestao ? el('p', 'anm-cri-sug', c.sugestao) : null);
+    return por(linha, t);
+  }
+  function cartaoItem(it, d) {
+    var c = el('article', 'anm-item');
+    c.appendChild(miniatura(d, it.img) || el('div', 'anm-mini anm-mini-vazia'));
+    por(c, por(el('div'), el('p', ('anm-acao ' + classeTom(tomAcao(it.acao))).trim(), it.acao),
+      el('h3', 'anm-nome', it.nome), it.publico ? el('p', 'anm-publico', it.publico) : null, verba(it)));
+    var corpo = el('div', 'anm-corpo'), pers = el('div', 'anm-pers');
+    Object.keys(d.periodos || {}).forEach(function (k) {
+      if (it.periodos && it.periodos[k]) pers.appendChild(periodo(d.periodos[k], it.periodos[k], d));
+    });
+    if (pers.childNodes.length) corpo.appendChild(pers);
+    if (it.motivo) corpo.appendChild(por(el('p', 'anm-sug'), el('b', '', 'Sugestão: '), it.motivo));
+    if (lista(it.criativos).length) {
+      corpo.appendChild(el('h4', 'anm-h3', 'Criativos deste conjunto'));
+      it.criativos.forEach(function (x) { corpo.appendChild(criativo(x, d)); });
+    }
+    if (lista(it.vieses).length) {
+      corpo.appendChild(el('h4', 'anm-h3', 'Novos vieses para testar'));
+      var ul = el('ul', 'anm-vies');
+      it.vieses.forEach(function (v) { ul.appendChild(por(el('li'), el('b', '', v.nome + ': '), v.texto)); });
+      corpo.appendChild(ul);
+    }
+    c.appendChild(corpo);
+    return c;
+  }
+  function anuncios(d, estado) {
+    var itens = lista(d.itens);
+    if (!itens.length) return null;
+    var s = secao('Anúncio por anúncio', d.orcamentoNota);
+    var cont = {};
+    itens.forEach(function (it) { cont[it.acao] = (cont[it.acao] || 0) + 1; });
+    var acoes = Object.keys(cont).sort(function (a, b) { return a.localeCompare(b, 'pt-BR'); });
+    if (estado.filtro && !cont[estado.filtro]) estado.filtro = '';
+
+    // Período que serve de régua na ordenação: 30 dias quando todos têm; senão 7 dias.
+    var regua = itens.every(function (it) { return it.periodos && it.periodos.d30; }) ? 'd30' : 'd7';
+    function valor(it, campo) {
+      var p = it.periodos && it.periodos[regua];
+      if (!p) return null;
+      return campo === 'custo' ? divide(p.gasto, p.resultados) : p.gasto;
+    }
+
+    var barra = el('div', 'anm-filtros'), chips = el('div', 'anm-chips'), caixa = el('div');
+    chips.setAttribute('role', 'group');
+    chips.setAttribute('aria-label', 'Filtrar por ação');
+    var nota = el('p', 'anm-ordem-nota');
+    [''].concat(acoes).forEach(function (a) {
+      var b = el('button', 'anm-chip', (a || 'Todos') + ' (' + (a ? cont[a] : itens.length) + ')');
+      b.type = 'button';
+      b.addEventListener('click', function () { estado.filtro = a; pintar(); });
+      b._acao = a;
+      chips.appendChild(b);
+    });
+    var rot = el('label', 'anm-ordem', 'Ordenar por'), sel = el('select', 'anm-sel');
+    ORDENS.forEach(function (o) { var op = el('option', '', o.rotulo); op.value = o.id; sel.appendChild(op); });
+    sel.value = estado.ordem;
+    sel.addEventListener('change', function () { estado.ordem = sel.value; pintar(); });
+    rot.appendChild(sel);
+
+    function pintar() {
+      Array.prototype.forEach.call(chips.children, function (b) { b.setAttribute('aria-pressed', String(b._acao === estado.filtro)); });
+      var vis = itens.filter(function (it) { return !estado.filtro || it.acao === estado.filtro; });
+      if (estado.ordem !== 'plano') {
+        var sinal = estado.ordem === 'custo' ? 1 : -1;
+        vis = vis.map(function (it, i) { return { it: it, i: i, v: valor(it, estado.ordem) }; }).sort(function (a, b) {
+          if (a.v === null || b.v === null) return (a.v === null) - (b.v === null) || a.i - b.i;
+          return sinal * (a.v - b.v) || a.i - b.i;
+        }).map(function (x) { return x.it; });
+      }
+      nota.textContent = 'Ordem pelos números de ' + ((d.periodos || {})[regua] || '') + '.';
+      nota.style.display = estado.ordem === 'plano' ? 'none' : '';
+      caixa.textContent = '';
+      vis.forEach(function (it) { caixa.appendChild(cartaoItem(it, d)); });
+    }
+    pintar();
+    return por(s, por(barra, chips, rot), nota, caixa);
+  }
+
+  // ── 5. Seguidores ──────────────────────────────────────────────────────────
+  function passoBonito(faixa, n) {
+    var bruto = faixa / Math.max(1, n), base = Math.pow(10, Math.floor(Math.log(bruto) / Math.LN10)), f = bruto / base;
+    return Math.max(1, (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * base);
+  }
+  // Desenha só com largura real: em aba oculta clientWidth é 0.
+  function desenharLinha(caixa, seg) {
+    var L = caixa.clientWidth;
+    if (!L || caixa._largura === L) return;
+    caixa._largura = L;
+    caixa.textContent = '';
+    var pts = lista(seg.serie).filter(function (p) { return ehNum(p[1]); })
+      .map(function (p) { return { x: numDia(p[0]), y: p[1] }; });
+    if (pts.length < 2) { caixa.appendChild(el('p', 'anm-sub', 'Ainda não há dias suficientes para o gráfico.')); return; }
+
+    var A = 240, m = { t: 26, r: 14, b: 26, l: 54 };
+    var x0 = pts[0].x, x1 = pts[pts.length - 1].x;
+    var ys = pts.map(function (p) { return p.y; }), mi = Math.min.apply(null, ys), ma = Math.max.apply(null, ys);
+    var passo = passoBonito(Math.max(1, ma - mi), 4), y0 = Math.floor(mi / passo) * passo, y1 = Math.ceil(ma / passo) * passo;
+    if (y1 === y0) y1 = y0 + passo;
+    function X(v) { return m.l + (v - x0) / (x1 - x0) * (L - m.l - m.r); }
+    function Y(v) { return A - m.b - (v - y0) / (y1 - y0) * (A - m.t - m.b); }
+
+    var s = svg('svg', { width: L, height: A, viewBox: '0 0 ' + L + ' ' + A, role: 'img' });
+    s.setAttribute('aria-label', seg.titulo + ': de ' + inteiro(pts[0].y) + ' em ' + diaCurto(x0) + ' para ' + inteiro(pts[pts.length - 1].y) + ' em ' + diaCurto(x1)
+      + (seg.marco ? '. ' + seg.marco.rotulo : ''));
+    function texto(x, y, t, ancora) { var n = svg('text', { x: x, y: y, 'text-anchor': ancora }); n.textContent = t; s.appendChild(n); return n; }
+    function traco(a, b, c, d, cor, extra) {
+      var n = svg('line', { x1: a, y1: b, x2: c, y2: d }); n.style.stroke = cor; n.style.strokeWidth = '1';
+      if (extra) n.style.strokeDasharray = extra;
+      s.appendChild(n); return n;
+    }
+    for (var v = y0; v <= y1 + passo / 2; v += passo) {
+      traco(m.l, Y(v), L - m.r, Y(v), 'var(--border)');
+      texto(m.l - 8, Y(v) + 4, inteiro(v), 'end');
+    }
+    // Datas: de trás para a frente, para o dia mais recente sempre ter rótulo.
+    var nx = Math.max(2, Math.min(7, Math.floor((L - m.l - m.r) / 80))), px = Math.max(1, Math.ceil((x1 - x0) / nx));
+    for (var dx = x1; dx >= x0; dx -= px) texto(X(dx), A - 6, diaCurto(dx), dx === x1 ? 'end' : X(dx) - m.l < 18 ? 'start' : 'middle');
+
+    if (seg.marco && numDia(seg.marco.dia) >= x0 && numDia(seg.marco.dia) <= x1) {
+      var xm = X(numDia(seg.marco.dia)), dir = xm < L / 2;
+      traco(xm, m.t - 8, xm, A - m.b, 'var(--muted)', '4 3');
+      texto(xm, 12, seg.marco.rotulo, dir ? 'start' : 'end');
+    }
+    var linha = svg('path', { d: pts.map(function (p, i) { return (i ? 'L' : 'M') + X(p.x).toFixed(1) + ' ' + Y(p.y).toFixed(1); }).join(''), fill: 'none' });
+    linha.style.stroke = 'var(--accent)'; linha.style.strokeWidth = '2'; linha.style.strokeLinejoin = 'round'; linha.style.strokeLinecap = 'round';
+    s.appendChild(linha);
+
+    var guia = traco(0, m.t, 0, A - m.b, 'var(--muted)'), bola = svg('circle', { r: 5 });
+    bola.style.fill = 'var(--accent)'; bola.style.stroke = 'var(--anm-card)'; bola.style.strokeWidth = '2';
+    s.appendChild(bola);
+    var dica = el('div', 'anm-dica'), dicaVal = el('b'), dicaDia = el('span');
+    por(dica, dicaVal, dicaDia);
+    function esconder() { guia.style.visibility = bola.style.visibility = dica.style.visibility = 'hidden'; }
+    function mostrar(ev) {
+      var px = ev.clientX - s.getBoundingClientRect().left, melhor = pts[0];
+      pts.forEach(function (p) { if (Math.abs(X(p.x) - px) < Math.abs(X(melhor.x) - px)) melhor = p; });
+      var cx = X(melhor.x), cy = Y(melhor.y);
+      guia.setAttribute('x1', cx); guia.setAttribute('x2', cx);
+      bola.setAttribute('cx', cx); bola.setAttribute('cy', cy);
+      dicaVal.textContent = inteiro(melhor.y) + ' seguidores';
+      dicaDia.textContent = diaCurto(melhor.x);
+      var w = dica.offsetWidth, esq = cx + 12 + w > L ? cx - 12 - w : cx + 12;
+      dica.style.left = Math.max(0, Math.min(L - w, esq)) + 'px';
+      dica.style.top = Math.max(0, Math.min(A - 60, cy - 54)) + 'px';
+      guia.style.visibility = bola.style.visibility = dica.style.visibility = 'visible';
+    }
+    s.addEventListener('pointermove', mostrar);
+    s.addEventListener('pointerdown', mostrar);
+    s.addEventListener('pointerleave', function (ev) { if (ev.pointerType !== 'touch') esconder(); });
+    s.addEventListener('pointercancel', esconder);
+    esconder();
+    por(caixa, s, dica);
+  }
+  function tabela(colunas, linhas) {
+    var t = el('table', 'anm-tab'), th = el('thead'), tb = el('tbody'), tr = el('tr');
+    colunas.forEach(function (c) { var h = el('th', c.texto ? 'anm-txt' : '', c.rot); h.scope = 'col'; tr.appendChild(h); });
+    th.appendChild(tr);
+    linhas.forEach(function (l) {
+      var r = el('tr');
+      l.forEach(function (v, i) { r.appendChild(el('td', colunas[i].texto ? 'anm-txt' : '', v)); });
+      tb.appendChild(r);
+    });
+    var rola = el('div', 'anm-rola');
+    return por(rola, por(t, th, tb));
+  }
+  function seguidores(d, estado) {
+    var seg = d.seguidores;
+    if (!seg) return null;
+    var s = secao(seg.titulo), caixa = el('div', 'anm-caixa');
+    if (lista(seg.serie).length) {
+      var graf = el('div', 'anm-graf');
+      caixa.appendChild(graf);
+      estado.desenhar = function () { desenharLinha(graf, seg); };
+    }
+    if (lista(seg.periodos).length) {
+      caixa.appendChild(tabela(
+        [{ rot: 'Período' }, { rot: 'Gasto' }, { rot: 'Visitas' }, { rot: 'Saldo' }, { rot: 'Custo por seguidor' }, { rot: 'Saldo por 100 visitas' }],
+        seg.periodos.map(function (p) {
+          var custo = divide(p.gasto, p.saldo), taxa = divide(p.saldo * 100, p.visitas);
+          return [p.nome, dinheiro(p.gasto), inteiro(p.visitas), comSinal(p.saldo), custo === null ? '—' : dinheiro(custo),
+            taxa === null ? '—' : taxa.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })];
+        })));
+    }
+    return por(s, caixa);
+  }
+
+  // ── 6. Páginas e posições ──────────────────────────────────────────────────
+  function barra(nome, numero, largura, tom, meta) {
+    var b = el('div', 'anm-barra'), trilho = el('div', 'anm-trilho');
+    por(b, por(el('div', 'anm-barra-cab'), el('span', '', nome), numero), trilho);
+    if (largura !== null) {
+      var c = el('div', ('anm-cheio ' + classeTom(tom)).trim());
+      c.style.width = Math.max(0, Math.min(100, largura)) + '%';
+      trilho.appendChild(c);
+    }
+    if (ehNum(meta)) { var l = el('div', 'anm-meta'); l.style.left = meta + '%'; trilho.appendChild(l); }
+    return b;
+  }
+  function paginas(d) {
+    var p = d.paginas;
+    if (!p || !lista(p.linhas).length) return null;
+    var caixa = el('div', 'anm-caixa');
+    p.linhas.forEach(function (l) {
+      caixa.appendChild(barra(l.nome, por(el('span', 'anm-barra-num'), el('b', '', pct(l.pct))), l.pct, '', null));
+    });
+    return por(secao(p.titulo, p.explica), caixa);
+  }
+  function posicoes(d) {
+    var p = d.posicoes, r = d.resultado || {};
+    if (!p || !lista(p.linhas).length) return null;
+    var caixa = el('div', 'anm-caixa'), temMeta = ehNum(d.meta);
+    var custos = p.linhas.map(function (l) { return divide(l.gasto, l.resultados); });
+    var max = Math.max.apply(null, custos.map(function (c) { return c || 0; }).concat(temMeta ? d.meta : 0)) * 1.04 || 1;
+    if (temMeta) caixa.appendChild(por(el('p', 'anm-meta-leg'), el('i'), (d.metaRotulo || 'Meta') + ': ' + dinheiro(d.meta)));
+    p.linhas.forEach(function (l, i) {
+      var c = custos[i], tom = tomMeta(c, d.meta), n = el('span', 'anm-barra-num');
+      por(n, el('b', classeTom(tom), c === null ? 'sem ' + r.varios : dinheiro(c)),
+        ' · ' + dinheiro(l.gasto) + ' gastos' + (c === null ? '' : ', ' + quantos(l.resultados, r)));
+      caixa.appendChild(barra(l.nome, n, c === null ? null : c / max * 100, tom, temMeta ? d.meta / max * 100 : null));
+    });
+    return por(secao(p.titulo, p.explica), caixa);
+  }
+
+  // ── 7. Histórico ───────────────────────────────────────────────────────────
+  function historico(d) {
+    var h = lista(d.historico), r = d.resultado || {};
+    if (!h.length) return null;
+    var caixa = el('div', 'anm-caixa');
+    caixa.appendChild(tabela(
+      [{ rot: 'Anúncio' }, { rot: 'Gasto' }, { rot: cap(r.varios) }, { rot: r.custo }, { rot: 'Custo por clique' }, { rot: 'Lição', texto: true }],
+      h.map(function (l) {
+        var c = divide(l.gasto, l.resultados), k = divide(l.gasto, l.cliques);
+        return [l.nome, dinheiro(l.gasto), inteiro(l.resultados), c === null ? '—' : dinheiro(c), k === null ? '—' : dinheiro(k), l.licao];
+      })));
+    return por(secao('Anúncios já desligados, e o que aprendemos'), caixa);
+  }
+  function semEntrega(d) {
+    var s = lista(d.semEntrega);
+    return s.length ? el('p', 'anm-explica', 'Sem entrega no período: ' + s.join(', ') + '.') : null;
+  }
+
+  // ── Montagem, estados e carga ──────────────────────────────────────────────
+  function novaRaiz(alvo) {
+    var r = el('div', 'anm');
+    alvo.textContent = '';
+    alvo.appendChild(r);
+    return r;
+  }
+  function soltar(estado) {
+    if (estado.obs) { estado.obs.disconnect(); estado.obs = null; }
+    if (estado.aoRedim) { window.removeEventListener('resize', estado.aoRedim); estado.aoRedim = null; }
+    estado.desenhar = null;
+  }
+  function renderizar(alvo, resp, estado, recarregar) {
+    soltar(estado);
+    var d = resp.dados, raiz = novaRaiz(alvo);
+    por(raiz, cabecalho(resp, recarregar), resumo(d), prioridades(d), anuncios(d, estado), seguidores(d, estado),
+      paginas(d), posicoes(d), historico(d), semEntrega(d));
+    if (estado.desenhar) {
+      estado.desenhar();
+      // O observador também dispara quando a aba escondida volta a aparecer.
+      if (window.ResizeObserver) { estado.obs = new ResizeObserver(estado.desenhar); estado.obs.observe(raiz); }
+      else { estado.aoRedim = estado.desenhar; window.addEventListener('resize', estado.aoRedim); }
+    }
+  }
+  function aviso(alvo, estado, texto, botao, aoClicar) {
+    soltar(estado);
+    var c = el('div', 'anm-aviso');
+    c.setAttribute('role', 'alert');
+    c.appendChild(el('p', '', texto));
+    if (botao) {
+      var b = el('button', 'anm-btn', botao);
+      b.type = 'button';
+      b.addEventListener('click', aoClicar);
+      c.appendChild(b);
+    }
+    novaRaiz(alvo).appendChild(c);
+  }
+
+  function abrir(alvo, opcoes) {
+    if (!alvo) return;
+    injetarCss();
+    var op = opcoes || {}, estado = alvo._anm || (alvo._anm = { filtro: '', ordem: 'plano', vez: 0, pronto: false });
+    var vez = ++estado.vez;
+    function recarregar() { abrir(alvo, op); }
+
+    // Com a tela já montada, mantém os dados enquanto relê; senão, mostra o aviso.
+    if (estado.pronto) {
+      var bt = alvo.querySelector('.anm-topo .anm-btn');
+      if (bt) { bt.disabled = true; bt.textContent = 'Atualizando…'; }
+    } else {
+      novaRaiz(alvo).appendChild(por(el('div', 'anm-aviso'), el('p', '', 'Carregando os anúncios…')));
+    }
+
+    function falhou(status, msg) {
+      if (vez !== estado.vez) return;
+      estado.pronto = false;
+      if (status === 401 && op.painel === 'tica') return aviso(alvo, estado, 'Sessão expirada. Entre de novo.');
+      if (status === 401) {
+        return aviso(alvo, estado, 'Informe a chave de operador.', 'Informar a chave', function () {
+          // cdvOpChave(true) pergunta de novo mesmo depois de um "Cancelar".
+          if (typeof window.cdvOpChave !== 'function' || window.cdvOpChave(true)) recarregar();
+        });
+      }
+      aviso(alvo, estado, msg, 'Tentar de novo', recarregar);
+    }
+
+    window.fetch(op.proxy + '/anuncios?painel=' + encodeURIComponent(op.painel), { cache: 'no-store' }).then(function (r) {
+      return r.json().catch(function () { return null; }).then(function (j) {
+        if (vez !== estado.vez) return;
+        if (!r.ok || !j || !j.ok || !j.dados) {
+          return falhou(r.status, (j && j.erro) || 'Não consegui carregar os anúncios (HTTP ' + r.status + ').');
+        }
+        try { renderizar(alvo, j, estado, recarregar); estado.pronto = true; }
+        catch (e) {
+          console.error('[anuncios]', e);
+          falhou(0, 'Os dados dos anúncios vieram num formato que a tela não entende.');
+        }
+      });
+    }, function () {
+      falhou(0, 'Não consegui falar com o servidor.');
+    });
+  }
+
+  window.AnunciosMeta = { abrir: abrir };
+})();

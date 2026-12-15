@@ -76,6 +76,8 @@ const ARQUIVOS_SENSIVEIS = new Set([
   'exclusoes-conta.json',
   // Notas fiscais (NFS-e Nacional): CPF/nome/e-mail dos compradores + XML das notas: repo privado.
   'notas-fiscais.json',
+  // Anúncios da Meta (gasto, resultado e análise por anúncio): repo privado.
+  'anuncios-meta.json',
 ]);
 // Arquivos que saíram do painel-cdv: na 1ª leitura sem cópia no repo de dados,
 // o proxy copia a versão do repo público para lá (uma vez por arquivo).
@@ -9257,6 +9259,11 @@ notasFiscais = require('./notas-fiscais').registrar(app, {
 // Calendário de conteúdo do Instagram no repo privado stories (CONTEUDO_REPO), pasta conteudo/.
 // Rotas /redes/* (X-CDV-Op), usadas pelo Gestor CDV.
 require('./redes-conteudo').registrar(app, { fetch, ghHeaders, opAutorizado });
+
+// ── Anúncios da Meta (anuncios.js + anuncios-ui.js, desde 15/12/2026) ──
+// Aba Anúncios do Gestor CDV (X-CDV-Op) e do Tica Promos (X-TSP-Token): tela única servida
+// daqui; dados em anuncios-meta.json no repo privado (o Claude grava, sem coleta automática).
+require('./anuncios').registrar(app, { ghGetJson, opAutorizado, tenantDaReq: tenantDaReqGg });
 
 // Merge de cadastro reaprovado. O formulario e a fonte mais recente, mas so
 // sobrescreve campo que veio preenchido — o resto do registro fica intacto.
