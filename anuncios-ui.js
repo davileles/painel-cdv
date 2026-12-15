@@ -241,7 +241,7 @@
       if (tom) det.push((tom === 'verde' ? 'Dentro' : 'Acima') + ' da meta de ' + dinheiro(d.meta));
       if (comAnterior && ant.custo !== null) det.push(pers.ant + ': ' + dinheiro(ant.custo));
       if (!comAnterior) det.push(dinheiro(s.gasto) + ', ' + quantos(s.resultados, r));
-      caixa.appendChild(cartao(r.custo + ', ' + pers[chave].replace(/^Hoje/, 'hoje'), s.custo === null ? 'Sem ' + r.varios : dinheiro(s.custo), det, tom));
+      caixa.appendChild(cartao(r.custo + ', ' + pers[chave].replace(/^(Hoje|Ontem)/, function (m) { return m.toLowerCase(); }), s.custo === null ? 'Sem ' + r.varios : dinheiro(s.custo), det, tom));
     }
 
     if (atual) {
@@ -260,7 +260,7 @@
         hoje += it.orcamento || 0;
         prop += ehNum(it.proposto) ? it.proposto : (it.orcamento || 0);
       });
-      caixa.appendChild(cartao('Orçamento por dia recomendado', dinheiro(prop), 'Hoje: ' + dinheiro(hoje)));
+      caixa.appendChild(cartao('Orçamento por dia recomendado', dinheiro(prop), 'Verba atual: ' + dinheiro(hoje)));
     }
     if (atual) {
       caixa.appendChild(cartao('Saldo de seguidores, ' + atual.nome, comSinal(atual.saldo), antes ? cap(antes.nome) + ': ' + comSinal(antes.saldo) : ''));
@@ -305,10 +305,11 @@
     if (mini) linha.appendChild(mini);
     por(tit, el('span', classeTom(tomAcao(c.acao)), c.acao), ' · ' + c.nome);
     t.appendChild(tit);
-    var num = 'sem entrega hoje';
+    var quando = /^Ontem/.test((d.periodos || {}).hoje || '') ? 'Ontem' : 'Hoje';
+    var num = 'sem entrega ' + quando.toLowerCase();
     if (c.hoje) {
       var custo = divide(c.hoje.gasto, c.hoje.resultados), taxa = divide(c.hoje.cliques, c.hoje.impressoes);
-      num = 'Hoje: ' + (custo === null ? 'sem ' + r.varios : dinheiro(custo) + ' por ' + r.um) + ', ' + dinheiro(c.hoje.gasto) + ' gastos'
+      num = quando + ': ' + (custo === null ? 'sem ' + r.varios : dinheiro(custo) + ' por ' + r.um) + ', ' + dinheiro(c.hoje.gasto) + ' gastos'
         + (taxa === null ? '' : ', ' + pct(taxa * 100) + ' de cliques');
     }
     por(t, el('p', 'anm-cri-num', num), c.sugestao ? el('p', 'anm-cri-sug', c.sugestao) : null);
