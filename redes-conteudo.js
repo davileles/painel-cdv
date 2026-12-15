@@ -1,11 +1,13 @@
 // ── Redes sociais › Conteúdo 10x (redes-conteudo.js) ─────────────────────────
 // Migração de 14/12/2026: o calendário de conteúdo do Instagram ("Conteúdo 10x":
 // dias do calendário, banco de ideias e feed) saiu da página do Claude e passou a
-// morar no repositório privado `davileles/stories`, pasta `conteudo/`. É editado
+// morar no repositório privado de dados (`davileles/dados`), pasta `conteudo/`.
+// (15/12: começou no repo `stories`, mas o GITHUB_TOKEN do proxy não alcança
+// esse repo — GitHub 404 ao gravar; por isso o padrão passou a ser `dados`.) É editado
 // no Gestor CDV (menu Redes sociais › Conteúdo 10x) por estas rotas; as tarefas
-// agendadas e as sessões do Claude também gravam direto no repo, por git.
+// agendadas e as sessões do Claude também gravam direto no repo (git ou API).
 //
-// Armazenamento (repo CONTEUDO_REPO, padrão davileles/stories, branch main):
+// Armazenamento (repo CONTEUDO_REPO, padrão davileles/dados, branch main):
 //   conteudo/<col>/<id>.json   um documento por arquivo (JSON com 2 espaços + "\n")
 //                              col ∈ dias | ideias | feed
 //   conteudo/img/<id>.<ext>    imagens (id = 16 a 64 hex; png|jpg|webp|gif)
@@ -33,7 +35,7 @@ const PARALELO = 8;
 const TENTATIVAS = 5;
 
 function registrar(app, { fetch, ghHeaders, opAutorizado }) {
-  const REPO = process.env.CONTEUDO_REPO || 'davileles/stories';
+  const REPO = process.env.CONTEUDO_REPO || 'davileles/dados';
   const API = `https://api.github.com/repos/${REPO}`;
 
   // ── Caches ──────────────────────────────────────────────────────────────────
