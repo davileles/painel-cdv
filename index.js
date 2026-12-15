@@ -78,6 +78,9 @@ const ARQUIVOS_SENSIVEIS = new Set([
   'notas-fiscais.json',
   // Anúncios da Meta (gasto, resultado e análise por anúncio): repo privado.
   'anuncios-meta.json',
+  // Gasto/entradas por dia e por conjunto (rotina diária) e mapa conjunto da Meta -> item: repo privado.
+  'anuncios/historico-diario.json',
+  'anuncios/mapa.json',
 ]);
 // Arquivos que saíram do painel-cdv: na 1ª leitura sem cópia no repo de dados,
 // o proxy copia a versão do repo público para lá (uma vez por arquivo).
@@ -1160,7 +1163,9 @@ async function ggHandle(req, res, slug, leituraFalhou) {
 // CONFIRMADA e preciso o clique com hora e grupo de destino, porque o
 // baileys-server casa cada clique com o ADD que o grupo registra nos minutos
 // seguintes (ver /grupos/membros/trafego la). Buffer em memoria, gravado a cada
-// 5 min em tsp/cliques_convite_<dia SP>.json: { eventos:[{em,slug,jid,origem,utm}] }.
+// 5 min em tsp/cliques_convite_<dia SP>.json: { eventos:[{ em, slug, jid, origem, utm?, cj?, an? }] }.
+// utm: source/medium/campaign/content/term (até 160 caracteres cada); cj/an: ids
+// do conjunto e do anúncio da Meta (?adset_id= / ?ad_id=, só dígitos, até 30).
 // So clique HUMANO chega aqui (preview/meta/robo param antes).
 const CC_FLUSH_MS = 5 * 60 * 1000;
 const CC_DIAS_MEMORIA = 3;
@@ -1172,17 +1177,30 @@ function ccRegistrar(slug, g, origem, req) {
   const dia = ccDiaSP(agora);
   const utm = {};
   for (const k of ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term']) {
-    if (req.query[k]) utm[k.slice(4)] = String(req.query[k]).slice(0, 80);
+    if (req.query[k]) utm[k.slice(4)] = String(req.query[k]).slice(0, 160);
   }
+  // Parâmetro repetido chega como array: vale o primeiro.
+  const idMeta = (v) => {
+    if (Array.isArray(v)) v = v[0];
+    if (v == null) return '';
+    return String(v).replace(/\D/g, '').slice(0, 30);
+  };
+  const cj = idMeta(req.query.adset_id);
+  const an = idMeta(req.query.ad_id);
   const ev = { em: new Date(agora).toISOString(), slug, jid: g.jid || null, origem };
   if (Object.keys(utm).length) ev.utm = utm;
+  if (cj) ev.cj = cj;
+  if (an) ev.an = an;
   (ccBuffer[dia] = ccBuffer[dia] || []).push(ev);
   ccDirty = true;
 }
 async function ccFlush() {
   if (!ccDirty) return;
-  const pendentes = ccBuffer; ccDirty = false;
-  for (const k of Object.keys(pendentes)) delete ccBuffer[k];
+  // Até 15/12/2026 era `const pendentes = ccBuffer`: a mesma referência. Apagar
+  // as chaves de ccBuffer esvaziava pendentes junto e nada era gravado. Agora as
+  // chaves são movidas para um objeto novo antes de sair do buffer.
+  const pendentes = {}; ccDirty = false;
+  for (const k of Object.keys(ccBuffer)) { pendentes[k] = ccBuffer[k]; delete ccBuffer[k]; }
   for (const [dia, evs] of Object.entries(pendentes)) {
     const arquivo = 'tsp/cliques_convite_' + dia + '.json';
     try {
