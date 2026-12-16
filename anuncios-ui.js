@@ -32,6 +32,9 @@
     'Testar separado': 'ambar'
   };
 
+  // Situação de cada premissa da análise de verba (semana.verba.premissas).
+  var TOM_PREMISSA = { 'em observação': 'ambar', 'não vale': 'vermelho', 'vale': 'verde' };
+
   // Em ordem alfabética (convenção de seletores).
   var ORDENS = [
     { id: 'custo', rotulo: 'Custo (menor primeiro)' },
@@ -132,6 +135,15 @@
     '.anm-pub-acao{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;flex:0 1 auto;min-width:0}',
     '.anm-pub-st{font-size:12.5px;font-weight:600}.anm-pub-st:empty{display:none}',
     '.anm-pub-sem{font-size:12.5px;color:var(--muted);margin:0}',
+    '.anm-sub3{font-size:13.5px;font-weight:800;line-height:1.3;margin:18px 0 6px}',
+    '.anm-pot th{white-space:normal;min-width:84px}',
+    '.anm-pot-nota{font-size:12.5px;color:var(--muted);margin:8px 0 0;max-width:80ch}',
+    '.anm-prem{list-style:none;margin:0;padding:0;background:var(--anm-card);border:1px solid var(--border);border-radius:12px}',
+    '.anm-prem li{padding:12px 16px}.anm-prem li+li{border-top:1px solid var(--border)}',
+    '.anm-prem-tit{margin:0;font-size:14px}.anm-prem-tit b{font-weight:700}',
+    '.anm-etq{display:inline-block;margin-left:8px;padding:0 8px;border:1px solid currentColor;border-radius:999px;font-size:11.5px;font-weight:700;line-height:18px;vertical-align:1px;white-space:nowrap}',
+    '.anm-etq:not(.anm-verde):not(.anm-ambar):not(.anm-vermelho){color:var(--muted)}',
+    '.anm-prem-regra{margin:3px 0 0;font-size:13px}.anm-prem-med{margin:2px 0 0;font-size:12.5px;color:var(--muted)}',
     '.anm-qual{margin:0 0 10px;max-width:80ch}.anm-qual-base{font-size:12.5px;color:var(--muted);margin:0 0 12px;max-width:80ch}',
     '@media(max-width:900px){.anm-resumo{grid-template-columns:repeat(2,minmax(0,1fr))}}',
     '@media(max-width:600px){.anm-item{padding:14px;column-gap:12px}.anm-item>.anm-mini{grid-row:auto}.anm-corpo{grid-column:1/-1}.anm-pers{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}.anm-kpi{padding:12px}.anm-kpi-val{font-size:18px}.anm-titulo{font-size:19px}.anm-caixa{padding:14px}.anm-resumo{gap:10px}}'
@@ -165,6 +177,9 @@
   }
   function inteiro(v) { return (Number(v) || 0).toLocaleString('pt-BR', { maximumFractionDigits: 0 }); }
   function pct(v) { return (Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%'; }
+  function decimal(casas) {
+    return function (v) { return v.toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas }); };
+  }
   function comSinal(v) { return (v > 0 ? '+' : '') + inteiro(v); }
   function divide(a, b) { return ehNum(a) && ehNum(b) && b > 0 ? a / b : null; }
   function cap(s) { s = String(s || ''); return s.charAt(0).toUpperCase() + s.slice(1); }
@@ -388,6 +403,40 @@
           gradeV.appendChild(c);
         });
         s.appendChild(gradeV);
+      }
+      // Quanto cada entrada rende: cliques em link de afiliado e permanência por nicho (verba.potencial)
+      var pot = vb.potencial && typeof vb.potencial === 'object' ? vb.potencial : null;
+      var potLin = pot ? lista(pot.linhas).filter(Boolean) : [];
+      if (potLin.length) {
+        s.appendChild(el('p', 'anm-sub3', 'Quanto cada entrada rende'));
+        if (pot.base) s.appendChild(el('p', 'anm-qual-base', pot.base));
+        var tabPot = tabela(
+          [{ rot: 'Nicho' }, { rot: 'Membros' }, { rot: 'Cliques em links' }, { rot: 'Cliques únicos por 100 membros por dia' },
+            { rot: 'Ficou 30 dias' }, { rot: 'Cliques em 30 dias por entrada' }],
+          potLin.map(function (l) {
+            return [String(l.nome || ''), ouTraco(l.membros, inteiro), ouTraco(l.cliques, inteiro), ouTraco(l.cliquesPor100, decimal(1)),
+              ouTraco(l.ficou30, pct), ouTraco(l.cliquesPorEntrada30, decimal(2))];
+          }));
+        tabPot.classList.add('anm-pot');
+        s.appendChild(por(el('div', 'anm-caixa'), tabPot));
+        s.appendChild(el('p', 'anm-pot-nota', 'Clique em link de afiliado é sinal de venda, não venda.'));
+      }
+      // Premissas acompanhadas a cada rodada (verba.premissas)
+      var prems = lista(vb.premissas).filter(Boolean);
+      if (prems.length) {
+        s.appendChild(el('p', 'anm-sub3', 'Premissas acompanhadas'));
+        var ulP = el('ul', 'anm-prem');
+        prems.forEach(function (x) {
+          var sit = String(x.situacao || '');
+          var tom = Object.prototype.hasOwnProperty.call(TOM_PREMISSA, sit) ? TOM_PREMISSA[sit] : '';
+          var li = el('li');
+          li.appendChild(por(el('p', 'anm-prem-tit'), el('b', '', String(x.nome || '')),
+            sit ? el('span', ('anm-etq ' + classeTom(tom)).trim(), sit) : null));
+          if (x.regra) li.appendChild(el('p', 'anm-prem-regra', String(x.regra)));
+          if (x.medido) li.appendChild(el('p', 'anm-prem-med', String(x.medido)));
+          ulP.appendChild(li);
+        });
+        s.appendChild(ulP);
       }
     }
 
