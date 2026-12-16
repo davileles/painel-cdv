@@ -118,6 +118,7 @@
     '.anm-h3s{font-size:14.5px;font-weight:800;line-height:1.3;margin:20px 0 10px}',
     '.anm-h2+.anm-explica+.anm-h3s{margin-top:0}',
     '.anm-planos{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}',
+    '.anm-caixa+.anm-planos{margin-top:12px}',
     '.anm-plano{background:var(--anm-card);border:1px solid var(--border);border-radius:12px;padding:16px;min-width:0}',
     '.anm-plano-tit{font-size:15px;font-weight:800;line-height:1.3;margin:0 0 10px}',
     '.anm-plano-lin{font-size:13px;margin:0 0 6px}.anm-plano-lin b{display:block;font-size:12px;font-weight:600;color:var(--muted)}',
@@ -357,6 +358,38 @@
     var s = secao('Sugestões da semana', sem
       ? quando + 'Nada é aplicado na Meta: você decide e sobe à mão.'
       : 'Ainda sem sugestões escritas. As listas abaixo já podem ser baixadas.');
+
+    // Onde investir a verba (só Tica): verba por nicho contra crescimento e retenção
+    var vb = painel === 'tica' && sem && sem.verba && typeof sem.verba === 'object' ? sem.verba : null;
+    if (vb) {
+      s.appendChild(el('h3', 'anm-h3s', 'Onde investir a verba'));
+      if (vb.leitura) s.appendChild(el('p', 'anm-qual', vb.leitura));
+      if (vb.base) s.appendChild(el('p', 'anm-qual-base', vb.base));
+      var nichos = lista(vb.linhas).filter(Boolean);
+      if (nichos.length) {
+        s.appendChild(por(el('div', 'anm-caixa'), tabela(
+          [{ rot: 'Nicho' }, { rot: 'Verba' }, { rot: 'Fatia da verba' }, { rot: 'Entradas' }, { rot: 'Saídas' }, { rot: 'Saldo' },
+            { rot: 'Crescimento' }, { rot: 'Ficou 7 dias' }, { rot: 'Custo por quem ficou' }],
+          nichos.map(function (l) {
+            return [String(l.nome || ''), ouTraco(l.gasto, dinheiro), ouTraco(l.pctVerba, pct), ouTraco(l.entradas, inteiro),
+              ouTraco(l.saidas, inteiro), ouTraco(l.saldo, comSinal),
+              ouTraco(l.crescimentoPct, function (v) { return (v > 0 ? '+' : '') + pct(v); }),
+              ouTraco(l.ficou7, pct), ouTraco(l.custoSaldo, dinheiro)];
+          }))));
+      }
+      var sugs = lista(vb.sugestoes).filter(Boolean);
+      if (sugs.length) {
+        var gradeV = el('div', 'anm-planos');
+        sugs.forEach(function (x) {
+          var c = el('article', 'anm-plano');
+          if (x.nicho) c.appendChild(el('h4', 'anm-plano-tit', x.nicho));
+          if (x.verba) c.appendChild(por(el('p', 'anm-plano-lin'), el('b', '', 'Verba sugerida'), String(x.verba)));
+          if (x.motivo) c.appendChild(el('p', 'anm-plano-mot', x.motivo));
+          gradeV.appendChild(c);
+        });
+        s.appendChild(gradeV);
+      }
+    }
 
     // Novos anúncios para criar
     var planos = sem ? lista(sem.planos) : [];
