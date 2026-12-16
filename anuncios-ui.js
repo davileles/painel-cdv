@@ -12,7 +12,8 @@
 //
 // Arquivo público: só código, nenhum número nem nome de anúncio. Todo texto que
 // vem dos dados entra por textContent. A chave/token é posta pelo wrapper de
-// window.fetch de cada painel.
+// window.fetch de cada painel; no POST do plano de ação do Gestor CDV, cujo
+// wrapper não conhece a rota, a tela põe X-CDV-Op com window.cdvOpChave.
 (function () {
   'use strict';
 
@@ -145,6 +146,22 @@
     '.anm-etq:not(.anm-verde):not(.anm-ambar):not(.anm-vermelho){color:var(--muted)}',
     '.anm-prem-regra{margin:3px 0 0;font-size:13px}.anm-prem-med{margin:2px 0 0;font-size:12.5px;color:var(--muted)}',
     '.anm-qual{margin:0 0 10px;max-width:80ch}.anm-qual-base{font-size:12.5px;color:var(--muted);margin:0 0 12px;max-width:80ch}',
+    '.anm-pa-topo{background:var(--anm-card);border:1px solid var(--border);border-radius:12px;padding:14px 16px;margin:0 0 12px;display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px}',
+    '.anm-pa-prog{flex:1 1 260px;min-width:0}',
+    '.anm-pa-cont{font-size:12.5px;color:var(--muted);margin:6px 0 0}',
+    '.anm-pa{list-style:none;margin:0;padding:0;background:var(--anm-card);border:1px solid var(--border);border-radius:12px}',
+    '.anm-pa>li{padding:14px 16px}.anm-pa>li+li{border-top:1px solid var(--border)}',
+    '.anm-pa-tipo{display:inline-block;font-size:11.5px;font-weight:700;color:var(--muted);margin:0 0 2px}',
+    '.anm-pa-tit{margin:0;font-size:14px}.anm-pa-tit b{font-weight:700}',
+    '.anm-pa-det{margin:3px 0 0;font-size:13px;max-width:80ch}',
+    '.anm-pa-lin{margin:3px 0 0;font-size:12.5px;color:var(--muted);max-width:80ch}',
+    '.anm-pa-acoes{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:10px 0 0}',
+    '.anm-pa-b{background:transparent;border:1px solid var(--border);border-radius:999px;color:var(--muted);font:inherit;font-size:12px;font-weight:600;padding:5px 10px;cursor:pointer;width:auto;text-transform:none;letter-spacing:0}',
+    '.anm-pa-b:hover{color:var(--text)}.anm-pa-b[aria-pressed="true"]{border-color:var(--accent);color:var(--accent);font-weight:700}.anm-pa-b:disabled{opacity:.55;cursor:default}',
+    '.anm-pa-b:focus-visible,.anm-pa-nota:focus-visible{outline:2px solid var(--accent);outline-offset:2px}',
+    '.anm-pa-nota{flex:1 1 180px;min-width:0;width:auto;background:var(--surface);border:1px solid var(--border);border-radius:8px;color:var(--text);font:inherit;font-size:12.5px;padding:5px 8px;margin:0}',
+    '.anm-pa-erro{flex-basis:100%;font-size:12.5px;font-weight:600;color:var(--anm-vermelho);margin:0}.anm-pa-erro:empty{display:none}',
+    '.anm-pa-vazio{font-size:13px;color:var(--muted);margin:0;padding:14px 16px;background:var(--anm-card);border:1px solid var(--border);border-radius:12px}',
     '@media(max-width:900px){.anm-resumo{grid-template-columns:repeat(2,minmax(0,1fr))}}',
     '@media(max-width:600px){.anm-item{padding:14px;column-gap:12px}.anm-item>.anm-mini{grid-row:auto}.anm-corpo{grid-column:1/-1}.anm-pers{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}.anm-kpi{padding:12px}.anm-kpi-val{font-size:18px}.anm-titulo{font-size:19px}.anm-caixa{padding:14px}.anm-resumo{gap:10px}}'
   ].join('\n');
@@ -306,6 +323,164 @@
     var bloco = por(el('div'), caixa);
     if (r.explica) bloco.appendChild(el('p', 'anm-explica', r.explica));
     return bloco;
+  }
+
+  // ── 2a. Plano de ação (desde 16/12/2026) ───────────────────────────────────
+  // Catálogo em dados.plano (gravado pela rotina, dados/anuncios/atualizar.py) e marcas do Davi em resp.marcas
+  // (anuncios/plano-marcas.json, gravadas por POST /anuncios/plano). A conferência automática vem em item.aplicado.
+  var STATUS_PLANO = {
+    'a-fazer': { rot: 'A fazer', tom: 'ambar', botao: 'A fazer', varios: 'a fazer', um: 'a fazer' },
+    'enviado': { rot: 'Enviado ao gestor', tom: '', botao: 'Enviado ao gestor', varios: 'enviados ao gestor', um: 'enviado ao gestor' },
+    'aplicado': { rot: 'Aplicado na Meta', tom: 'verde', botao: 'Aplicado na Meta', varios: 'aplicados na Meta', um: 'aplicado na Meta' },
+    'descartado': { rot: 'Descartado', tom: '', botao: 'Descartar', varios: 'descartados', um: 'descartado' }
+  };
+  var ORDEM_STATUS = ['a-fazer', 'enviado', 'aplicado', 'descartado'];
+  // Filtro: "Todos" e depois as opções em ordem alfabética (convenção de seletores).
+  var FILTROS_PLANO = [{ id: '', rot: 'Todos' }].concat(ORDEM_STATUS.map(function (k) { return { id: k, rot: STATUS_PLANO[k].rot }; })
+    .sort(function (a, b) { return a.rot.localeCompare(b.rot, 'pt-BR'); }));
+
+  function statusEfetivo(x, marca) {
+    var st = marca && marca.status;
+    if (st === 'descartado') return 'descartado';
+    if (x.aplicado || st === 'aplicado') return 'aplicado';
+    if (st === 'enviado') return 'enviado';
+    return 'a-fazer';
+  }
+  function seloStatus(st) {
+    var s = STATUS_PLANO[st] || STATUS_PLANO['a-fazer'];
+    return el('span', ('anm-etq ' + classeTom(s.tom)).trim(), s.rot);
+  }
+  function diaMes(iso) {
+    var d = new Date(iso);
+    if (!iso || isNaN(d.getTime())) return '';
+    return d.toLocaleDateString('pt-BR', { timeZone: FUSO, day: '2-digit', month: '2-digit' });
+  }
+  function itensPlano(d) {
+    return d.plano && typeof d.plano === 'object' ? lista(d.plano.itens).filter(function (x) { return x && typeof x.id === 'string'; }) : [];
+  }
+  // Mesma regra do id_seguro de atualizar.py: o id do item dentro de "item:<id>:<ação>".
+  function idSeguro(v) {
+    var s = String(v == null ? '' : v).toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '');
+    return s.slice(0, 48) || 'x';
+  }
+  // Selo do plano para o cartão de um anúncio (item vigente "item:<id>:..."), ou null.
+  function seloDoItem(it, d, estado) {
+    var pref = 'item:' + idSeguro(it.id) + ':', marcas = (estado && estado.marcas) || {};
+    var x = itensPlano(d).filter(function (p) { return p.vigente === true && p.id.indexOf(pref) === 0; })[0];
+    return x ? seloStatus(statusEfetivo(x, marcas[x.id])) : null;
+  }
+
+  function planoAcao(d, estado, op) {
+    if (!d.plano || typeof d.plano !== 'object' || !Array.isArray(d.plano.itens)) return null;
+    var s = secao('Plano de ação', 'Todas as ações sugeridas e o que já foi feito com cada uma. Marque cada ação conforme ela avança. ' +
+      'Mudança de verba, conjunto desligado e configuração corrigida são conferidos na Meta automaticamente.');
+    var corpo = el('div');
+    s.appendChild(corpo);
+
+    function pintar() {
+      var marcas = estado.marcas || {};
+      var vis = itensPlano(d).filter(function (x) { return x.vigente === true || marcas[x.id] || x.aplicado; })
+        .map(function (x) { return { x: x, st: statusEfetivo(x, marcas[x.id]) }; });
+      var cont = { 'a-fazer': 0, 'enviado': 0, 'aplicado': 0, 'descartado': 0 };
+      vis.forEach(function (v) { cont[v.st]++; });
+      if (estado.planoFiltro && !STATUS_PLANO[estado.planoFiltro]) estado.planoFiltro = '';
+      corpo.textContent = '';
+
+      // Topo: progresso, contadores e filtro
+      var resolvidos = cont.aplicado + cont.descartado, total = vis.length;
+      var topo = el('div', 'anm-pa-topo'), prog = el('div', 'anm-pa-prog');
+      prog.appendChild(barra('Progresso', por(el('span', 'anm-barra-num'), el('b', '', inteiro(resolvidos) + ' de ' + inteiro(total)),
+        ' ' + (resolvidos === 1 ? 'resolvido' : 'resolvidos')), total ? resolvidos / total * 100 : 0, 'verde', null));
+      prog.appendChild(el('p', 'anm-pa-cont', ORDEM_STATUS.map(function (k) {
+        return inteiro(cont[k]) + ' ' + (cont[k] === 1 ? STATUS_PLANO[k].um : STATUS_PLANO[k].varios);
+      }).join(', ') + '.'));
+      var rot = el('label', 'anm-ordem', 'Mostrar'), sel = el('select', 'anm-sel');
+      FILTROS_PLANO.forEach(function (f) {
+        var o = el('option', '', f.rot + ' (' + inteiro(f.id ? cont[f.id] : total) + ')');
+        o.value = f.id; sel.appendChild(o);
+      });
+      sel.value = estado.planoFiltro || '';
+      sel.addEventListener('change', function () { estado.planoFiltro = sel.value; pintar(); });
+      rot.appendChild(sel);
+      corpo.appendChild(por(topo, prog, rot));
+
+      var mostrar = vis.filter(function (v) { return !estado.planoFiltro || v.st === estado.planoFiltro; });
+      mostrar.sort(function (a, b) {
+        return ORDEM_STATUS.indexOf(a.st) - ORDEM_STATUS.indexOf(b.st) ||
+          String(b.x.criadoEm || '').localeCompare(String(a.x.criadoEm || ''));
+      });
+      if (!mostrar.length) {
+        corpo.appendChild(el('p', 'anm-pa-vazio', total ? 'Nenhuma ação com este status.' : 'Nenhuma ação sugerida agora.'));
+        return;
+      }
+      var ul = el('ul', 'anm-pa');
+      mostrar.forEach(function (v) { ul.appendChild(linhaPlano(v.x, v.st, marcas[v.x.id])); });
+      corpo.appendChild(ul);
+    }
+
+    function linhaPlano(x, st, marca) {
+      var li = el('li');
+      li.appendChild(el('span', 'anm-pa-tipo', x.tipo || 'Ação'));
+      li.appendChild(por(el('p', 'anm-pa-tit'), el('b', '', String(x.titulo || '')), seloStatus(st),
+        x.vigente === true ? null : el('span', 'anm-etq', 'Saiu das sugestões')));
+      if (x.detalhe) li.appendChild(el('p', 'anm-pa-det', String(x.detalhe)));
+      if (x.aplicado && typeof x.aplicado === 'object') {
+        var dm = diaMes(x.aplicado.em);
+        li.appendChild(el('p', 'anm-pa-lin', 'Conferido na Meta' + (dm ? ' em ' + dm : '') + ': ' + String(x.aplicado.texto || '')));
+      }
+      if (marca) {
+        var dmm = diaMes(marca.em);
+        li.appendChild(el('p', 'anm-pa-lin', (dmm ? 'Marcado em ' + dmm + '.' : 'Marcado.') + (marca.nota ? ' Nota: ' + String(marca.nota) : '')));
+      }
+      var acoes = el('div', 'anm-pa-acoes'), botoes = [], erro = el('p', 'anm-pa-erro');
+      erro.setAttribute('role', 'status');
+      var nota = el('input', 'anm-pa-nota');
+      nota.type = 'text'; nota.maxLength = 280; nota.placeholder = 'Nota (opcional)';
+      nota.setAttribute('aria-label', 'Nota');
+      nota.value = marca && typeof marca.nota === 'string' ? marca.nota : '';
+      ORDEM_STATUS.forEach(function (k) {
+        var b = el('button', 'anm-pa-b', STATUS_PLANO[k].botao);
+        b.type = 'button';
+        b.setAttribute('aria-pressed', String(k === st));
+        b.addEventListener('click', function () { marcar(x.id, k, nota.value, botoes, nota, erro); });
+        botoes.push(b);
+        acoes.appendChild(b);
+      });
+      por(acoes, nota, erro);
+      li.appendChild(acoes);
+      return li;
+    }
+
+    function marcar(id, status, notaTxt, botoes, nota, erro) {
+      botoes.forEach(function (b) { b.disabled = true; });
+      nota.disabled = true;
+      erro.textContent = '';
+      function falha(msg) {
+        botoes.forEach(function (b) { b.disabled = false; });
+        nota.disabled = false;
+        erro.textContent = msg;
+      }
+      var cab = { 'Content-Type': 'application/json' };
+      // Gestor CDV: o wrapper de fetch da página só põe a chave nas rotas POST que ele conhece; aqui ela vai junto.
+      if (op.painel === 'cdv' && typeof window.cdvOpChave === 'function') {
+        var k = window.cdvOpChave(false);
+        if (k) cab['X-CDV-Op'] = k;
+      }
+      window.fetch(op.proxy + '/anuncios/plano', {
+        method: 'POST', cache: 'no-store', headers: cab,
+        body: JSON.stringify({ painel: op.painel, id: id, status: status, nota: String(notaTxt || '').trim().slice(0, 280) })
+      }).then(function (r) {
+        return r.json().catch(function () { return null; }).then(function (j) {
+          if (r.status === 401) return falha('Sessão expirada. Entre de novo.');
+          if (!r.ok || !j || !j.ok) return falha((j && j.erro) || 'Não consegui gravar a marcação (HTTP ' + r.status + ').');
+          estado.marcas = j.marcas && typeof j.marcas === 'object' ? j.marcas : {};
+          pintar();
+        });
+      }, function () { falha('Não consegui falar com o servidor.'); });
+    }
+
+    pintar();
+    return s;
   }
 
   // ── 3. Prioridades ─────────────────────────────────────────────────────────
@@ -716,10 +891,10 @@
     por(t, el('p', 'anm-cri-num', num), c.sugestao ? el('p', 'anm-cri-sug', c.sugestao) : null);
     return por(linha, t);
   }
-  function cartaoItem(it, d) {
+  function cartaoItem(it, d, estado) {
     var c = el('article', 'anm-item');
     c.appendChild(miniatura(d, it.img) || el('div', 'anm-mini anm-mini-vazia'));
-    por(c, por(el('div'), el('p', ('anm-acao ' + classeTom(tomAcao(it.acao))).trim(), it.acao),
+    por(c, por(el('div'), por(el('p', ('anm-acao ' + classeTom(tomAcao(it.acao))).trim(), it.acao), seloDoItem(it, d, estado)),
       el('h3', 'anm-nome', it.nome), it.publico ? el('p', 'anm-publico', it.publico) : null, verba(it)));
     var corpo = el('div', 'anm-corpo'), pers = el('div', 'anm-pers');
     Object.keys(d.periodos || {}).forEach(function (k) {
@@ -787,7 +962,7 @@
       nota.textContent = 'Ordem pelos números de ' + ((d.periodos || {})[regua] || '') + '.';
       nota.style.display = estado.ordem === 'plano' ? 'none' : '';
       caixa.textContent = '';
-      vis.forEach(function (it) { caixa.appendChild(cartaoItem(it, d)); });
+      vis.forEach(function (it) { caixa.appendChild(cartaoItem(it, d, estado)); });
     }
     pintar();
     return por(s, por(barra, chips, rot), nota, caixa);
@@ -971,7 +1146,8 @@
   function renderizar(alvo, resp, estado, recarregar, op) {
     soltar(estado);
     var d = resp.dados, raiz = novaRaiz(alvo);
-    por(raiz, cabecalho(resp, recarregar), resumo(d), prioridades(d), indicadoresNichos(d), sugestoes(d, op || {}), configuracao(d), anuncios(d, estado), seguidores(d, estado),
+    estado.marcas = resp.marcas && typeof resp.marcas === 'object' && !Array.isArray(resp.marcas) ? resp.marcas : {};
+    por(raiz, cabecalho(resp, recarregar), resumo(d), planoAcao(d, estado, op || {}), prioridades(d), indicadoresNichos(d), sugestoes(d, op || {}), configuracao(d), anuncios(d, estado), seguidores(d, estado),
       paginas(d), posicoes(d), historico(d), semEntrega(d));
     if (estado.desenhar) {
       estado.desenhar();
@@ -997,7 +1173,7 @@
   function abrir(alvo, opcoes) {
     if (!alvo) return;
     injetarCss();
-    var op = opcoes || {}, estado = alvo._anm || (alvo._anm = { filtro: '', ordem: 'plano', vez: 0, pronto: false });
+    var op = opcoes || {}, estado = alvo._anm || (alvo._anm = { filtro: '', ordem: 'plano', planoFiltro: '', marcas: {}, vez: 0, pronto: false });
     var vez = ++estado.vez;
     function recarregar() { abrir(alvo, op); }
 

@@ -81,6 +81,8 @@ const ARQUIVOS_SENSIVEIS = new Set([
   // Gasto/entradas por dia e por conjunto (rotina diária) e mapa conjunto da Meta -> item: repo privado.
   'anuncios/historico-diario.json',
   'anuncios/mapa.json',
+  // Marcas do plano de ação dos anúncios (gravadas pela tela via POST /anuncios/plano): repo privado.
+  'anuncios/plano-marcas.json',
 ]);
 // Arquivos que saíram do painel-cdv: na 1ª leitura sem cópia no repo de dados,
 // o proxy copia a versão do repo público para lá (uma vez por arquivo).
@@ -9311,7 +9313,8 @@ require('./redes-conteudo').registrar(app, { fetch, ghHeaders, opAutorizado });
 // ── Anúncios da Meta (anuncios.js + anuncios-ui.js, desde 15/12/2026) ──
 // Aba Anúncios do Gestor CDV (X-CDV-Op) e do Tica Promos (X-TSP-Token): tela única servida
 // daqui; dados em anuncios-meta.json no repo privado (o Claude grava, sem coleta automática).
-require('./anuncios').registrar(app, { ghGetJson, opAutorizado, tenantDaReq: tenantDaReqGg, coletarGruposCdv });
+// ghPutJson + concNaFila: só para as marcas do plano de ação (anuncios/plano-marcas.json).
+require('./anuncios').registrar(app, { ghGetJson, ghPutJson, concNaFila, opAutorizado, tenantDaReq: tenantDaReqGg, coletarGruposCdv });
 
 // Merge de cadastro reaprovado. O formulario e a fonte mais recente, mas so
 // sobrescreve campo que veio preenchido — o resto do registro fica intacto.

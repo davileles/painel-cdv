@@ -5,11 +5,20 @@
 //
 // Dados: `anuncios-meta.json` no repo PRIVADO de dados (ARQUIVOS_SENSIVEIS).
 // Não há coleta automática: o Claude lê o Gerenciador de Anúncios e grava o
-// arquivo. Este módulo só lê, nunca grava.
+// arquivo. Este módulo nunca grava `anuncios-meta.json`: a única escrita dele é
+// a das marcas do plano de ação (`anuncios/plano-marcas.json`, também no repo
+// privado), feitas pelo Davi na tela.
 //
 //   GET /anuncios/ui.js            código da tela (público, sem nenhum dado)
 //   GET /anuncios?painel=cdv       X-CDV-Op (chave de operador)
 //   GET /anuncios?painel=tica      X-TSP-Token da operação principal ('tsp')
+//                                  Os dois devolvem também `marcas` (id -> marca
+//                                  do plano de ação, só do painel pedido).
+//   POST /anuncios/plano           mesma autenticação do GET por painel. JSON
+//                                  {painel, id, status, nota}: status a-fazer,
+//                                  enviado, aplicado ou descartado; nota até 280
+//                                  caracteres. a-fazer sem nota remove a marca.
+//                                  Responde {ok, marcas} do painel.
 //   GET /anuncios/diario?painel=tica&dias=90
 //                                  X-CDV-Op OU X-TSP-Token ('tsp'). Gasto e
 //                                  entradas por dia e por item (conjunto), o
@@ -32,6 +41,12 @@
 // A seção "Sugestões da semana" da tela lê `semana` de cada painel em
 // anuncios-meta.json (escrito pela rotina de dados/anuncios/ROTINA.md).
 //
+// Plano de ação (desde 16/12/2026): dois donos, sem escrita concorrente no
+// mesmo arquivo. A rotina (dados/anuncios/atualizar.py) grava o catálogo em
+// paineis.<painel>.plano de anuncios-meta.json e só LÊ as marcas; este módulo
+// grava só as marcas em anuncios/plano-marcas.json =
+// {paineis: {tica: {<id>: {status, em, nota}}, cdv: {}}}.
+//
 // Cada painel recebe só a parte dele: o outro nunca vai na resposta.
 
 const path = require('path');
@@ -39,14 +54,71 @@ const path = require('path');
 const ARQUIVO = 'anuncios-meta.json';
 const ARQUIVO_DIARIO = 'anuncios/historico-diario.json';
 const ARQUIVO_MAPA = 'anuncios/mapa.json';
+const ARQUIVO_MARCAS = 'anuncios/plano-marcas.json';
+const STATUS_PLANO = ['a-fazer', 'aplicado', 'descartado', 'enviado'];
+const RE_ID_PLANO = /^[a-z0-9:_-]{1,90}$/;
+const MAX_NOTA = 280;
+const TENTATIVAS_MARCAS = 4;
 const ARQUIVO_UI = path.join(__dirname, 'anuncios-ui.js');
 const PAINEIS = ['cdv', 'tica'];
 const LISTAS_CDV = ['ex-membros', 'grupos', 'membros'];
 const FUSO_MS = -3 * 3600 * 1000;   // America/Sao_Paulo, -03:00 fixo
 const TTL_MS = 60 * 1000;
 
-function registrar(app, { ghGetJson, opAutorizado, tenantDaReq, coletarGruposCdv }) {
+// ISO com o fuso fixo de São Paulo: 2026-12-16T10:00:00-03:00.
+function agoraSP() {
+  return new Date(Date.now() + FUSO_MS).toISOString().slice(0, 19) + '-03:00';
+}
+
+function registrar(app, { ghGetJson, ghPutJson, concNaFila, opAutorizado, tenantDaReq, coletarGruposCdv }) {
   let cache = null;   // { em, data }
+
+  // ── Marcas do plano de ação (anuncios/plano-marcas.json) ───────────────────
+  let cacheMarcas = null;   // { em, data }
+  function marcasValidas(data) {
+    const paineis = data && typeof data === 'object' && data.paineis && typeof data.paineis === 'object' ? data.paineis : {};
+    const out = { paineis: {} };
+    for (const p of PAINEIS) out.paineis[p] = (paineis[p] && typeof paineis[p] === 'object' && !Array.isArray(paineis[p])) ? paineis[p] : {};
+    return out;
+  }
+  async function lerMarcas() {
+    if (cacheMarcas && Date.now() - cacheMarcas.em < TTL_MS) return cacheMarcas.data;
+    const { data } = await ghGetJson(ARQUIVO_MARCAS, null);
+    const marcas = marcasValidas(data);
+    cacheMarcas = { em: Date.now(), data: marcas };
+    return marcas;
+  }
+  function conflito(e) {
+    return e && (e.status === 409 || e.status === 422 || /409|422|sha|conflict|expected|does not match/i.test(String(e.message || '')));
+  }
+  // Relê o arquivo a cada tentativa (SHA fresco) e aplica só a marca pedida:
+  // marca gravada por outra aba no meio do caminho não se perde.
+  async function gravarMarca(painel, id, marca) {
+    const tarefa = async () => {
+      let ultimo;
+      for (let t = 0; t < TENTATIVAS_MARCAS; t++) {
+        const { data, sha } = await ghGetJson(ARQUIVO_MARCAS, null);
+        const atual = marcasValidas(data);
+        if (marca) atual.paineis[painel][id] = marca;
+        else delete atual.paineis[painel][id];
+        try {
+          await ghPutJson(ARQUIVO_MARCAS, atual, sha, `chore: plano de ação dos anúncios (${painel}) [skip ci]`);
+          cacheMarcas = { em: Date.now(), data: atual };
+          return atual;
+        } catch (e) {
+          ultimo = e;
+          if (conflito(e) && t < TENTATIVAS_MARCAS - 1) {
+            await new Promise(r => setTimeout(r, 500 * (t + 1)));
+            continue;
+          }
+          throw e;
+        }
+      }
+      throw ultimo;
+    };
+    cacheMarcas = null;
+    return typeof concNaFila === 'function' ? concNaFila(ARQUIVO_MARCAS, tarefa) : tarefa();
+  }
 
   async function lerArquivo() {
     if (cache && Date.now() - cache.em < TTL_MS) return cache.data;
@@ -99,10 +171,44 @@ function registrar(app, { ghGetJson, opAutorizado, tenantDaReq, coletarGruposCdv
       const arq = await lerArquivo();
       const dados = arq.paineis[painel];
       if (!dados) throw new Error(`${ARQUIVO} sem o painel ${painel}`);
-      res.json({ ok: true, atualizadoEm: arq.atualizadoEm || null, fonte: arq.fonte || null, dados });
+      // Marcas são extra: falha na leitura delas não derruba a tela.
+      let marcas = {};
+      try { marcas = (await lerMarcas()).paineis[painel]; }
+      catch (e) { console.error('[anuncios] marcas:', e.message); }
+      res.json({ ok: true, atualizadoEm: arq.atualizadoEm || null, fonte: arq.fonte || null, dados, marcas });
     } catch (e) {
       console.error('[anuncios]', e.message);
       res.status(503).json({ ok: false, erro: 'Os dados dos anúncios não estão disponíveis agora. Tente de novo em instantes.' });
+    }
+  });
+
+  app.post('/anuncios/plano', async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    const b = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
+    const painel = String(b.painel || '');
+    if (!PAINEIS.includes(painel)) return res.status(400).json({ ok: false, erro: 'Painel inválido. Use cdv ou tica.' });
+    try {
+      if (painel === 'cdv') { if (!opAutorizado(req, res)) return; }
+      else if (!(await ticaAutorizado(req, res))) return;
+    } catch (e) {
+      console.error('[anuncios/plano] autenticação:', e.message);
+      return res.status(503).json({ ok: false, erro: 'Não consegui conferir a sessão agora. Tente de novo em instantes.' });
+    }
+    const id = typeof b.id === 'string' ? b.id : '';
+    if (!RE_ID_PLANO.test(id)) return res.status(400).json({ ok: false, erro: 'Item do plano inválido.' });
+    const status = typeof b.status === 'string' ? b.status : '';
+    if (!STATUS_PLANO.includes(status)) return res.status(400).json({ ok: false, erro: 'Status inválido. Use a-fazer, enviado, aplicado ou descartado.' });
+    if (b.nota != null && typeof b.nota !== 'string') return res.status(400).json({ ok: false, erro: 'A nota precisa ser um texto.' });
+    const nota = String(b.nota || '').trim();
+    if (nota.length > MAX_NOTA) return res.status(400).json({ ok: false, erro: `A nota pode ter no máximo ${MAX_NOTA} caracteres.` });
+    const marca = (status === 'a-fazer' && !nota) ? null : { status, em: agoraSP(), nota };
+    try {
+      const atual = await gravarMarca(painel, id, marca);
+      console.log(`[anuncios/plano] ${painel} ${id} -> ${marca ? status : 'sem marca'}`);
+      res.json({ ok: true, marcas: atual.paineis[painel] });
+    } catch (e) {
+      console.error('[anuncios/plano]', e.message);
+      res.status(503).json({ ok: false, erro: 'Não consegui gravar a marcação agora. Tente de novo em instantes.' });
     }
   });
 
