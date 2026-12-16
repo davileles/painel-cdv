@@ -363,14 +363,22 @@
             ouTraco(l.saidasPor100, decimal(2)), ouTraco(l.enviosPorGrupoDia, decimal(1)), ouTraco(l.cliquesLinks, inteiro),
             ouTraco(l.cliquesPor100, decimal(2))];
         }));
-      bloco('Retorno',
-        [{ rot: 'Nicho' }, { rot: 'Custo por clique em oferta' }, { rot: 'Comissão direta' }, { rot: 'Direta por mil membros' },
-          { rot: 'Comissão indireta (pela categoria)' }, { rot: 'Receita estimada em 30 dias por entrada' },
-          { rot: 'Dias para o anúncio se pagar' }],
+      // Comissão medida pelo link (ID da Amazon por grupo, nicho no sub_id da Shopee): só aparece com algum valor.
+      var temAmz = doNicho.some(function (l) { return ehNum(l.comissaoAmazon); });
+      var temShp = doNicho.some(function (l) { return ehNum(l.comissaoShopeeNicho); });
+      var colsRet = [{ rot: 'Nicho' }, { rot: 'Custo por clique em oferta' }, { rot: 'Comissão direta' }, { rot: 'Direta por mil membros' },
+        { rot: 'Comissão indireta (pela categoria)' }];
+      if (temAmz) colsRet.push({ rot: 'Amazon (pelo ID do grupo)' });
+      if (temShp) colsRet.push({ rot: 'Shopee (pelo nicho no link)' });
+      colsRet.push({ rot: 'Receita estimada em 30 dias por entrada' }, { rot: 'Dias para o anúncio se pagar' });
+      bloco('Retorno', colsRet,
         doNicho.map(function (l) {
-          return [String(l.nome || ''), ouTraco(l.custoPorClique, dinheiro), ouTraco(l.comissaoDireta, dinheiro),
-            ouTraco(l.diretaPorMil, dinheiro), ouTraco(l.comissaoIndireta, dinheiro), ouTraco(l.receita30, dinheiro),
-            diasPagar(l.diasParaPagar)];
+          var lin = [String(l.nome || ''), ouTraco(l.custoPorClique, dinheiro), ouTraco(l.comissaoDireta, dinheiro),
+            ouTraco(l.diretaPorMil, dinheiro), ouTraco(l.comissaoIndireta, dinheiro)];
+          if (temAmz) lin.push(ouTraco(l.comissaoAmazon, dinheiro));
+          if (temShp) lin.push(ouTraco(l.comissaoShopeeNicho, dinheiro));
+          lin.push(ouTraco(l.receita30, dinheiro), diasPagar(l.diasParaPagar));
+          return lin;
         }));
     }
     s.appendChild(el('p', 'anm-pot-nota', 'Quebra é o que falta para 100% em cada prazo. Custo por clique em oferta: custo por ' +
