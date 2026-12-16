@@ -356,13 +356,26 @@
     if (doNicho.length) {
       bloco('No grupo',
         [{ rot: 'Nicho' }, { rot: 'Fica 7 dias' }, { rot: 'Fica 15 dias' }, { rot: 'Fica 30 dias' },
-          { rot: 'Saídas por 100 membros por dia' }, { rot: 'Ofertas por grupo por dia' }, { rot: 'Cliques em links' },
+          { rot: 'Também está no Geral' }, { rot: 'Saídas por 100 membros por dia' }, { rot: 'Ofertas por grupo por dia' }, { rot: 'Cliques em links' },
           { rot: 'Cliques por 100 membros por dia' }],
         doNicho.map(function (l) {
           return [String(l.nome || ''), ouTraco(l.ficou7, pct), ouTraco(l.ficou15, pct), ouTraco(l.ficou30, pct),
-            ouTraco(l.saidasPor100, decimal(2)), ouTraco(l.enviosPorGrupoDia, decimal(1)), ouTraco(l.cliquesLinks, inteiro),
+            ouTraco(l.tambemNoGeral, pct), ouTraco(l.saidasPor100, decimal(2)), ouTraco(l.enviosPorGrupoDia, decimal(1)), ouTraco(l.cliquesLinks, inteiro),
             ouTraco(l.cliquesPor100, decimal(2))];
         }));
+      // Sobreposição com o Geral (registro de membros): nota só quando alguma linha tem valor.
+      if (doNicho.some(function (l) { return ehNum(l.tambemNoGeral); })) {
+        var desde = '';
+        var md = /^(\d{4})-(\d{2})-\d{2}$/.exec(String(b.registroDesde || ''));
+        if (md) {
+          var MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro',
+            'novembro', 'dezembro'];
+          var mi = parseInt(md[2], 10) - 1;
+          if (mi >= 0 && mi < 12) desde = ', entre quem entrou desde ' + MESES[mi] + ' de ' + md[1];
+        }
+        s.appendChild(el('p', 'anm-pot-nota', 'Também está no Geral: parte dos membros do nicho que também está em algum ' +
+          'grupo geral' + desde + '.'));
+      }
       // Comissão medida pelo link (ID da Amazon por grupo, nicho no sub_id da Shopee): só aparece com algum valor.
       var temAmz = doNicho.some(function (l) { return ehNum(l.comissaoAmazon); });
       var temShp = doNicho.some(function (l) { return ehNum(l.comissaoShopeeNicho); });
