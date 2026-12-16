@@ -606,6 +606,80 @@
     return s;
   }
 
+  // ── 3c. Configuração dos anúncios (todo dia) ───────────────────────────────
+  // Gravada pela rotina diária em paineis.<painel>.configuracao: conjuntos ligados, 7 checagens e o histórico.
+  function ouSemDado(v, f) { return ehNum(v) ? f(v) : 'sem dado'; }
+  function textoOuSemDado(v) { return typeof v === 'string' && v.trim() ? v : 'sem dado'; }
+  function configuracao(d) {
+    var cfg = d.configuracao && typeof d.configuracao === 'object' ? d.configuracao : null;
+    if (!cfg) return null;
+    var s = secao('Configuração dos anúncios', 'Como os conjuntos estão montados na Meta, conferido todo dia. Nada é mudado na Meta: você decide.');
+
+    // Checagens: primeiro as que pedem atenção (a ordem entre elas é a do arquivo).
+    var chs = lista(cfg.checagens).filter(Boolean);
+    var ordenadas = chs.filter(function (x) { return x.situacao === 'atencao'; })
+      .concat(chs.filter(function (x) { return x.situacao !== 'atencao'; }));
+    if (ordenadas.length) {
+      var ul = el('ul', 'anm-prem');
+      ordenadas.forEach(function (x) {
+        var at = x.situacao === 'atencao', li = el('li');
+        li.appendChild(por(el('p', 'anm-prem-tit'), el('b', '', String(x.titulo || '')),
+          el('span', 'anm-etq ' + classeTom(at ? 'ambar' : 'verde'), at ? 'Atenção' : 'Certo')));
+        if (x.texto) li.appendChild(el('p', 'anm-prem-regra', String(x.texto)));
+        ul.appendChild(li);
+      });
+      s.appendChild(ul);
+    }
+
+    // Conjuntos ligados
+    var cjs = lista(cfg.conjuntos).filter(Boolean);
+    if (cjs.length) {
+      s.appendChild(el('p', 'anm-sub3', 'Conjuntos ligados'));
+      var t = tabela(
+        [{ rot: 'Conjunto' }, { rot: 'Verba por dia' }, { rot: 'Otimiza para' }, { rot: 'Atribuição' }, { rot: 'Dias sem edição' },
+          { rot: 'Dias no ar' }, { rot: 'Frequência (30 dias)' }, { rot: 'CPM (30 dias)' }, { rot: 'Custo (30 dias)' }],
+        cjs.map(function (c) {
+          return [textoOuSemDado(c.nome), ouSemDado(c.orcamento, dinheiro), textoOuSemDado(c.otimizacao), textoOuSemDado(c.atribuicao),
+            ouSemDado(c.diasSemEdicao, inteiro), ouSemDado(c.diasNoAr, inteiro), ouSemDado(c.frequencia30, decimal(2)),
+            ouSemDado(c.cpm30, dinheiro), ouSemDado(c.custo30, dinheiro)];
+        }));
+      t.classList.add('anm-pot');
+      s.appendChild(por(el('div', 'anm-caixa'), t));
+    }
+
+    // O que o histórico mostrou (escrito à mão pela rotina, comando historico-config)
+    var h = cfg.historico && typeof cfg.historico === 'object' ? cfg.historico : null;
+    if (h) {
+      s.appendChild(el('p', 'anm-sub3', 'O que o histórico mostrou'));
+      if (h.periodo) s.appendChild(el('p', 'anm-qual-base', 'Período: ' + String(h.periodo)));
+      if (h.base) s.appendChild(el('p', 'anm-qual-base', String(h.base)));
+      var hl = lista(h.linhas).filter(Boolean);
+      if (hl.length) {
+        var th = tabela(
+          [{ rot: 'Grupo' }, { rot: 'Configuração' }, { rot: 'Conjuntos' }, { rot: 'Investido' }, { rot: 'Resultados' }, { rot: 'Custo' }],
+          hl.map(function (l) {
+            return [textoOuSemDado(l.grupo), textoOuSemDado(l.config), ouSemDado(l.conjuntos, inteiro), ouSemDado(l.gasto, dinheiro),
+              ouSemDado(l.resultados, inteiro), ouSemDado(l.custo, dinheiro)];
+          }));
+        th.classList.add('anm-pot');
+        s.appendChild(por(el('div', 'anm-caixa'), th));
+      }
+      [['Achados', h.achados], ['Ressalvas', h.ressalvas]].forEach(function (x) {
+        var itens = lista(x[1]).filter(function (v) { return typeof v === 'string' && v.trim(); });
+        if (!itens.length) return;
+        s.appendChild(el('h3', 'anm-h3', x[0]));
+        var u = el('ul', 'anm-vies');
+        itens.forEach(function (v) { u.appendChild(el('li', '', v)); });
+        s.appendChild(u);
+      });
+    }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(String(cfg.lidoEm || ''))) {
+      var pd = String(cfg.lidoEm).split('-');
+      s.appendChild(el('p', 'anm-pot-nota', 'Lido em ' + pd[2] + '/' + pd[1] + '/' + pd[0] + '.'));
+    }
+    return s;
+  }
+
   // ── 4. Anúncio por anúncio ─────────────────────────────────────────────────
   function periodo(rotulo, p, d) {
     var r = d.resultado || {}, c = el('div'), custo = divide(p.gasto, p.resultados);
@@ -897,7 +971,7 @@
   function renderizar(alvo, resp, estado, recarregar, op) {
     soltar(estado);
     var d = resp.dados, raiz = novaRaiz(alvo);
-    por(raiz, cabecalho(resp, recarregar), resumo(d), prioridades(d), indicadoresNichos(d), sugestoes(d, op || {}), anuncios(d, estado), seguidores(d, estado),
+    por(raiz, cabecalho(resp, recarregar), resumo(d), prioridades(d), indicadoresNichos(d), sugestoes(d, op || {}), configuracao(d), anuncios(d, estado), seguidores(d, estado),
       paginas(d), posicoes(d), historico(d), semEntrega(d));
     if (estado.desenhar) {
       estado.desenhar();
