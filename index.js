@@ -1194,30 +1194,60 @@ function ccRegistrar(slug, g, origem, req) {
   (ccBuffer[dia] = ccBuffer[dia] || []).push(ev);
   ccDirty = true;
 }
+// 15/12/2026: o 1º envio passava e os seguintes falhavam com 409 ("is at <sha>
+// but expected <sha>"): os outros flushes do proxy gravam no mesmo repo de dados
+// no mesmo instante (timers de 5 min nascem juntos no boot). Agora cada dia tenta
+// até 4 vezes relendo o SHA, o timer começa 70 s defasado e dois ciclos não se
+// sobrepõem (ccFlushing).
+const CC_TENTATIVAS = 4;
+const CC_ESPERA_BASE_MS = 1500;
+const CC_ATRASO_INICIAL_MS = 70 * 1000;
+let ccFlushing = false;
 async function ccFlush() {
-  if (!ccDirty) return;
-  // Até 15/12/2026 era `const pendentes = ccBuffer`: a mesma referência. Apagar
-  // as chaves de ccBuffer esvaziava pendentes junto e nada era gravado. Agora as
-  // chaves são movidas para um objeto novo antes de sair do buffer.
-  const pendentes = {}; ccDirty = false;
-  for (const k of Object.keys(ccBuffer)) { pendentes[k] = ccBuffer[k]; delete ccBuffer[k]; }
-  for (const [dia, evs] of Object.entries(pendentes)) {
-    const arquivo = 'tsp/cliques_convite_' + dia + '.json';
-    try {
-      const { data, sha } = await ghGetJson(arquivo, { eventos: [] });
-      const acc = (data && Array.isArray(data.eventos)) ? data : { eventos: [] };
-      acc.eventos.push(...evs);
-      acc.atualizadoEm = new Date().toISOString();
-      await ghPutJson(arquivo, acc, sha, 'cliques: convite ' + dia + ' (+' + evs.length + ')');
-    } catch (e) {
-      console.error('[convite flush]', dia, e.message);
-      (ccBuffer[dia] = ccBuffer[dia] || []).push(...evs);
-      ccDirty = true;
+  if (!ccDirty || ccFlushing) return;
+  ccFlushing = true;
+  try {
+    // Até 15/12/2026 era `const pendentes = ccBuffer`: a mesma referência. Apagar
+    // as chaves de ccBuffer esvaziava pendentes junto e nada era gravado. Agora as
+    // chaves são movidas para um objeto novo antes de sair do buffer.
+    const pendentes = {}; ccDirty = false;
+    for (const k of Object.keys(ccBuffer)) { pendentes[k] = ccBuffer[k]; delete ccBuffer[k]; }
+    for (const [dia, evs] of Object.entries(pendentes)) {
+      const arquivo = 'tsp/cliques_convite_' + dia + '.json';
+      let erro = null;
+      for (let tentativa = 1; tentativa <= CC_TENTATIVAS; tentativa++) {
+        try {
+          // Cada tentativa parte do conteúdo recém-lido (SHA fresco) e acrescenta evs uma vez.
+          const { data, sha } = await ghGetJson(arquivo, { eventos: [] });
+          const acc = (data && Array.isArray(data.eventos)) ? data : { eventos: [] };
+          acc.eventos.push(...evs);
+          acc.atualizadoEm = new Date().toISOString();
+          await ghPutJson(arquivo, acc, sha, 'cliques: convite ' + dia + ' (+' + evs.length + ')');
+          erro = null;
+          break;
+        } catch (e) {
+          erro = e;
+          if (tentativa < CC_TENTATIVAS) {
+            await new Promise(r => setTimeout(r, CC_ESPERA_BASE_MS * tentativa + Math.random() * CC_ESPERA_BASE_MS));
+          }
+        }
+      }
+      if (erro) {
+        console.error('[convite flush]', dia, erro.message);
+        (ccBuffer[dia] = ccBuffer[dia] || []).push(...evs);
+        ccDirty = true;
+      }
     }
+  } finally {
+    ccFlushing = false;
   }
 }
-const ccTimer = setInterval(ccFlush, CC_FLUSH_MS);
-if (ccTimer.unref) ccTimer.unref();
+let ccTimer = null;
+const ccTimerInicio = setTimeout(() => {
+  ccTimer = setInterval(ccFlush, CC_FLUSH_MS);
+  if (ccTimer.unref) ccTimer.unref();
+}, CC_ATRASO_INICIAL_MS);
+if (ccTimerInicio.unref) ccTimerInicio.unref();
 
 // GET /gg/cliques?dias=7 — eventos de clique no convite (gravados + buffer),
 // do mais antigo ao mais novo. E o que o baileys-server le para casar com os ADDs.
@@ -1779,7 +1809,7 @@ app.post('/links-stats/flush', async (req, res) => {
 process.once('SIGTERM', () => {
   const sair = () => process.exit(0);
   const teto = setTimeout(sair, 8000);
-  Promise.allSettled([rlFlush(), flushCliques(), antiMonitor.flush()]).finally(() => { clearTimeout(teto); sair(); });
+  Promise.allSettled([rlFlush(), flushCliques(), antiMonitor.flush(), ccFlush()]).finally(() => { clearTimeout(teto); sair(); });
 });
 
 // Base publica que o painel de gestao exibe/copia. Sai do GG_HOSTS para nao
