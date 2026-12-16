@@ -90,6 +90,9 @@
     '.anm-zoom-leg{font-size:14px;font-weight:700;line-height:1.35;margin:0;max-width:60ch;overflow-wrap:anywhere}',
     '.anm-zoom-aviso{font-size:12px;color:var(--muted,#8b92a8);line-height:1.45;margin:0;max-width:60ch}',
     '.anm-zoom .anm-btn{background:var(--surface,#1a1d28)}',
+    '.anm-previa{display:inline-block;font-size:12.5px;font-weight:600;color:var(--accent);text-decoration:underline;text-underline-offset:2px;margin:4px 0 0;overflow-wrap:anywhere}',
+    '.anm-previa:hover{text-decoration-thickness:2px}.anm-previa:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}',
+    '.anm-zoom .anm-zoom-previa{color:var(--accent,#fa5150);text-decoration:none;margin:0;max-width:60ch}',
     '.anm-acao{font-size:13px;font-weight:800;margin:0 0 2px}',
     '.anm-nome{font-size:15.5px;font-weight:700;line-height:1.3;margin:0}',
     '.anm-publico,.anm-verba{font-size:12.5px;color:var(--muted);margin:2px 0 0}.anm-verba b{color:var(--text);font-weight:700}',
@@ -254,7 +257,18 @@
     document.head.appendChild(s);
   }
 
-  function ampliar(src, legenda, origem) {
+  // Link "Prévia do anúncio" do Gerenciador (abre o anúncio no feed do Facebook). Só os formatos conhecidos.
+  function linkPrevia(url) {
+    if (typeof url !== 'string' || url.length > 300) return null;
+    if (url.indexOf('https://www.facebook.com/?feed_demo_ad=') !== 0 && url.indexOf('https://fb.me/') !== 0) return null;
+    var a = el('a', 'anm-previa', 'Ver o anúncio no Facebook');
+    a.href = url;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    return a;
+  }
+
+  function ampliar(src, legenda, origem, previa) {
     var velha = document.querySelector('.anm-zoom');
     if (velha && velha.parentNode) velha.parentNode.removeChild(velha);
     injetarCss();
@@ -266,9 +280,17 @@
     img.src = src;
     var fechar = el('button', 'anm-btn', 'Fechar');
     fechar.type = 'button';
+    var abrir = linkPrevia(previa);
+    if (abrir) {
+      abrir.className = 'anm-btn anm-previa anm-zoom-previa';
+      abrir.textContent = 'Abrir o anúncio no Facebook (imagem em tamanho real ou vídeo)';
+    }
     caixa.appendChild(img);
     if (legenda) caixa.appendChild(el('p', 'anm-zoom-leg', legenda));
-    caixa.appendChild(el('p', 'anm-zoom-aviso', 'Miniatura guardada na leitura diária. A imagem em tamanho real e o vídeo ficam no Gerenciador de Anúncios.'));
+    if (abrir) caixa.appendChild(abrir);
+    caixa.appendChild(el('p', 'anm-zoom-aviso', abrir
+      ? 'A miniatura é pequena. Use o botão acima para ver a imagem em tamanho real ou assistir ao vídeo.'
+      : 'Miniatura guardada na leitura diária. A imagem em tamanho real e o vídeo ficam no Gerenciador de Anúncios.'));
     caixa.appendChild(fechar);
     fundo.appendChild(caixa);
     var fechado = false;
@@ -282,7 +304,12 @@
     function tecla(e) {
       if (!document.body.contains(fundo)) { document.removeEventListener('keydown', tecla, true); return; }
       if (e.key === 'Escape' || e.key === 'Esc') { e.preventDefault(); e.stopPropagation(); sair(); }
-      else if (e.key === 'Tab') { e.preventDefault(); fechar.focus(); }
+      else if (e.key === 'Tab') {
+        e.preventDefault();
+        // Foco preso na sobreposição: alterna entre o link do anúncio (quando há) e o Fechar.
+        if (abrir && document.activeElement === fechar) abrir.focus();
+        else fechar.focus();
+      }
     }
     fundo.addEventListener('click', function (e) { if (e.target === fundo) sair(); });
     fechar.addEventListener('click', sair);
@@ -291,7 +318,7 @@
     fechar.focus();
   }
 
-  function miniatura(dados, chave, legenda) {
+  function miniatura(dados, chave, legenda, previa) {
     var src = chave && dados.imagens ? dados.imagens[chave] : null;
     if (typeof src === 'string' && src.indexOf('data:image/') === 0) {
       var i = el('img', 'anm-mini');
@@ -301,9 +328,9 @@
       i.setAttribute('aria-label', 'Ampliar a imagem do anúncio');
       i.title = 'Clique para ampliar';
       var leg = legenda ? String(legenda) : '';
-      i.addEventListener('click', function () { ampliar(src, leg, i); });
+      i.addEventListener('click', function () { ampliar(src, leg, i, previa); });
       i.addEventListener('keydown', function (e) {
-        if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') { e.preventDefault(); ampliar(src, leg, i); }
+        if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') { e.preventDefault(); ampliar(src, leg, i, previa); }
       });
       return i;
     }
@@ -931,7 +958,7 @@
   }
   function criativo(c, d) {
     var r = d.resultado || {}, linha = el('div', 'anm-cri'), t = el('div'), tit = el('p', 'anm-cri-tit');
-    var mini = miniatura(d, c.img, c.nome);
+    var mini = miniatura(d, c.img, c.nome, c.previa);
     if (mini) linha.appendChild(mini);
     por(tit, el('span', classeTom(tomAcao(c.acao)), c.acao), ' · ' + c.nome);
     t.appendChild(tit);
@@ -942,14 +969,14 @@
       num = quando + ': ' + (custo === null ? 'sem ' + r.varios : dinheiro(custo) + ' por ' + r.um) + ', ' + dinheiro(c.hoje.gasto) + ' gastos'
         + (taxa === null ? '' : ', ' + pct(taxa * 100) + ' de cliques');
     }
-    por(t, el('p', 'anm-cri-num', num), c.sugestao ? el('p', 'anm-cri-sug', c.sugestao) : null);
+    por(t, el('p', 'anm-cri-num', num), c.sugestao ? el('p', 'anm-cri-sug', c.sugestao) : null, linkPrevia(c.previa));
     return por(linha, t);
   }
   function cartaoItem(it, d, estado) {
     var c = el('article', 'anm-item');
-    c.appendChild(miniatura(d, it.img, it.nome) || el('div', 'anm-mini anm-mini-vazia'));
+    c.appendChild(miniatura(d, it.img, it.nome, it.previa) || el('div', 'anm-mini anm-mini-vazia'));
     por(c, por(el('div'), por(el('p', ('anm-acao ' + classeTom(tomAcao(it.acao))).trim(), it.acao), seloDoItem(it, d, estado)),
-      el('h3', 'anm-nome', it.nome), it.publico ? el('p', 'anm-publico', it.publico) : null, verba(it)));
+      el('h3', 'anm-nome', it.nome), it.publico ? el('p', 'anm-publico', it.publico) : null, verba(it), linkPrevia(it.previa)));
     var corpo = el('div', 'anm-corpo'), pers = el('div', 'anm-pers');
     Object.keys(d.periodos || {}).forEach(function (k) {
       if (it.periodos && it.periodos[k]) pers.appendChild(periodo(d.periodos[k], it.periodos[k], d));
