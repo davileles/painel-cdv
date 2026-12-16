@@ -325,26 +325,67 @@
     if (!linhas.length) return null;
     var s = secao('Indicadores por nicho', (b.periodo ? 'Anúncios de ' + b.periodo + '. ' : '') +
       'Permanência e cliques em links medidos nos grupos. Atualizado todo dia.');
-    function custoComVariacao(l) {
-      if (!ehNum(l.custoEntrada)) return '—';
-      var txt = dinheiro(l.custoEntrada);
-      if (ehNum(l.custoEntradaAnt) && l.custoEntradaAnt > 0) {
-        var v = Math.round((l.custoEntrada / l.custoEntradaAnt - 1) * 100);
-        txt += ' (' + (v > 0 ? '+' : '') + v + '%)';
+    function comVariacao(v, ant, f) {
+      if (!ehNum(v)) return '—';
+      var txt = f(v);
+      if (ehNum(ant) && ant > 0) {
+        var x = Math.round((v / ant - 1) * 100);
+        txt += ' (' + (x > 0 ? '+' : '') + x + '%)';
       }
       return txt;
     }
-    s.appendChild(por(el('div', 'anm-caixa'), tabela(
-      [{ rot: 'Nicho' }, { rot: 'Investido' }, { rot: 'Cliques no anúncio' }, { rot: 'Entradas' }, { rot: 'Custo por entrada' },
-        { rot: 'Fica 7 dias' }, { rot: 'Fica 15 dias' }, { rot: 'Fica 30 dias' }, { rot: 'Cliques em links' },
-        { rot: 'Cliques por 100 membros por dia' }, { rot: 'Custo por clique em oferta' }],
+    function diasPagar(v) {
+      if (!ehNum(v)) return '—';
+      return v > 180 ? 'mais de 180' : inteiro(v) + (v === 1 ? ' dia' : ' dias');
+    }
+    function bloco(titulo, colunas, dados) {
+      s.appendChild(el('p', 'anm-sub3', titulo));
+      var t = tabela(colunas, dados);
+      t.classList.add('anm-pot');
+      s.appendChild(por(el('div', 'anm-caixa'), t));
+    }
+    // "Vários nichos" (item que junta conjuntos de nichos diferentes) só tem sentido na parte do anúncio.
+    var doNicho = linhas.filter(function (l) { return l.nome !== 'Vários nichos'; });
+    bloco('No anúncio',
+      [{ rot: 'Nicho' }, { rot: 'Investido' }, { rot: 'CPM' }, { rot: 'Cliques no anúncio' }, { rot: 'Entradas' },
+        { rot: 'Custo por entrada' }],
       linhas.map(function (l) {
-        return [String(l.nome || ''), ouTraco(l.gasto, dinheiro), ouTraco(l.cliquesAnuncio, inteiro), ouTraco(l.entradas, inteiro),
-          custoComVariacao(l), ouTraco(l.ficou7, pct), ouTraco(l.ficou15, pct), ouTraco(l.ficou30, pct),
-          ouTraco(l.cliquesLinks, inteiro), ouTraco(l.cliquesPor100, decimal(2)), ouTraco(l.custoPorClique, dinheiro)];
-      }))));
+        return [String(l.nome || ''), ouTraco(l.gasto, dinheiro), comVariacao(l.cpm, l.cpmAnt, dinheiro),
+          ouTraco(l.cliquesAnuncio, inteiro), ouTraco(l.entradas, inteiro), comVariacao(l.custoEntrada, l.custoEntradaAnt, dinheiro)];
+      }));
+    if (doNicho.length) {
+      bloco('No grupo',
+        [{ rot: 'Nicho' }, { rot: 'Fica 7 dias' }, { rot: 'Fica 15 dias' }, { rot: 'Fica 30 dias' },
+          { rot: 'Saídas por 100 membros por dia' }, { rot: 'Ofertas por grupo por dia' }, { rot: 'Cliques em links' },
+          { rot: 'Cliques por 100 membros por dia' }],
+        doNicho.map(function (l) {
+          return [String(l.nome || ''), ouTraco(l.ficou7, pct), ouTraco(l.ficou15, pct), ouTraco(l.ficou30, pct),
+            ouTraco(l.saidasPor100, decimal(2)), ouTraco(l.enviosPorGrupoDia, decimal(1)), ouTraco(l.cliquesLinks, inteiro),
+            ouTraco(l.cliquesPor100, decimal(2))];
+        }));
+      bloco('Retorno',
+        [{ rot: 'Nicho' }, { rot: 'Custo por clique em oferta' }, { rot: 'Comissão direta' }, { rot: 'Direta por mil membros' },
+          { rot: 'Comissão indireta (pela categoria)' }, { rot: 'Receita estimada em 30 dias por entrada' },
+          { rot: 'Dias para o anúncio se pagar' }],
+        doNicho.map(function (l) {
+          return [String(l.nome || ''), ouTraco(l.custoPorClique, dinheiro), ouTraco(l.comissaoDireta, dinheiro),
+            ouTraco(l.diretaPorMil, dinheiro), ouTraco(l.comissaoIndireta, dinheiro), ouTraco(l.receita30, dinheiro),
+            diasPagar(l.diasParaPagar)];
+        }));
+    }
     s.appendChild(el('p', 'anm-pot-nota', 'Quebra é o que falta para 100% em cada prazo. Custo por clique em oferta: custo por ' +
       'entrada dividido pelos cliques em links esperados em 30 dias por entrada.'));
+    var cm = b.comissao && typeof b.comissao === 'object' ? b.comissao : null;
+    if (cm) {
+      s.appendChild(el('p', 'anm-pot-nota', 'Comissão' + (b.janela ? ' de ' + b.janela : '') + ': ' + ouTraco(cm.total, dinheiro) +
+        '. Venda direta ' + ouTraco(cm.direta, dinheiro) + ' (' + ouTraco(cm.diretaSemEnvio, dinheiro) +
+        ' sem envio encontrado nos grupos), venda indireta ' + ouTraco(cm.indireta, dinheiro) + ' (' +
+        ouTraco(cm.indiretaSemNicho, dinheiro) + ' sem nicho pela categoria), sem marca de direta ou indireta ' +
+        ouTraco(cm.semMarca, dinheiro) + ' (Amazon).'));
+      s.appendChild(el('p', 'anm-pot-nota', 'Direta é o produto do nosso link, pelo grupo onde a oferta saiu nos 7 dias ' +
+        'anteriores. Receita e dias para se pagar são estimativas: somam a comissão atribuída ao nicho e a parte sem origem ' +
+        'dividida pelos cliques em links.'));
+    }
     return s;
   }
 
