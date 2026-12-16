@@ -317,6 +317,37 @@
     return por(secao('O que fazer agora'), ol);
   }
 
+  // ── 3a. Indicadores por nicho (Tica, todo dia) ─────────────────────────────
+  // Gravado pela rotina diária em paineis.tica.nichos: anúncios dos 7 dias + permanência e cliques nos grupos.
+  function indicadoresNichos(d) {
+    var b = d.nichos && typeof d.nichos === 'object' ? d.nichos : null;
+    var linhas = b ? lista(b.linhas).filter(Boolean) : [];
+    if (!linhas.length) return null;
+    var s = secao('Indicadores por nicho', (b.periodo ? 'Anúncios de ' + b.periodo + '. ' : '') +
+      'Permanência e cliques em links medidos nos grupos. Atualizado todo dia.');
+    function custoComVariacao(l) {
+      if (!ehNum(l.custoEntrada)) return '—';
+      var txt = dinheiro(l.custoEntrada);
+      if (ehNum(l.custoEntradaAnt) && l.custoEntradaAnt > 0) {
+        var v = Math.round((l.custoEntrada / l.custoEntradaAnt - 1) * 100);
+        txt += ' (' + (v > 0 ? '+' : '') + v + '%)';
+      }
+      return txt;
+    }
+    s.appendChild(por(el('div', 'anm-caixa'), tabela(
+      [{ rot: 'Nicho' }, { rot: 'Investido' }, { rot: 'Cliques no anúncio' }, { rot: 'Entradas' }, { rot: 'Custo por entrada' },
+        { rot: 'Fica 7 dias' }, { rot: 'Fica 15 dias' }, { rot: 'Fica 30 dias' }, { rot: 'Cliques em links' },
+        { rot: 'Cliques por 100 membros por dia' }, { rot: 'Custo por clique em oferta' }],
+      linhas.map(function (l) {
+        return [String(l.nome || ''), ouTraco(l.gasto, dinheiro), ouTraco(l.cliquesAnuncio, inteiro), ouTraco(l.entradas, inteiro),
+          custoComVariacao(l), ouTraco(l.ficou7, pct), ouTraco(l.ficou15, pct), ouTraco(l.ficou30, pct),
+          ouTraco(l.cliquesLinks, inteiro), ouTraco(l.cliquesPor100, decimal(2)), ouTraco(l.custoPorClique, dinheiro)];
+      }))));
+    s.appendChild(el('p', 'anm-pot-nota', 'Quebra é o que falta para 100% em cada prazo. Custo por clique em oferta: custo por ' +
+      'entrada dividido pelos cliques em links esperados em 30 dias por entrada.'));
+    return s;
+  }
+
   // ── 3b. Sugestões da semana ────────────────────────────────────────────────
   // Nada é aplicado na Meta: são sugestões e listas para o dono subir à mão.
   // Catálogo fixo de listas por painel (mostrado em ordem alfabética pelo nome).
@@ -796,7 +827,7 @@
   function renderizar(alvo, resp, estado, recarregar, op) {
     soltar(estado);
     var d = resp.dados, raiz = novaRaiz(alvo);
-    por(raiz, cabecalho(resp, recarregar), resumo(d), prioridades(d), sugestoes(d, op || {}), anuncios(d, estado), seguidores(d, estado),
+    por(raiz, cabecalho(resp, recarregar), resumo(d), prioridades(d), indicadoresNichos(d), sugestoes(d, op || {}), anuncios(d, estado), seguidores(d, estado),
       paginas(d), posicoes(d), historico(d), semEntrega(d));
     if (estado.desenhar) {
       estado.desenhar();
