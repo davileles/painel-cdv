@@ -3,7 +3,12 @@
 // painel Tica Promos. Um código só: a diferença entre as duas telas vem dos
 // dados (meta, orçamento, seguidores, páginas...), nunca de regra fixa aqui.
 //
-//   AnunciosMeta.abrir(elemento, { painel: 'cdv' | 'tica', proxy: 'https://...' })
+//   AnunciosMeta.abrir(elemento, { painel: 'cdv' | 'tica', proxy: 'https://...',
+//                                  servidor: 'https://...' })
+//
+// `servidor` (opcional, só Tica) é a base do baileys-server: de lá vêm as
+// listas da seção "Sugestões da semana" (GET /grupos/membros/publicos). No CDV
+// as listas vêm do proxy (GET /anuncios/publico).
 //
 // Arquivo público: só código, nenhum número nem nome de anúncio. Todo texto que
 // vem dos dados entra por textContent. A chave/token é posta pelo wrapper de
@@ -110,6 +115,23 @@
     '.anm-meta{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--text)}',
     '.anm-meta-leg{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted);margin:0 0 14px}',
     '.anm-meta-leg i{display:block;height:14px;width:2px;background:var(--text)}',
+    '.anm-h3s{font-size:14.5px;font-weight:800;line-height:1.3;margin:20px 0 10px}',
+    '.anm-h2+.anm-explica+.anm-h3s{margin-top:0}',
+    '.anm-planos{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}',
+    '.anm-plano{background:var(--anm-card);border:1px solid var(--border);border-radius:12px;padding:16px;min-width:0}',
+    '.anm-plano-tit{font-size:15px;font-weight:800;line-height:1.3;margin:0 0 10px}',
+    '.anm-plano-lin{font-size:13px;margin:0 0 6px}.anm-plano-lin b{display:block;font-size:12px;font-weight:600;color:var(--muted)}',
+    '.anm-plano-mot{font-size:12.5px;color:var(--muted);margin:10px 0 0;padding-top:10px;border-top:1px solid var(--border)}',
+    '.anm-pubs{background:var(--anm-card);border:1px solid var(--border);border-radius:12px}',
+    '.anm-pub{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;padding:14px 16px}',
+    '.anm-pub+.anm-pub{border-top:1px solid var(--border)}',
+    '.anm-pub-txt{flex:1 1 260px;min-width:0}',
+    '.anm-pub-nome{font-size:14px;font-weight:700;margin:0}.anm-pub-tipo{font-size:12px;font-weight:600;color:var(--muted);margin-left:6px}',
+    '.anm-pub-uso{font-size:12.5px;color:var(--muted);margin:2px 0 0}',
+    '.anm-pub-acao{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;flex:0 1 auto;min-width:0}',
+    '.anm-pub-st{font-size:12.5px;font-weight:600}.anm-pub-st:empty{display:none}',
+    '.anm-pub-sem{font-size:12.5px;color:var(--muted);margin:0}',
+    '.anm-qual{margin:0 0 10px;max-width:80ch}.anm-qual-base{font-size:12.5px;color:var(--muted);margin:0 0 12px;max-width:80ch}',
     '@media(max-width:900px){.anm-resumo{grid-template-columns:repeat(2,minmax(0,1fr))}}',
     '@media(max-width:600px){.anm-item{padding:14px;column-gap:12px}.anm-item>.anm-mini{grid-row:auto}.anm-corpo{grid-column:1/-1}.anm-pers{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}.anm-kpi{padding:12px}.anm-kpi-val{font-size:18px}.anm-titulo{font-size:19px}.anm-caixa{padding:14px}.anm-resumo{gap:10px}}'
   ].join('\n');
@@ -277,6 +299,128 @@
     var ol = el('ol', 'anm-prios');
     ps.forEach(function (p) { ol.appendChild(por(el('li'), el('b', '', p.titulo), el('span', '', p.texto))); });
     return por(secao('O que fazer agora'), ol);
+  }
+
+  // ── 3b. Sugestões da semana ────────────────────────────────────────────────
+  // Nada é aplicado na Meta: são sugestões e listas para o dono subir à mão.
+  // Catálogo fixo de listas por painel (mostrado em ordem alfabética pelo nome).
+  var PUBLICOS = {
+    cdv: [
+      { id: 'ex-membros', nome: 'Ex-membros do Clube', tipo: 'e-mails' },
+      { id: 'grupos', nome: 'Quem está nos grupos do Clube', tipo: 'telefones' },
+      { id: 'membros', nome: 'Membros ativos do Clube', tipo: 'e-mails' }
+    ],
+    tica: [
+      { id: 'atuais', nome: 'Quem está nos grupos hoje', tipo: 'telefones' },
+      { id: 'fieis', nome: 'Quem está há 30 dias ou mais', tipo: 'telefones' },
+      { id: 'sairam', nome: 'Quem saiu dos grupos', tipo: 'telefones' }
+    ]
+  };
+  function hojeSP() { return new Date().toLocaleDateString('en-CA', { timeZone: FUSO }); }
+  function ouTraco(v, f) { return ehNum(v) ? f(v) : '—'; }
+
+  function botaoBaixar(url, arquivo) {
+    var caixa = el('div', 'anm-pub-acao'), b = el('button', 'anm-btn', 'Baixar lista'), st = el('span', 'anm-pub-st');
+    b.type = 'button';
+    st.setAttribute('role', 'status');
+    b.addEventListener('click', function () {
+      b.disabled = true; b.textContent = 'Baixando…';
+      st.textContent = ''; st.className = 'anm-pub-st';
+      function fim(msg, tom) {
+        b.disabled = false; b.textContent = 'Baixar lista';
+        st.textContent = msg; st.className = ('anm-pub-st ' + classeTom(tom)).trim();
+      }
+      window.fetch(url, { cache: 'no-store' }).then(function (r) {
+        if (!r.ok) {
+          return r.json().catch(function () { return null; }).then(function (j) {
+            fim((j && j.erro) || 'Não consegui baixar (HTTP ' + r.status + ').', 'vermelho');
+          });
+        }
+        return r.text().then(function (t) {
+          var n = t.split(/\r?\n/).filter(function (l) { return l.trim(); }).length - 1;
+          if (n <= 0) return fim('Lista vazia.', '');
+          var u = URL.createObjectURL(new Blob([t], { type: 'text/csv' })), a = el('a');
+          a.href = u; a.download = arquivo + '-' + hojeSP() + '.csv'; a.style.display = 'none';
+          document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(function () { URL.revokeObjectURL(u); }, 1000);
+          fim('Baixado: ' + inteiro(n) + ' ' + (n === 1 ? 'contato' : 'contatos') + '.', 'verde');
+        });
+      }).catch(function () { fim('Não consegui falar com o servidor.', 'vermelho'); });
+    });
+    return por(caixa, b, st);
+  }
+
+  function sugestoes(d, op) {
+    var painel = op.painel === 'tica' ? 'tica' : 'cdv';
+    var sem = d.semana && typeof d.semana === 'object' ? d.semana : null;
+    var quando = sem && /^\d{4}-\d{2}-\d{2}$/.test(String(sem.geradoEm || '')) ? 'Atualizadas em ' + diaCurto(numDia(sem.geradoEm)) + '. ' : '';
+    var s = secao('Sugestões da semana', sem
+      ? quando + 'Nada é aplicado na Meta: você decide e sobe à mão.'
+      : 'Ainda sem sugestões escritas. As listas abaixo já podem ser baixadas.');
+
+    // Novos anúncios para criar
+    var planos = sem ? lista(sem.planos) : [];
+    if (planos.length) {
+      s.appendChild(el('h3', 'anm-h3s', 'Novos anúncios para criar'));
+      var grade = el('div', 'anm-planos');
+      planos.forEach(function (p) {
+        if (!p) return;
+        var c = el('article', 'anm-plano');
+        if (p.titulo) c.appendChild(el('h4', 'anm-plano-tit', p.titulo));
+        [['Público', p.publico], ['Verba inicial', p.verba], ['Criativo', p.criativo], ['Gancho', p.gancho]].forEach(function (x) {
+          if (x[1]) c.appendChild(por(el('p', 'anm-plano-lin'), el('b', '', x[0]), String(x[1])));
+        });
+        if (p.motivo) c.appendChild(el('p', 'anm-plano-mot', p.motivo));
+        grade.appendChild(c);
+      });
+      s.appendChild(grade);
+    }
+
+    // Públicos para subir
+    s.appendChild(el('h3', 'anm-h3s', 'Públicos para subir'));
+    var usos = {};
+    (sem ? lista(sem.publicos) : []).forEach(function (u) { if (u && u.lista && u.uso) usos[u.lista] = String(u.uso); });
+    var caixa = el('div', 'anm-pubs');
+    PUBLICOS[painel].slice().sort(function (a, b) { return a.nome.localeCompare(b.nome, 'pt-BR'); }).forEach(function (pub) {
+      var linha = el('div', 'anm-pub'), txt = el('div', 'anm-pub-txt');
+      por(txt, por(el('p', 'anm-pub-nome', pub.nome), el('span', 'anm-pub-tipo', pub.tipo)),
+        el('p', 'anm-pub-uso', usos[pub.id] || 'Sem orientação escrita para esta semana.'));
+      linha.appendChild(txt);
+      var url = null;
+      if (painel === 'cdv') url = op.proxy + '/anuncios/publico?painel=cdv&lista=' + encodeURIComponent(pub.id);
+      else if (op.servidor) url = op.servidor + '/grupos/membros/publicos?lista=' + encodeURIComponent(pub.id);
+      linha.appendChild(url ? botaoBaixar(url, painel + '-' + pub.id) : el('p', 'anm-pub-sem', 'Lista indisponível nesta tela.'));
+      caixa.appendChild(linha);
+    });
+    s.appendChild(caixa);
+    s.appendChild(el('p', 'anm-explica', 'No Gerenciador: Públicos, Criar público, Público personalizado, Lista de clientes. A Meta embaralha os dados no envio.'));
+
+    // Qualidade do resultado
+    var q = sem && sem.qualidade && typeof sem.qualidade === 'object' ? sem.qualidade : null;
+    var pers = painel === 'cdv' && d.seguidores ? lista(d.seguidores.periodos) : [];
+    if (q || pers.length) {
+      s.appendChild(el('h3', 'anm-h3s', 'Qualidade do resultado'));
+      if (q && q.leitura) s.appendChild(el('p', 'anm-qual', q.leitura));
+      if (q && q.base) s.appendChild(el('p', 'anm-qual-base', q.base));
+      var linhas = q ? lista(q.linhas) : [];
+      if (painel === 'tica' && linhas.length) {
+        s.appendChild(por(el('div', 'anm-caixa'), tabela(
+          [{ rot: 'Conjunto' }, { rot: 'Entradas' }, { rot: 'Ficou 1 dia' }, { rot: 'Ficou 7 dias' }, { rot: 'Custo por entrada' }, { rot: 'Custo por quem ficou' }],
+          linhas.filter(Boolean).map(function (l) {
+            return [String(l.nome || '') + (l.parcial === true ? ' (parcial)' : ''), ouTraco(l.entradas, inteiro), ouTraco(l.ficou1, pct),
+              ouTraco(l.ficou7, pct), ouTraco(l.custoEntrada, dinheiro), ouTraco(l.custoFicou, dinheiro)];
+          }))));
+      }
+      if (painel === 'cdv' && pers.length) {
+        s.appendChild(por(el('div', 'anm-caixa'), tabela(
+          [{ rot: 'Período' }, { rot: 'Gasto' }, { rot: 'Seguidores a mais' }, { rot: 'Custo por seguidor' }],
+          pers.filter(Boolean).map(function (p) {
+            var custo = divide(p.gasto, p.saldo);
+            return [p.nome, ouTraco(p.gasto, dinheiro), ouTraco(p.saldo, comSinal), custo === null ? '—' : dinheiro(custo)];
+          }))));
+      }
+    }
+    return s;
   }
 
   // ── 4. Anúncio por anúncio ─────────────────────────────────────────────────
@@ -567,10 +711,10 @@
     if (estado.aoRedim) { window.removeEventListener('resize', estado.aoRedim); estado.aoRedim = null; }
     estado.desenhar = null;
   }
-  function renderizar(alvo, resp, estado, recarregar) {
+  function renderizar(alvo, resp, estado, recarregar, op) {
     soltar(estado);
     var d = resp.dados, raiz = novaRaiz(alvo);
-    por(raiz, cabecalho(resp, recarregar), resumo(d), prioridades(d), anuncios(d, estado), seguidores(d, estado),
+    por(raiz, cabecalho(resp, recarregar), resumo(d), prioridades(d), sugestoes(d, op || {}), anuncios(d, estado), seguidores(d, estado),
       paginas(d), posicoes(d), historico(d), semEntrega(d));
     if (estado.desenhar) {
       estado.desenhar();
@@ -627,7 +771,7 @@
         if (!r.ok || !j || !j.ok || !j.dados) {
           return falhou(r.status, (j && j.erro) || 'Não consegui carregar os anúncios (HTTP ' + r.status + ').');
         }
-        try { renderizar(alvo, j, estado, recarregar); estado.pronto = true; }
+        try { renderizar(alvo, j, estado, recarregar, op); estado.pronto = true; }
         catch (e) {
           console.error('[anuncios]', e);
           falhou(0, 'Os dados dos anúncios vieram num formato que a tela não entende.');

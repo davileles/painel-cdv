@@ -19,6 +19,18 @@
 //     Fontes (repo privado): anuncios/historico-diario.json (gravado pela
 //     rotina diária; ausente = dias: []), anuncios/mapa.json (ausente =
 //     conjuntos: {}) e anuncios-meta.json (nomes).
+//   GET /anuncios/publico?painel=cdv&lista=membros|ex-membros|grupos
+//                                  X-CDV-Op. CSV de uma coluna para subir como
+//                                  público personalizado na Meta: membros e
+//                                  ex-membros (email, de membros.json) ou quem
+//                                  está nos grupos do Clube (phone, sem nossas
+//                                  contas nem administradores). Só painel=cdv:
+//                                  as listas da Tica vêm do baileys-server
+//                                  (GET /grupos/membros/publicos). Nunca registra
+//                                  e-mail nem telefone em log.
+//
+// A seção "Sugestões da semana" da tela lê `semana` de cada painel em
+// anuncios-meta.json (escrito pela rotina de dados/anuncios/ROTINA.md).
 //
 // Cada painel recebe só a parte dele: o outro nunca vai na resposta.
 
@@ -29,9 +41,11 @@ const ARQUIVO_DIARIO = 'anuncios/historico-diario.json';
 const ARQUIVO_MAPA = 'anuncios/mapa.json';
 const ARQUIVO_UI = path.join(__dirname, 'anuncios-ui.js');
 const PAINEIS = ['cdv', 'tica'];
+const LISTAS_CDV = ['ex-membros', 'grupos', 'membros'];
+const FUSO_MS = -3 * 3600 * 1000;   // America/Sao_Paulo, -03:00 fixo
 const TTL_MS = 60 * 1000;
 
-function registrar(app, { ghGetJson, opAutorizado, tenantDaReq }) {
+function registrar(app, { ghGetJson, opAutorizado, tenantDaReq, coletarGruposCdv }) {
   let cache = null;   // { em, data }
 
   async function lerArquivo() {
@@ -130,6 +144,68 @@ function registrar(app, { ghGetJson, opAutorizado, tenantDaReq }) {
     } catch (e) {
       console.error('[anuncios/diario]', e.message);
       res.status(503).json({ ok: false, erro: 'Os dados dos anúncios não estão disponíveis agora. Tente de novo em instantes.' });
+    }
+  });
+
+  // ── Públicos para subir na Meta (CSV) ──────────────────────────────────────
+  function emailLimpo(v) { return String(v || '').toLowerCase().replace(/\s+/g, ''); }
+
+  async function listaEmails(lista) {
+    const { data } = await ghGetJson('membros.json', null);
+    const membros = data && Array.isArray(data.membros) ? data.membros : null;
+    if (!membros) throw new Error('membros.json ausente ou fora do formato');
+    const ativos = new Set();
+    const outros = new Set();
+    for (const m of membros) {
+      if (!m) continue;
+      const e = emailLimpo(m.email);
+      if (!e.includes('@')) continue;
+      if (m.status === 'ativo') ativos.add(e); else outros.add(e);
+    }
+    if (lista === 'membros') return [...ativos];
+    return [...outros].filter(e => !ativos.has(e));
+  }
+
+  async function listaTelefones() {
+    if (typeof coletarGruposCdv !== 'function') throw new Error('coletarGruposCdv indisponível');
+    const bruto = await coletarGruposCdv(false);
+    const casa = new Set((bruto && bruto.contas) || []);
+    const tels = new Set();
+    for (const g of ((bruto && bruto.grupos) || [])) {
+      for (const m of (g.membros || [])) {
+        if (!m || m.conta || m.admin) continue;
+        const t = String(m.telefone || '').replace(/\D/g, '');
+        if (!t || casa.has(t)) continue;
+        tels.add(t);
+      }
+    }
+    return [...tels];
+  }
+
+  app.get('/anuncios/publico', async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    const painel = String(req.query.painel || '');
+    const lista = String(req.query.lista || '');
+    if (painel !== 'cdv') {
+      return res.status(400).json({ ok: false, erro: 'Só painel=cdv. As listas da Tica vêm do servidor do WhatsApp (GET /grupos/membros/publicos).' });
+    }
+    if (!opAutorizado(req, res)) return;
+    if (!LISTAS_CDV.includes(lista)) {
+      return res.status(400).json({ ok: false, erro: 'lista inválida (use ' + LISTAS_CDV.join(', ') + ')' });
+    }
+    try {
+      const valores = lista === 'grupos' ? await listaTelefones() : await listaEmails(lista);
+      valores.sort();
+      const cab = lista === 'grupos' ? 'phone' : 'email';
+      const dia = new Date(Date.now() + FUSO_MS).toISOString().slice(0, 10);
+      res.set('Content-Type', 'text/csv; charset=utf-8');
+      res.set('Content-Disposition', `attachment; filename="cdv-${lista}-${dia}.csv"`);
+      res.set('X-Total', String(valores.length));
+      res.set('Access-Control-Expose-Headers', 'X-Total, Content-Disposition');
+      res.send([cab].concat(valores).join('\n') + '\n');
+    } catch (e) {
+      console.error('[anuncios/publico]', e.message);
+      res.status(503).json({ ok: false, erro: 'A lista não está disponível agora. Tente de novo em instantes.' });
     }
   });
 }

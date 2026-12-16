@@ -9311,7 +9311,7 @@ require('./redes-conteudo').registrar(app, { fetch, ghHeaders, opAutorizado });
 // ── Anúncios da Meta (anuncios.js + anuncios-ui.js, desde 15/12/2026) ──
 // Aba Anúncios do Gestor CDV (X-CDV-Op) e do Tica Promos (X-TSP-Token): tela única servida
 // daqui; dados em anuncios-meta.json no repo privado (o Claude grava, sem coleta automática).
-require('./anuncios').registrar(app, { ghGetJson, opAutorizado, tenantDaReq: tenantDaReqGg });
+require('./anuncios').registrar(app, { ghGetJson, opAutorizado, tenantDaReq: tenantDaReqGg, coletarGruposCdv });
 
 // Merge de cadastro reaprovado. O formulario e a fonte mais recente, mas so
 // sobrescreve campo que veio preenchido — o resto do registro fica intacto.
