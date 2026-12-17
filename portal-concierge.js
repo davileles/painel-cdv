@@ -55,11 +55,14 @@ function pontosUsados(r) {
   return { pontos: parseValorBR(r.valorMilhas), programa: r.programaMilhas || '' };
 }
 
-// Desconto de uma reserva em dinheiro: valor normal (sem o beneficio) − valor pago. 0 = nao informado.
+// Desconto de uma reserva em dinheiro: valor normal (sem o beneficio) − valor pago. Vazio = nao informado;
+// valor pago 0 informado conta (ex.: reserva paga com voucher).
 function descontoDinheiro(r) {
   const normal = parseValorBR(r.valorNormal);
-  const pago = parseValorBR(r.tipoEmissao === 'dinheiro_acumulo' ? r.valorAcumulo : r.valorDinheiro);
-  return (normal && pago && normal > pago) ? normal - pago : 0;
+  const bruto = r.tipoEmissao === 'dinheiro_acumulo' ? r.valorAcumulo : r.valorDinheiro;
+  const informado = String(bruto == null ? '' : bruto).trim() !== '';
+  const pago = parseValorBR(bruto) || 0;
+  return (normal && informado && normal > pago) ? normal - pago : 0;
 }
 
 // Mesma conta do painel; devolve so o valor (0 = sem economia calculavel).
