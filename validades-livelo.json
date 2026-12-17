@@ -1,5 +1,5 @@
 {
-  "coletadoEm": "2026-12-17T01:41:04.989Z",
+  "coletadoEm": "2026-12-17T09:03:55.323Z",
   "items": {
     "adcos": {
       "id": "SPA",
@@ -12,6 +12,30 @@
       "parityClub": 7,
       "parityBau": 1,
       "campanha": "PROMOTION_CLUB"
+    },
+    "americantourister": {
+      "id": "AMN",
+      "nome": "American Tourister",
+      "categorias": null,
+      "legalTerms": "Campanha válida de 17 a 20/12/2026. Ganhe 8 pontos a cada real gasto, exclusivo para assinantes do Clube Livelo e 6 pontos por real demais clientes. Utilize o cupom LIVELO. Consulte o regulamento.",
+      "dateStart": "2026-12-17",
+      "dateEnd": "2026-12-20",
+      "parity": 6,
+      "parityClub": 8,
+      "parityBau": 2,
+      "campanha": "PROMOTION_CLUB"
+    },
+    "aramis": {
+      "id": "ARA",
+      "nome": "Aramis",
+      "categorias": null,
+      "legalTerms": "Campanha válida de 17 a 20/12/2026. Ganhe 08 pontos a cada real gasto. Utilize o cupom LIVELO. Consulte o regulamento",
+      "dateStart": "2026-12-17",
+      "dateEnd": "2026-12-20",
+      "parity": 8,
+      "parityClub": 8,
+      "parityBau": 1,
+      "campanha": "PROMOTION"
     },
     "assinaturacoffeemais": {
       "id": "ASS",
@@ -29,13 +53,25 @@
       "id": "ASC",
       "nome": "Assist Card Seguro-Viagem",
       "categorias": null,
-      "legalTerms": "Campanha válida em 16/12/2026. Ganhe 13 pontos a cada real gasto na contratação do seguro viagem. Consulte o regulamento.",
-      "dateStart": "2026-12-16",
-      "dateEnd": "2026-12-16",
+      "legalTerms": "Campanha válida de 17 a 20/12/2026. Ganhe 13 pontos a cada real gasto na contratação do seguro viagem. Consulte o regulamento.",
+      "dateStart": "2026-12-17",
+      "dateEnd": "2026-12-20",
       "parity": 13,
       "parityClub": 13,
       "parityBau": 10,
       "campanha": "PROMOTION"
+    },
+    "avis": {
+      "id": "VNT",
+      "nome": "Avis",
+      "categorias": null,
+      "legalTerms": "Campanha válida de 17 a 20/12/2026. 30 pontos por dólar gasto para assinantes Clube Livelo e 20 pontos por dólar para demais clientes. Válido apenas reservas nos EUA, com retiradas até 31/01/2027. Consulte condições, imagem ilustrativa.",
+      "dateStart": "2026-12-17",
+      "dateEnd": "2026-12-20",
+      "parity": 20,
+      "parityClub": 30,
+      "parityBau": 5,
+      "campanha": "PROMOTION_CLUB"
     },
     "avon": {
       "id": "AVN",
@@ -61,27 +97,15 @@
       "parityBau": 2,
       "campanha": "PROMOTION"
     },
-    "beep": {
-      "id": "BEP",
-      "nome": "Beep",
-      "categorias": null,
-      "legalTerms": "Campanha válida de 15 a 16/12/2026. Ganhe 7 pontos a cada real gasto, exclusivo para assinantes do Clube Livelo e 6 pontos por real demais clientes. Consulte o regulamento.",
-      "dateStart": "2026-12-15",
-      "dateEnd": "2026-12-16",
-      "parity": 6,
-      "parityClub": 7,
-      "parityBau": 1,
-      "campanha": "PROMOTION_CLUB"
-    },
     "belezanaweb": {
       "id": "BLZ",
       "nome": "Beleza na web",
       "categorias": null,
-      "legalTerms": "Campanha válida em 16/12/2026. Ganhe 8 pontos por real gasto em produtos das marcas O Boticário, Eudora, Truss, Quem Disse Berenice, Oui e Vult e 2 pontos por real nos demais itens, válido para vendidos e entregues por Beleza na Web. Consulte o regulamento.",
-      "dateStart": "2026-12-16",
-      "dateEnd": "2026-12-16",
-      "parity": 8,
-      "parityClub": 8,
+      "legalTerms": "Campanha válida em 17/12/2026. Ganhe 10 pontos por real gasto em produtos da marca Weleda e 2 pontos por real nos demais produtos, válido para vendidos e entregues por Beleza na Web. Consulte o regulamento.",
+      "dateStart": "2026-12-17",
+      "dateEnd": "2026-12-17",
+      "parity": 10,
+      "parityClub": 10,
       "parityBau": 2,
       "campanha": "PROMOTION"
     },
@@ -121,6 +145,18 @@
       "parityBau": 1,
       "campanha": "PROMOTION"
     },
+    "budget": {
+      "id": "VBU",
+      "nome": "Budget",
+      "categorias": null,
+      "legalTerms": "Campanha válida de 17 a 20/12/2026. 30 pontos por dólar gasto para assinantes Clube Livelo e 20 pontos por dólar para demais clientes. Válido apenas reservas nos EUA, com retiradas até 31/01/2027. Consulte condições, imagem ilustrativa.",
+      "dateStart": "2026-12-17",
+      "dateEnd": "2026-12-20",
+      "parity": 20,
+      "parityClub": 30,
+      "parityBau": 5,
+      "campanha": "PROMOTION_CLUB"
+    },
     "buser": {
       "id": "BSR",
       "nome": "Buser",
@@ -149,12 +185,24 @@
       "id": "CRM",
       "nome": "Carrefour Mercado",
       "categorias": null,
-      "legalTerms": "Campanha válida de 13 a 16/12/2026. Ganhe 3 pontos por real gasto. Utilize o cupom LIVELO. Consulte o regulamento.",
-      "dateStart": "2026-12-13",
-      "dateEnd": "2026-12-16",
-      "parity": 3,
-      "parityClub": 3,
+      "legalTerms": "Campanha válida em 17/12/2026. Ganhe 8 pontos por real gasto em produtos da categoria de drogaria e 1 ponto por real para demais produtos. Utilize o cupom LIVELO. Não é válido para medicamentos. Consulte o regulamento.",
+      "dateStart": "2026-12-17",
+      "dateEnd": "2026-12-17",
+      "parity": 8,
+      "parityClub": 8,
       "parityBau": 1,
+      "campanha": "PROMOTION"
+    },
+    "centauro": {
+      "id": "CEN",
+      "nome": "Centauro",
+      "categorias": null,
+      "legalTerms": "Campanha válida de 17 a 18/12/2026. Ganhe 9 pontos por real gasto em produtos selecionados e 2 pontos por real nos demais itens. Consulte o regulamento.",
+      "dateStart": "2026-12-17",
+      "dateEnd": "2026-12-18",
+      "parity": 9,
+      "parityClub": 9,
+      "parityBau": 2,
       "campanha": "PROMOTION"
     },
     "ciclicseguroviagem": {
@@ -289,6 +337,30 @@
       "parityBau": 2,
       "campanha": "PROMOTION_ONLY_CLUB"
     },
+    "farmaciasapp": {
+      "id": "NCC",
+      "nome": "Farmacias App",
+      "categorias": null,
+      "legalTerms": "Campanha válida em 17/12/2026. Ganhe 12 pontos por real gasto exclusivo para assinantes Clube Livelo e 10 pontos por real para demais clientes mediante o uso do cupom LIVELO. Não é válido para medicamentos. Elegível a pontuação compras de até R$1.000 reais por CPF e quantidade máxima de 3 (três) unidades de um mesmo produto por transação. Consulte o regulamento.",
+      "dateStart": "2026-12-17",
+      "dateEnd": "2026-12-17",
+      "parity": 10,
+      "parityClub": 12,
+      "parityBau": 1,
+      "campanha": "PROMOTION_CLUB"
+    },
+    "farmaciapaguemenos": {
+      "id": "PAG",
+      "nome": "Farmácia Pague Menos",
+      "categorias": null,
+      "legalTerms": "Campanha válida de 17 a 20/12/2026. Ganhe 3 pontos por real gasto exclusivo para assinantes Clube Livelo e 1 ponto por real para demais clientes. Não é válido para medicamentos. Consulte o regulamento.",
+      "dateStart": "2026-12-17",
+      "dateEnd": "2026-12-20",
+      "parity": 1,
+      "parityClub": 3,
+      "parityBau": 1,
+      "campanha": "PROMOTION_ONLY_CLUB"
+    },
     "fastshop": {
       "id": "FST",
       "nome": "Fast Shop",
@@ -341,13 +413,13 @@
       "id": "HRH",
       "nome": "HERO SEGURO VIAGEM",
       "categorias": null,
-      "legalTerms": "Campanha válida de 04 a 16/12/2026. Ganhe 18 pontos a cada real gasto na contratação do seguro viagem. Consulte o regulamento.",
-      "dateStart": "2026-12-04",
-      "dateEnd": "2026-12-16",
+      "legalTerms": "Campanha válida de 17 a 20/12/2026. Ganhe 20 pontos a cada real gasto, exclusivo para assinantes do Clube Livelo e 18 pontos por real demais clientes na contratação do seguro viagem. Consulte o regulamento.",
+      "dateStart": "2026-12-17",
+      "dateEnd": "2026-12-20",
       "parity": 18,
-      "parityClub": 18,
+      "parityClub": 20,
       "parityBau": 6,
-      "campanha": "PROMOTION"
+      "campanha": "PROMOTION_CLUB"
     },
     "hertz": {
       "id": "SGV",
@@ -409,6 +481,18 @@
       "parityBau": 1,
       "campanha": "PROMOTION_CLUB"
     },
+    "ligavitoriasegurodeviagem": {
+      "id": "LSG",
+      "nome": "Liga Vitória - Seguro de Viagem",
+      "categorias": null,
+      "legalTerms": "Campanha válida de 17 a 20/12/2026. Ganhe 10 pontos a cada real gasto na contratação do seguro viagem. Consulte o regulamento.",
+      "dateStart": "2026-12-17",
+      "dateEnd": "2026-12-20",
+      "parity": 10,
+      "parityClub": 10,
+      "parityBau": 1,
+      "campanha": "PROMOTION"
+    },
     "localiza": {
       "id": "LCR",
       "nome": "Localiza",
@@ -433,30 +517,6 @@
       "parityBau": 5,
       "campanha": "PROMOTION"
     },
-    "lojadomecanico": {
-      "id": "LMC",
-      "nome": "Loja do Mecânico",
-      "categorias": null,
-      "legalTerms": "Campanha válida de 15 a 16/12/2026. Ganhe 8 pontos a cada real gasto, exclusivo para primeira compra e 1 ponto por real demais compras. Consulte o regulamento.",
-      "dateStart": "2026-12-15",
-      "dateEnd": "2026-12-16",
-      "parity": 8,
-      "parityClub": 8,
-      "parityBau": 1,
-      "campanha": "PROMOTION"
-    },
-    "mistral": {
-      "id": "MIS",
-      "nome": "Mistral",
-      "categorias": null,
-      "legalTerms": "Campanha válida de 14 a 16/12/2026. Ganhe 10 pontos a cada real gasto, exclusivo para assinantes do Clube Livelo em produtos selecionados e 3 pontos por real demais clientes e itens, exceto taças e decanters. Consulte o regulamento.",
-      "dateStart": "2026-12-14",
-      "dateEnd": "2026-12-16",
-      "parity": 3,
-      "parityClub": 10,
-      "parityBau": 1,
-      "campanha": "PROMOTION_CLUB"
-    },
     "mondaine": {
       "id": "MDN",
       "nome": "Mondaine",
@@ -467,6 +527,18 @@
       "parity": 8,
       "parityClub": 10,
       "parityBau": 2,
+      "campanha": "PROMOTION_CLUB"
+    },
+    "morana": {
+      "id": "MRN",
+      "nome": "Morana",
+      "categorias": null,
+      "legalTerms": "Campanha válida de 17 a 20/12/2026. Ganhe 11 pontos a cada real gasto, exclusivo para assinantes do Clube Livelo e 8 pontos por real demais clientes. Utilize o cupom LIVELO. Consulte o regulamento.",
+      "dateStart": "2026-12-17",
+      "dateEnd": "2026-12-20",
+      "parity": 8,
+      "parityClub": 11,
+      "parityBau": 3,
       "campanha": "PROMOTION_CLUB"
     },
     "movida": {
@@ -481,28 +553,28 @@
       "parityBau": 2,
       "campanha": "PROMOTION"
     },
+    "myconconsorciodigital": {
+      "id": "MYC",
+      "nome": "Mycon Consórcio Digital",
+      "categorias": null,
+      "legalTerms": "Campanha válida de 17 a 20/12/2026. Ganhe 40 pontos a cada real gasto. Quantidade de pontos Livelo considerando valor gasto somente na primeira parcela do consórcio e do plano. Consulte o regulamento.",
+      "dateStart": "2026-12-17",
+      "dateEnd": "2026-12-20",
+      "parity": 40,
+      "parityClub": 40,
+      "parityBau": 32,
+      "campanha": "PROMOTION"
+    },
     "nespresso": {
       "id": "NES",
       "nome": "Nespresso",
       "categorias": null,
-      "legalTerms": "Campanha válida de 14 a 16/12/2026. Ganhe 5 pontos a cada real gasto em máquinas da linha Vertuo e 4 pontos por real nas máquinas da linha Original. Campanha válida apenas para máquinas, demais produtos não são elegíveis ao acúmulo. Utilize o cupom LIVELO. Consulte o regulamento.",
-      "dateStart": "2026-12-14",
-      "dateEnd": "2026-12-16",
-      "parity": 5,
-      "parityClub": 5,
+      "legalTerms": "Campanha válida de 17 a 20/12/2026. Ganhe 3 pontos a cada real gasto em máquinas da linha Vertuo e 2 pontos por real nas máquinas da linha Original. Campanha válida apenas para máquinas, demais produtos não são elegíveis ao acúmulo. Utilize o cupom LIVELO. Consulte o regulamento.",
+      "dateStart": "2026-12-17",
+      "dateEnd": "2026-12-22",
+      "parity": 3,
+      "parityClub": 3,
       "parityBau": 1,
-      "campanha": "PROMOTION"
-    },
-    "nike": {
-      "id": "NIK",
-      "nome": "Nike",
-      "categorias": null,
-      "legalTerms": "Campanha válida de 14 a 16/12/2026. Ganhe 5 pontos por real gasto em compras acima de R$799 e 2 pontos por real nas demais compras. Utilize o cupom LIVELO. Consulte o regulamento.",
-      "dateStart": "2026-12-14",
-      "dateEnd": "2026-12-16",
-      "parity": 5,
-      "parityClub": 5,
-      "parityBau": 2,
       "campanha": "PROMOTION"
     },
     "boticario": {
@@ -529,16 +601,16 @@
       "parityBau": 3,
       "campanha": "PROMOTION_ONLY_CLUB"
     },
-    "petlove": {
-      "id": "PLV",
-      "nome": "Petlove",
+    "olx": {
+      "id": "OLX",
+      "nome": "OLX",
       "categorias": null,
-      "legalTerms": "Campanha válida em 16/12/2026. Ganhe 8 pontos por real gasto em produtos selecionados True e Liva, e 2 pontos por real nos demais itens. Exceto para compras rePet, com recorrência, assinantes Petlove, e Clube de Descontos Petlove. Consulte o regulamento.",
-      "dateStart": "2026-12-16",
-      "dateEnd": "2026-12-16",
-      "parity": 8,
-      "parityClub": 8,
-      "parityBau": 2,
+      "legalTerms": "Campanha válida em 17/12/2026. Ganhe 2 pontos por real gasto na categoria de games e 1 ponto por real nos demais produtos. Válido somente para produtos elegíveis com Garantia da OLX e Entrega OLX. Categorias de Imóveis, Autos e Serviços não são elegíveis para essa campanha. Imagem ilustrativa. Consulte o regulamento.",
+      "dateStart": "2026-12-17",
+      "dateEnd": "2026-12-17",
+      "parity": 2,
+      "parityClub": 2,
+      "parityBau": 1,
       "campanha": "PROMOTION"
     },
     "petlovesaude": {
@@ -565,6 +637,18 @@
       "parityBau": 1,
       "campanha": "PROMOTION"
     },
+    "puket": {
+      "id": "PKT",
+      "nome": "Puket",
+      "categorias": null,
+      "legalTerms": "Campanha válida de 17 a 18/12/2026. Ganhe 4 pontos a cada real gatso, exclusivo para assinantes do Clube Livelo e 3 pontos por real demais clientes. Utilize o cupom LIVELO. Consulte o regulamento.",
+      "dateStart": "2026-12-17",
+      "dateEnd": "2026-12-18",
+      "parity": 3,
+      "parityClub": 4,
+      "parityBau": 1,
+      "campanha": "PROMOTION_CLUB"
+    },
     "quemdisseberenice": {
       "id": "QDB",
       "nome": "Quem Disse, Berenice?",
@@ -576,18 +660,6 @@
       "parityClub": 6,
       "parityBau": 3,
       "campanha": "PROMOTION_ONLY_CLUB"
-    },
-    "renner": {
-      "id": "RNN",
-      "nome": "Renner",
-      "categorias": null,
-      "legalTerms": "Campanha válida de 14 a 16/12/2026. Ganhe 12 pontos por real gasto em produtos Jean Paul Gaultier e 2 pontos por real nos demais produtos. Consulte o regulamento.",
-      "dateStart": "2026-12-14",
-      "dateEnd": "2026-12-16",
-      "parity": 12,
-      "parityClub": 12,
-      "parityBau": 2,
-      "campanha": "PROMOTION"
     },
     "rentcars": {
       "id": "RTC",
@@ -605,12 +677,24 @@
       "id": "RCH",
       "nome": "Riachuelo",
       "categorias": null,
-      "legalTerms": "Campanha válida em 16/12/2026. Ganhe 5 pontos por real gasto. Utilize o cupom LIVELO. Exceto categorias de eletrônicos, eletroportáteis, beleza e produtos que não são vendidos e entregues por Riachuelo. Consulte o regulamento.",
-      "dateStart": "2026-12-16",
-      "dateEnd": "2026-12-16",
-      "parity": 5,
-      "parityClub": 5,
+      "legalTerms": "Campanha válida de 17 a 18/12/2026. Ganhe 8 pontos por real gasto em produtos selecionados e 3 pontos por real nos demais itens. Utilize o cupom LIVELO. Exceto categorias de eletrônicos, eletroportáteis, beleza e produtos que não são vendidos e entregues por Riachuelo. Consulte o regulamento.",
+      "dateStart": "2026-12-17",
+      "dateEnd": "2026-12-18",
+      "parity": 8,
+      "parityClub": 8,
       "parityBau": 3,
+      "campanha": "PROMOTION"
+    },
+    "samsclub": {
+      "id": "WMB",
+      "nome": "Sam's Club",
+      "categorias": null,
+      "legalTerms": "Campanha válida de 17 a 23/12/2026. Ganhe 84 pontos por real sob o valor da anuidade ao se tornar sócio Sam's Club do plano Club, válido apenas na primeira adesão, mediante a compra de no mínimo R$300 em até 30 dias após adesão, em loja física, site e app ou 14 pontos por real sob a adesão do plano Plus mediante a compra de no mínimo R$100 em até 30 dias após adesão. Ganhe 50% OFF em todos os p...",
+      "dateStart": "2026-12-17",
+      "dateEnd": "2026-12-23",
+      "parity": 84,
+      "parityClub": 84,
+      "parityBau": 14,
       "campanha": "PROMOTION"
     },
     "samsonite": {
@@ -624,6 +708,18 @@
       "parityClub": 8,
       "parityBau": 2,
       "campanha": "PROMOTION_ONLY_CLUB"
+    },
+    "seculus": {
+      "id": "SCL",
+      "nome": "Seculus",
+      "categorias": null,
+      "legalTerms": "Campanha válida em 17/12/2026. Ganhe 8 pontos a cada real gasto, exclusivo para assinantes do Clube Livelo em produtos, selecionados; 5 pontos por real demais clientes na lista selecionada e 2 pontos por real demais itens. Consulte o regulamento.",
+      "dateStart": "2026-12-17",
+      "dateEnd": "2026-12-17",
+      "parity": 5,
+      "parityClub": 8,
+      "parityBau": 2,
+      "campanha": "PROMOTION_CLUB"
     },
     "sephora": {
       "id": "SPR",
@@ -665,13 +761,25 @@
       "id": "SUL",
       "nome": "SulAmérica Seguro Viagem",
       "categorias": null,
-      "legalTerms": "Campanha válida de 01 a 16/12/2026. Ganhe 20 pontos a cada real gasto, exclusivo para assinantes do Clube Livelo e 18 pontos por real demais clientes na contratação do seguro viagem. Consulte o regulamento.",
-      "dateStart": "2026-12-01",
-      "dateEnd": "2026-12-16",
+      "legalTerms": "Campanha válida de 17 a 20/12/2026. Ganhe 20 pontos a cada real gasto, exclusivo para assinantes do Clube Livelo e 18 pontos por real demais clientes na contratação do seguro viagem. Consulte o regulamento.",
+      "dateStart": "2026-12-17",
+      "dateEnd": "2026-12-20",
       "parity": 18,
       "parityClub": 20,
       "parityBau": 10,
       "campanha": "PROMOTION_CLUB"
+    },
+    "telhanorte": {
+      "id": "TLN",
+      "nome": "Telhanorte",
+      "categorias": null,
+      "legalTerms": "Campanha válida de 17 a 20/12/2026. Ganhe 3 pontos por real gasto exclusivo para assinantes Clube Livelo e 1 ponto por real para demais clientes. Utilize o cupom LIVELO. Consulte o regulamento.",
+      "dateStart": "2026-12-17",
+      "dateEnd": "2026-12-20",
+      "parity": 1,
+      "parityClub": 3,
+      "parityBau": 1,
+      "campanha": "PROMOTION_ONLY_CLUB"
     },
     "tokiomarineseguros": {
       "id": "TOM",
@@ -713,11 +821,11 @@
       "id": "AST",
       "nome": "Universal Assistance – Seguro Viagem",
       "categorias": null,
-      "legalTerms": "Campanha válida de 03 a 16/12/2026. Ganhe 12 pontos a cada real gasto na contratação do seguro viagem. Consulte o regulamento.",
-      "dateStart": "2026-12-03",
-      "dateEnd": "2026-12-16",
-      "parity": 12,
-      "parityClub": 12,
+      "legalTerms": "Campanha válida de 17 a 20/12/2026. Ganhe 13 pontos a cada real gasto na contratação do seguro viagem. Consulte o regulamento.",
+      "dateStart": "2026-12-17",
+      "dateEnd": "2026-12-20",
+      "parity": 13,
+      "parityClub": 13,
       "parityBau": 6,
       "campanha": "PROMOTION"
     },
