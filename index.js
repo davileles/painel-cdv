@@ -5531,6 +5531,20 @@ async function coletarGruposCdv(forcar) {
   })().finally(() => { _gruposBrutosEmVoo = null; });
   return _gruposBrutosEmVoo;
 }
+// Leitura rápida para telas (17/12/2026): reler cada grupo no baileys leva 30 a
+// 45 s, e a visão Entradas e retiradas ficava parada esse tempo sempre que o
+// cache de 10 min vencia. Aqui a tela abre na hora com a última leitura (até 6 h)
+// e a releitura corre em segundo plano. Auditoria e remoção NÃO usam isto.
+async function coletarGruposCdvRapido() {
+  const b = _gruposBrutos;
+  const idade = b ? Date.now() - b.em : Infinity;
+  if (b && idade < 10 * 60 * 1000) return { bruto: b, atualizando: false };
+  if (b && idade <= 6 * 3600 * 1000) {
+    coletarGruposCdv(true).catch(e => console.warn('[grupos] releitura em segundo plano:', e.message));
+    return { bruto: b, atualizando: true };
+  }
+  return { bruto: await coletarGruposCdv(false), atualizando: false };
+}
 // Lista leve dos grupos do CDV (nome + jid) para a tela de regras.
 let _gruposListaCache = null;
 async function listaGruposCdv() {
@@ -5660,8 +5674,11 @@ setTimeout(() => { clientesConciergeComAcompanhantes().catch(() => {}); }, 90 * 
 // Insumos da conferência dos grupos (grupos lidos no baileys, Hubla, exceções,
 // ajustes, concierge e Balcão). Usados por montarAuditoriaGrupos e, desde
 // 17/12/2026, pela visão Entradas e retiradas (GET /hubla/entradas-retiradas).
-async function insumosAuditoriaGrupos({ forcar = false } = {}) {
-  const bruto = await coletarGruposCdv(forcar);
+// Com `rapido` (só telas), aceita a última leitura dos grupos (coletarGruposCdvRapido).
+async function insumosAuditoriaGrupos({ forcar = false, rapido = false } = {}) {
+  let bruto, atualizando = false;
+  if (rapido && !forcar) ({ bruto, atualizando } = await coletarGruposCdvRapido());
+  else bruto = await coletarGruposCdv(forcar);
   const [{ data: hubla }, exc, { data: rem }] = await Promise.all([ghGetJson(hublaAss.ARQUIVO_HUBLA_ASSINATURAS, {}), lerExcecoesPainel(),
     ghGetJson('grupos-remocao.json', null)]);
   // Clientes do concierge + acompanhantes do grupo de cada um (mesma validade).
@@ -5677,7 +5694,7 @@ async function insumosAuditoriaGrupos({ forcar = false } = {}) {
       liberados: new Set(chavesExcecao(hubla, (exc.excecoes || []).filter(x => x && x.balcaoSemVerificacao)).keys()) },
       await BALCAO.dadosAuditoria());
   } catch (e) { console.warn('[balcao] auditoria sem verificação:', e.message); }
-  return { bruto, hubla, exc, clientes, excecoes, balcao, telefonesExtras: ajusteTelefones(exc.ajustes) };
+  return { bruto, hubla, exc, clientes, excecoes, balcao, telefonesExtras: ajusteTelefones(exc.ajustes), atualizando };
 }
 async function montarAuditoriaGrupos({ forcar = false, gruposRegras, tempos } = {}) {
   const ins = await insumosAuditoriaGrupos({ forcar });
@@ -6003,7 +6020,7 @@ app.get('/hubla/entradas-retiradas', async (req, res) => {
   try {
     // Inclusão (baileys) em paralelo com a leitura dos grupos; falha não derruba.
     const pInclusao = lerInclusaoBaileys().then(d => ({ d }), e => ({ erro: e.message }));
-    const ins = await insumosAuditoriaGrupos({ forcar });
+    const ins = await insumosAuditoriaGrupos({ forcar, rapido: true });
     const regras = hublaAss.gruposAcesso();
     const estados = await jidsGruposEstado(ins.bruto.grupos);
     const agora = Date.now();
@@ -6063,6 +6080,7 @@ app.get('/hubla/entradas-retiradas', async (req, res) => {
     }
     res.json(Object.assign({ ok: true }, er, {
       geradoEm: new Date(agora).toISOString(), gruposLidosEm: new Date(ins.bruto.em).toISOString(),
+      gruposAtualizando: !!ins.atualizando,
       hublaAtualizadoEm: (ins.hubla && ins.hubla.atualizadoEm) || null,
       parametros: { dias, vencer, removidosDias, forcar, gruposEstado: estados.fonte },
       remocao: { modo: cfg.modo, carenciaDias: cfg.carenciaDias, pausado: estado.pausado || null, candidatos, erroCandidatos, naCarencia, removidos },
