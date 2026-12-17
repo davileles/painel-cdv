@@ -5657,7 +5657,10 @@ async function clientesConciergeComAcompanhantes(opcoes = {}) {
 // Aquece o cache dos acompanhantes depois do boot, para a 1ª consulta da
 // inclusão (resposta do Tico) não pagar a leitura inteira.
 setTimeout(() => { clientesConciergeComAcompanhantes().catch(() => {}); }, 90 * 1000).unref?.();
-async function montarAuditoriaGrupos({ forcar = false, gruposRegras, tempos } = {}) {
+// Insumos da conferência dos grupos (grupos lidos no baileys, Hubla, exceções,
+// ajustes, concierge e Balcão). Usados por montarAuditoriaGrupos e, desde
+// 17/12/2026, pela visão Entradas e retiradas (GET /hubla/entradas-retiradas).
+async function insumosAuditoriaGrupos({ forcar = false } = {}) {
   const bruto = await coletarGruposCdv(forcar);
   const [{ data: hubla }, exc, { data: rem }] = await Promise.all([ghGetJson(hublaAss.ARQUIVO_HUBLA_ASSINATURAS, {}), lerExcecoesPainel(),
     ghGetJson('grupos-remocao.json', null)]);
@@ -5674,9 +5677,13 @@ async function montarAuditoriaGrupos({ forcar = false, gruposRegras, tempos } = 
       liberados: new Set(chavesExcecao(hubla, (exc.excecoes || []).filter(x => x && x.balcaoSemVerificacao)).keys()) },
       await BALCAO.dadosAuditoria());
   } catch (e) { console.warn('[balcao] auditoria sem verificação:', e.message); }
-  const aud = hublaAuditoria.auditar({ hubla, grupos: bruto.grupos, clientesConcierge: clientes, telefonesExtras: ajusteTelefones(exc.ajustes),
-    gruposRegras: gruposRegras || hublaAss.gruposAcesso(), excecoes, tempos, balcao });
-  aud.gruposLidosEm = new Date(bruto.em).toISOString();
+  return { bruto, hubla, exc, clientes, excecoes, balcao, telefonesExtras: ajusteTelefones(exc.ajustes) };
+}
+async function montarAuditoriaGrupos({ forcar = false, gruposRegras, tempos } = {}) {
+  const ins = await insumosAuditoriaGrupos({ forcar });
+  const aud = hublaAuditoria.auditar({ hubla: ins.hubla, grupos: ins.bruto.grupos, clientesConcierge: ins.clientes, telefonesExtras: ins.telefonesExtras,
+    gruposRegras: gruposRegras || hublaAss.gruposAcesso(), excecoes: ins.excecoes, tempos, balcao: ins.balcao });
+  aud.gruposLidosEm = new Date(ins.bruto.em).toISOString();
   return aud;
 }
 // Grupos do Balcão: o papel "balcao" de grupos-clube.json (e, por segurança,
@@ -5925,6 +5932,147 @@ app.get('/hubla/grupos-auditoria', async (req, res) => {
   }
 });
 
+// ── Entradas e retiradas (desde 17/12/2026) ──────────────────────────────────
+// Visão do gestor (aba Assinaturas → Entradas e retiradas). SÓ LEITURA: não
+// inclui nem remove ninguém. Junta, por pessoa: quem comprou há pouco e se já
+// está nos grupos com regra, quem tem direito e não está, quem está para sair
+// (fila do Tico, carência, vencendo sem renovação) e quem saiu. Lógica pura em
+// hubla-grupos-auditoria.js → entradasRetiradas. A conversa e a fila de
+// inclusão vêm do baileys-server (GET /cdv/inclusao, X-CDV-Op); falha lá não
+// derruba a rota (inclusao.erro).
+// Grupos opcionais = grupos de emissões por estado (a pessoa escolhe quais):
+// lista do baileys-server (GET /config-cdv → config.estados, cache de 30 min).
+// Se a leitura falhar, vale o nome do grupo: contém o nome de um estado ou uma
+// sigla de UF solta (ex.: "Emissões MG", "Emissões · Minas Gerais").
+const _ER_ESTADOS = ['acre', 'alagoas', 'amapa', 'amazonas', 'bahia', 'ceara', 'distrito federal', 'espirito santo', 'goias', 'maranhao',
+  'mato grosso', 'mato grosso do sul', 'minas gerais', 'para', 'paraiba', 'parana', 'pernambuco', 'piaui', 'rio de janeiro',
+  'rio grande do norte', 'rio grande do sul', 'rondonia', 'roraima', 'santa catarina', 'sao paulo', 'sergipe', 'tocantins'];
+const _ER_UFS = ['AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO'];
+let _erEstados = null;
+async function jidsGruposEstado(grupos) {
+  if (!_erEstados || Date.now() - _erEstados.em > 30 * 60 * 1000) {
+    try {
+      const r = await fetch(`${BAILEYS_URL}/config-cdv`, { timeout: 15000 });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok || !d.config || !Array.isArray(d.config.estados)) throw new Error(d.erro || ('HTTP ' + r.status));
+      _erEstados = { em: Date.now(), jids: new Set(d.config.estados.map(e => e && e.jid).filter(Boolean)), fonte: 'baileys' };
+    } catch (e) {
+      console.warn('[entradas-retiradas] grupos por estado (usa o nome):', e.message);
+      if (!_erEstados) _erEstados = { em: 0, jids: null, fonte: 'nome' };
+    }
+  }
+  if (_erEstados.jids) return { jids: _erEstados.jids, fonte: _erEstados.fonte };
+  const s = new Set();
+  for (const g of (grupos || [])) {
+    const nome = String(g.nome || '');
+    const n = ' ' + nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z ]+/g, ' ') + ' ';
+    if (_ER_ESTADOS.some(e => n.includes(' ' + e + ' ')) || _ER_UFS.some(uf => new RegExp('(^|[^A-Za-z])' + uf + '([^A-Za-z]|$)').test(nome))) s.add(g.jid);
+  }
+  return { jids: s, fonte: 'nome' };
+}
+// Nome e validade das exceções por chave de telefone (telefone da própria
+// exceção e, com e-mail, os telefones da Hubla desse e-mail).
+function infoExcecoesPorChave(hubla, excecoes) {
+  const agora = Date.now();
+  const telsPorEmail = new Map();
+  const addTel = (e, t) => { const k = hublaAuditoria.chaveTelefone(t); if (!e || !k) return; const l = telsPorEmail.get(e) || new Set(); l.add(k); telsPorEmail.set(e, l); };
+  for (const a of Object.values((hubla && hubla.assinaturas) || {})) for (const k of hublaAuditoria.chavesDaAssinatura(a)) addTel(_emailNorm(a.email), k);
+  for (const p of Object.values((hubla && hubla.acessosPorProduto) || {})) for (const [e, m] of Object.entries(p.membros || {})) addTel(_emailNorm(e), m && m.telefone);
+  const out = new Map();
+  for (const x of (excecoes || [])) {
+    if (!x || !excecaoValida(x, agora)) continue;
+    const ks = new Set(telsPorEmail.get(_emailNorm(x.email)) || []);
+    const kt = hublaAuditoria.chaveTelefone(x.telefone); if (kt) ks.add(kt);
+    const fim = _excFimMs(x.fim);
+    for (const k of ks) if (!out.has(k)) out.set(k, { nome: x.nome || '', fim: fim === null ? null : new Date(fim).toISOString() });
+  }
+  return out;
+}
+async function lerInclusaoBaileys() {
+  if (!process.env.CAMPANHAS_KEY) throw new Error('CAMPANHAS_KEY não configurada no proxy');
+  const r = await fetch(`${BAILEYS_URL}/cdv/inclusao`, { timeout: 15000, headers: { 'X-CDV-Op': process.env.CAMPANHAS_KEY } });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || !d.ok) throw new Error('baileys-server: ' + (d.erro || ('HTTP ' + r.status)));
+  return d;
+}
+app.get('/hubla/entradas-retiradas', async (req, res) => {
+  if (!opAutorizado(req, res)) return;
+  const lim = (v, min, max, pad) => { const n = parseInt(v, 10); return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : pad; };
+  const dias = lim(req.query.dias, 1, 90, 14), vencer = lim(req.query.vencer, 1, 60, 7), removidosDias = lim(req.query.removidosDias, 1, 90, 30);
+  const forcar = req.query.forcar === '1';
+  try {
+    // Inclusão (baileys) em paralelo com a leitura dos grupos; falha não derruba.
+    const pInclusao = lerInclusaoBaileys().then(d => ({ d }), e => ({ erro: e.message }));
+    const ins = await insumosAuditoriaGrupos({ forcar });
+    const regras = hublaAss.gruposAcesso();
+    const estados = await jidsGruposEstado(ins.bruto.grupos);
+    const agora = Date.now();
+    const er = hublaAuditoria.entradasRetiradas({ hubla: ins.hubla, grupos: ins.bruto.grupos, clientesConcierge: ins.clientes,
+      gruposRegras: regras, excecoes: ins.excecoes, excecoesInfo: infoExcecoesPorChave(ins.hubla, ins.exc.excecoes),
+      telefonesExtras: ins.telefonesExtras, balcao: ins.balcao, opcionais: estados.jids, diasEntrada: dias, diasVencer: vencer, agora });
+
+    // Remoção pelo Tico: fila agora, carência e quem saiu.
+    const aud = hublaAuditoria.auditar({ hubla: ins.hubla, grupos: ins.bruto.grupos, clientesConcierge: ins.clientes, telefonesExtras: ins.telefonesExtras,
+      gruposRegras: regras, excecoes: ins.excecoes, balcao: ins.balcao, agora });
+    const { estado, cfg } = await lerEstadoRemocao();
+    let candidatos = [], erroCandidatos = null;
+    try { candidatos = (await candidatosRemocaoAgora(estado, cfg, false, aud)).lista; } catch (e) { erroCandidatos = e.message; }
+    const naFilaTico = new Set(candidatos.map(x => x.chave));
+    const carencia = new Map();
+    for (const d of (aud.detalhe || [])) {
+      if (d.situacao !== 'vencido' || !d.mapeado || !d.chave || !d.telefone || naFilaTico.has(d.chave)) continue;
+      if (d.diasDesdeVencimento === null || d.diasDesdeVencimento >= cfg.carenciaDias) continue;
+      const x = carencia.get(d.chave) || { chave: d.chave, telefone: d.telefone, nome: d.nome, email: d.email, grupos: [], venceuEm: null, saiEm: null };
+      x.grupos.push({ jid: d.jid, nome: d.grupo });
+      if (d.venceuEm && (!x.venceuEm || new Date(d.venceuEm) > new Date(x.venceuEm))) x.venceuEm = d.venceuEm;
+      carencia.set(d.chave, x);
+    }
+    const naCarencia = [...carencia.values()].map(x => Object.assign(x, {
+      saiEm: x.venceuEm ? new Date(new Date(x.venceuEm).getTime() + cfg.carenciaDias * 86400e3).toISOString() : null }))
+      .sort((a, b) => String(a.saiEm || '').localeCompare(String(b.saiEm || '')));
+    const desde = agora - removidosDias * 86400e3;
+    const removidos = (estado.historico || []).filter(h => h && h.em && new Date(h.em).getTime() >= desde).map(h => ({
+      em: h.em, nome: h.nome || '', telefone: h.telefone || '', email: h.email || '', motivos: h.motivos || [], invasor: !!h.invasor,
+      feitos: h.feitos || 0, erro: h.erro || null,
+      grupos: (h.grupos || []).map(g => ({ jid: g.jid, nome: g.nome, estado: g.estado, por: g.por || null, detalhe: g.detalhe || null, motivo: g.motivo || null })) }));
+
+    // Conversa e fila de inclusão (baileys), casadas pela chave do telefone.
+    const inc = await pInclusao;
+    const inclusao = { pausado: null, filaTotal: 0 };
+    if (inc.erro) inclusao.erro = inc.erro;
+    else {
+      const d = inc.d;
+      inclusao.pausado = d.pausado || null;
+      inclusao.ativo = !(d.config && d.config.ativo === false);
+      const fila = Array.isArray(d.fila) ? d.fila : [];
+      inclusao.filaTotal = fila.length + (d.atual ? 1 : 0);
+      const conv = new Map(), naFila = new Map(), bv = new Map();
+      for (const x of (Array.isArray(d.conversas) ? d.conversas : [])) {
+        const k = hublaAuditoria.chaveTelefone(x && x.telefone); if (!k) continue;
+        const ant = conv.get(k);
+        if (!ant || String(x.atualizadoEm || '') > String(ant.atualizadoEm || '')) conv.set(k, { etapa: x.etapa || null, atualizadoEm: x.atualizadoEm || null, conta: x.conta || null });
+      }
+      if (d.atual) { const k = hublaAuditoria.chaveTelefone(d.atual.telefone); if (k) naFila.set(k, { criadoEm: d.atual.criadoEm || null, posicao: 0, grupos: (d.atual.grupos || []).map(g => ({ jid: g.jid, nome: g.nome })) }); }
+      fila.forEach((f, i) => { const k = hublaAuditoria.chaveTelefone(f && f.telefone); if (k && !naFila.has(k)) naFila.set(k, { criadoEm: f.criadoEm || null, posicao: i + 1, grupos: (f.grupos || []).map(g => ({ jid: g.jid, nome: g.nome })) }); });
+      for (const b of (Array.isArray(d.boasVindasAgendadas) ? d.boasVindasAgendadas : [])) { const k = hublaAuditoria.chaveTelefone(b && b.telefone); if (k && !bv.has(k)) bv.set(k, b.quando || null); }
+      for (const l of [...er.entradas, ...er.faltando]) {
+        const k = (l.chaves || []).find(x => conv.has(x)); if (k) l.conversa = conv.get(k);
+        const kf = (l.chaves || []).find(x => naFila.has(x)); if (kf) l.naFila = naFila.get(kf);
+        const kb = (l.chaves || []).find(x => bv.has(x)); if (kb) l.boasVindasAgendada = bv.get(kb);
+      }
+    }
+    res.json(Object.assign({ ok: true }, er, {
+      geradoEm: new Date(agora).toISOString(), gruposLidosEm: new Date(ins.bruto.em).toISOString(),
+      hublaAtualizadoEm: (ins.hubla && ins.hubla.atualizadoEm) || null,
+      parametros: { dias, vencer, removidosDias, forcar, gruposEstado: estados.fonte },
+      remocao: { modo: cfg.modo, carenciaDias: cfg.carenciaDias, pausado: estado.pausado || null, candidatos, erroCandidatos, naCarencia, removidos },
+      inclusao,
+    }));
+  } catch (err) {
+    res.status(502).json({ ok: false, erro: err.message });
+  }
+});
+
 // ── Remoção pelo Tico (desde 11/11/2026) ─────────────────────────────────────
 // O Tico (tico-02/03/04…, nunca a principal) tira do grupo quem ficou com a
 // assinatura inválida para aquele grupo. SÓ REMOÇÃO — ninguém é incluído.
@@ -6004,8 +6152,9 @@ async function salvarEstadoRemocao(alterar, mensagem) {
 // incluirSemCadastro + espera + janela + limiteDia). Esse invasor sai sem espera
 // e só fica de fora se a última tentativa com ele falhou há menos de 30 min.
 function _ehInvasor(x) { return !!(x && x.invasorNovo); }
-async function candidatosRemocaoAgora(estado, cfg, forcar) {
-  const aud = await montarAuditoriaGrupos({ forcar: !!forcar });
+// audPronta (opcional, 17/12/2026): auditoria já montada por quem chama (Entradas e retiradas).
+async function candidatosRemocaoAgora(estado, cfg, forcar, audPronta) {
+  const aud = audPronta || await montarAuditoriaGrupos({ forcar: !!forcar });
   const agora = Date.now();
   const recentes = new Set(), falhouAgora = new Set();
   for (const h of (estado.historico || [])) {

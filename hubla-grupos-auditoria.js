@@ -109,6 +109,16 @@ function indicePorTelefone(hubla, agora, telefonesExtras, tempos) {
     const e = String(r.email || '').toLowerCase().trim();
     for (const t of (extras.get(e) || [])) { const k2 = chaveTelefone(t); if (k2 && k2 !== k) add0(k2, r); }
   };
+  for (const { reg, chaves } of registrosHubla(hubla, agora, tempos)) for (const k of chaves) add(k, reg);
+  return porChave;
+}
+// Registros da Hubla (assinaturas e acessos), cada um com as chaves de telefone
+// do próprio cadastro (sem os Ajustes; acesso sem telefone vem com [null]). Base de indicePorTelefone e, desde
+// 17/12/2026, de entradasRetiradas (que precisa também de quem não tem telefone).
+// Campos extras (inicio, fimAtivo, renova, vitalicio, telefone) não mudam a
+// conta dos grupos; servem à visão "Entradas e retiradas".
+function registrosHubla(hubla, agora, tempos) {
+  const out = [];
   // Produto|e-mail de quem tem assinatura PAGA com tempo de acesso do sistema:
   // o acesso de comprador (buyer) da lista de membros repete essa compra com o
   // prazo da Hubla, então não conta (vale o prazo do sistema — 13/11/2026).
@@ -130,8 +140,14 @@ function indicePorTelefone(hubla, agora, telefonesExtras, tempos) {
     // Todos os telefones da assinatura valem (a Hubla manda números diferentes
     // na fatura e nos eventos da assinatura — 02/12/2026).
     const reg = { tipo: 'assinatura', produtoId: a.produtoId || '', ofertaId: a.ofertaId || '', produto: a.produtoNome,
-      oferta: a.ofertaNome, nome: a.nome, email: a.email, ativo, fim, conta };
-    for (const k of chavesDaAssinatura(a)) add(k, reg);
+      oferta: a.ofertaNome, nome: a.nome, email: a.email, ativo, fim, conta,
+      inicio: a.inicio || a.primeiraAtivacao || a.ativadaEm || a.criadaEm || null,
+      fimAtivo: ativo && sit !== 'vitalicio' ? (cs.fim || null) : null,
+      vitalicio: sit === 'vitalicio',
+      // Renovação automática ligada (mesma leitura de calcularSituacao: "canceled" = desligada).
+      renova: ativo && a.renovacaoAutomatica === true && String(a.status || '').toLowerCase() !== 'canceled',
+      telefone: a.telefone || (Array.isArray(a.telefones) ? a.telefones[0] : '') || '' };
+    out.push({ reg, chaves: chavesDaAssinatura(a) });
   }
   // Oferta do acesso, quando conhecida (ofertasAcesso, lida do painel da Hubla):
   // o acesso vale só nos grupos dessa oferta. Sem ela, vale o produto inteiro
@@ -144,11 +160,20 @@ function indicePorTelefone(hubla, agora, telefonesExtras, tempos) {
       const ativo = membroAtivo(m, agora);
       const fim = !ativo && m.removidoEm && new Date(m.removidoEm).getTime() <= agora ? m.removidoEm : null;
       const oa = ofAcesso[pid + '|' + email] || null;
-      add(chaveTelefone(m.telefone), { tipo: 'acesso', produtoId: pid, ofertaId: (oa && oa.ofertaId) || null, produto: p.nome,
-        oferta: (oa && oa.ofertaNome) || undefined, nome: m.nome, email, ativo, fim, conta: true });
+      const k = chaveTelefone(m.telefone);
+      // Acesso sem fatura: início = entrouEm (data de entrada no produto, lida da
+      // lista de membros); fim = removidoEm futuro (sem ele, sem prazo).
+      const fimAtivo = ativo && !m.vitalicio && m.removidoEm && new Date(m.removidoEm).getTime() > agora ? m.removidoEm : null;
+      out.push({ reg: { tipo: 'acesso', produtoId: pid, ofertaId: (oa && oa.ofertaId) || null, produto: p.nome,
+        oferta: (oa && oa.ofertaNome) || undefined, nome: m.nome, email, ativo, fim, conta: true,
+        inicio: m.entrouEm || null, fimAtivo, vitalicio: ativo && (!!m.vitalicio || !fimAtivo), renova: false,
+        telefone: m.telefone || '' },
+        // [null] quando o acesso não tem telefone: como antes, os telefones dos
+        // Ajustes do e-mail ainda valem para ele (indicePorTelefone → add).
+        chaves: [k] });
     }
   }
-  return porChave;
+  return out;
 }
 
 // Esse registro dá acesso ao grupo jid?
@@ -350,6 +375,222 @@ function candidatosRemocao(aud, { carenciaDias = 3, incluirSemDireito = false, i
   return [...porPessoa.values()].sort((a, b) => String(a.nome || a.telefone).localeCompare(String(b.nome || b.telefone), 'pt-BR'));
 }
 
+// ── Entradas e retiradas (desde 17/12/2026) ─────────────────────────────────
+// Visão "Entradas e retiradas" da aba Assinaturas do gestor. SÓ LEITURA: não
+// inclui nem remove ninguém. Olha o lado contrário de auditar(): quem TEM
+// direito aos grupos com regra (mapeados) e se está neles.
+// Entrada: mesmos insumos de auditar() e mais
+//   - opcionais: Set(jid) dos grupos que a pessoa escolhe (grupos de emissões por
+//     estado: o Premium dá todos, mas cada um entra só nos estados que quiser).
+//     Faltar só nesses não é "faltando".
+//   - excecoesInfo (opcional): Map chave → { nome, fim } das exceções, para dar
+//     nome e validade a quem só existe como exceção.
+//   - diasEntrada (janela das compras recentes), diasVencer (aviso de vencimento).
+// Regras de direito por grupo: as de direitoNosGrupos (oferta ativa que dá o
+// grupo → 'ativo'; senão exceção que vale no grupo → 'excecao'; senão cliente do
+// concierge → 'concierge'). Balcão: com direito, só conta se a verificação está
+// aprovada (ou liberado na exceção, ou concierge); senão o grupo vem marcado
+// balcao:'pendente'|'nao_enviada' e não conta como faltando.
+// Pessoa = registros que dividem e-mail ou chave de telefone (uma linha por
+// pessoa; está no grupo se qualquer chave dela está). Presença conta todos os
+// membros do grupo (admins e números da casa também "estão").
+function entradasRetiradas({ hubla, grupos, clientesConcierge, gruposRegras, excecoes, excecoesInfo, telefonesExtras, tempos, balcao,
+  opcionais, diasEntrada = 14, diasVencer = 7, agora = Date.now() } = {}) {
+  const regras = gruposRegras || { mapeados: new Set(), porOferta: new Map(), porProduto: new Map() };
+  const opc = opcionais instanceof Set ? opcionais : new Set();
+  const bal = balcao && balcao.jids instanceof Set ? balcao : null;
+  const extras = telefonesExtras instanceof Map ? telefonesExtras : new Map();
+  const exc = excecoes instanceof Map ? excecoes
+    : new Map([...(excecoes instanceof Set ? excecoes : [])].map(k => [k, null]));
+  const excInfo = excecoesInfo instanceof Map ? excecoesInfo : new Map();
+  const excVale = (k, jid) => {
+    if (!k || !exc.has(k)) return false;
+    const v = exc.get(k);
+    if (v === null) return true;
+    return v.some(o => registroDaGrupo({ tipo: 'assinatura', ofertaId: o.ofertaId, produtoId: o.produtoId }, jid, regras));
+  };
+  const { vale: concierge } = conciergePorChave(clientesConcierge, agora);
+  // Fim do contrato do concierge por chave (o mais longo) e telefone/nome para exibir.
+  const conciergeInfo = new Map();
+  for (const cl of (Array.isArray(clientesConcierge) ? clientesConcierge : [])) {
+    const k = chaveTelefone(cl && cl.tel);
+    if (!k || !concierge.has(k)) continue;
+    const f = fimContratoMs(cl);
+    const ant = conciergeInfo.get(k);
+    const fimIso = f === null ? null : new Date(f).toISOString();
+    if (!ant) conciergeInfo.set(k, { nome: cl.nome || '', telefone: String(cl.tel || ''), fim: fimIso });
+    else if (ant.fim && (fimIso === null || new Date(fimIso) > new Date(ant.fim))) ant.fim = fimIso;
+  }
+
+  // Grupos conferidos: com regra salva, fora dos ignorados. Presença por chave.
+  const alvo = (grupos || []).filter(g => g && !grupoIgnorado(g.nome) && regras.mapeados && regras.mapeados.has(g.jid));
+  const presenca = new Map();
+  for (const g of alvo) {
+    const s = new Set();
+    for (const m of (g.membros || [])) { const k = chaveTelefone(m && m.telefone); if (k) s.add(k); }
+    presenca.set(g.jid, s);
+  }
+
+  // Pessoas: união por e-mail e por chave de telefone.
+  const pai = new Map();
+  const raiz = x => { let r = x; while (pai.get(r) !== r) r = pai.get(r); let y = x; while (pai.get(y) !== r) { const n = pai.get(y); pai.set(y, r); y = n; } return r; };
+  const no = x => { if (!pai.has(x)) pai.set(x, x); return x; };
+  const unir = (a, b) => { const ra = raiz(no(a)), rb = raiz(no(b)); if (ra !== rb) pai.set(rb, ra); };
+  const itens = []; // { reg, nos:[ids], chaves:[...] }
+  const emailN = e => String(e || '').toLowerCase().trim();
+  for (const { reg, chaves } of registrosHubla(hubla, agora, tempos)) {
+    if (!reg.conta) continue;
+    const ks = chaves.filter(Boolean);
+    const e = emailN(reg.email);
+    for (const t of (e ? (extras.get(e) || []) : [])) { const k2 = chaveTelefone(t); if (k2 && !ks.includes(k2)) ks.push(k2); }
+    const nos = [...(e ? ['e:' + e] : []), ...ks.map(k => 'k:' + k)];
+    if (!nos.length) continue;
+    nos.forEach(no);
+    for (let i = 1; i < nos.length; i++) unir(nos[0], nos[i]);
+    itens.push({ reg, nos, chaves: ks });
+  }
+  // Quem só existe como exceção ou concierge também é pessoa (pela chave).
+  for (const k of exc.keys()) if (k) no('k:' + k);
+  for (const k of concierge.keys()) no('k:' + k);
+  const porRaiz = new Map();
+  const pessoa = r => {
+    let p = porRaiz.get(r);
+    if (!p) { p = { regs: [], chaves: new Set(), emails: new Set() }; porRaiz.set(r, p); }
+    return p;
+  };
+  for (const it of itens) {
+    const p = pessoa(raiz(it.nos[0]));
+    p.regs.push(it.reg);
+    it.chaves.forEach(k => p.chaves.add(k));
+    const e = emailN(it.reg.email); if (e) p.emails.add(e);
+  }
+  for (const id of pai.keys()) if (id.startsWith('k:')) pessoa(raiz(id)).chaves.add(id.slice(2));
+
+  const t = v => (v ? new Date(v).getTime() : NaN);
+  const iniJanela = agora - diasEntrada * DIA;
+  const ordemDir = ['ativo', 'excecao', 'concierge'];
+  const entradas = [], faltando = [], aVencer = [];
+  let faltandoSoOpcionais = 0, semTelefone = 0, balcaoSemVerificacao = 0;
+
+  for (const p of porRaiz.values()) {
+    const chaves = [...p.chaves];
+    const ehConcierge = chaves.find(k => concierge.has(k)) || null;
+    const ehExcecao = chaves.find(k => exc.has(k)) || null;
+    const ativos = p.regs.filter(r => r.ativo);
+    // Direito em cada grupo com regra.
+    const linhasGrupos = [];
+    let melhorDir = null;
+    for (const g of alvo) {
+      let s = situacaoNoGrupo(p.regs, g.jid, regras).situacao;
+      if (s !== 'ativo') {
+        if (chaves.some(k => excVale(k, g.jid))) s = 'excecao';
+        else if (ehConcierge) s = 'concierge';
+      }
+      if (!ordemDir.includes(s)) continue;
+      const esta = chaves.length ? chaves.some(k => presenca.get(g.jid).has(k)) : null;
+      const item = { jid: g.jid, nome: g.nome, esta, opcional: opc.has(g.jid), direito: s };
+      if (bal && bal.jids.has(g.jid) && s !== 'concierge') {
+        const ok = chaves.some(k => bal.aprovados.has(k) || (bal.liberados && bal.liberados.has(k)));
+        if (!ok) item.balcao = chaves.some(k => bal.pendentes.has(k)) ? 'pendente' : 'nao_enviada';
+      }
+      if (!melhorDir || ordemDir.indexOf(s) < ordemDir.indexOf(melhorDir)) melhorDir = s;
+      linhasGrupos.push(item);
+    }
+    if (!linhasGrupos.length) continue; // sem direito a nenhum grupo com regra
+    linhasGrupos.sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
+    const temTel = chaves.length > 0;
+    const faltamG = temTel ? linhasGrupos.filter(g => !g.esta && !g.opcional && !g.balcao) : [];
+    const faltam = faltamG.map(g => g.nome);
+    const faltamOpcionais = temTel ? linhasGrupos.filter(g => !g.esta && g.opcional && !g.balcao).map(g => g.nome) : [];
+    if (temTel && linhasGrupos.some(g => g.balcao && !g.esta)) balcaoSemVerificacao++;
+
+    // Identificação para a tela.
+    const comNome = p.regs.find(r => r.nome);
+    const ci = ehConcierge ? conciergeInfo.get(ehConcierge) : null;
+    const ei = ehExcecao ? excInfo.get(ehExcecao) : null;
+    const nome = nomeProprio((comNome && comNome.nome) || (ei && ei.nome) || (ci && ci.nome) || '');
+    const email = [...p.emails][0] || '';
+    const regTel = p.regs.find(r => r.telefone && chaveTelefone(r.telefone));
+    let telefone = String((regTel && regTel.telefone) || (ci && ci.telefone) || '').replace(/\D/g, '');
+    if (!telefone && chaves.length) telefone = chaves[0];
+    if (telefone.length === 10 || telefone.length === 11) telefone = '55' + telefone;
+    const base = { nome, email, telefone, chaves, semTelefone: !temTel || undefined, grupos: linhasGrupos, faltam, faltamOpcionais,
+      emTodos: temTel && faltam.length === 0 };
+
+    // Entrada: assinatura/acesso ATIVO que dá algum grupo com regra e começou na
+    // janela. Renovação de quem já tinha o mesmo produto ativo antes (ou que
+    // venceu há até 3 dias) não conta; compra depois de um intervalo = retorno.
+    const daGrupo = r => alvo.some(g => registroDaGrupo(r, g.jid, regras));
+    let entrada = null;
+    for (const r of ativos) {
+      const ini = t(r.inicio);
+      if (!Number.isFinite(ini) || ini < iniJanela || ini > agora + DIA || !daGrupo(r)) continue;
+      const antes = p.regs.filter(o => o !== r && String(o.produtoId || '') === String(r.produtoId || '') && Number.isFinite(t(o.inicio)) && t(o.inicio) < ini);
+      const renovacao = antes.some(o => t(o.inicio) < iniJanela && (o.ativo || (o.fim && t(o.fim) >= ini - 3 * DIA)));
+      if (renovacao) continue;
+      if (!entrada || ini > t(entrada.r.inicio)) entrada = { r, retorno: antes.length > 0 };
+    }
+    if (entrada) {
+      const r = entrada.r;
+      entradas.push(Object.assign({}, base, { oferta: r.oferta || r.produto || '', produto: r.produto || '', inicio: r.inicio,
+        dias: Math.max(0, Math.floor((agora - t(r.inicio)) / DIA)), retorno: entrada.retorno || undefined }));
+    } else if (!temTel) {
+      semTelefone++;
+    } else if (faltam.length) {
+      // Por que tem direito (o melhor entre os grupos que faltam) e até quando.
+      const dir = faltamG.map(g => g.direito)
+        .sort((a, b) => ordemDir.indexOf(a) - ordemDir.indexOf(b))[0];
+      let fim = null, oferta = '';
+      if (dir === 'ativo') {
+        const dao = ativos.filter(r => faltamG.some(g => registroDaGrupo(r, g.jid, regras)));
+        const semFim = dao.find(r => !r.fimAtivo);
+        const maisLongo = dao.filter(r => r.fimAtivo).sort((a, b) => t(b.fimAtivo) - t(a.fimAtivo))[0];
+        const ref = semFim || maisLongo || dao[0];
+        fim = semFim ? null : (maisLongo ? maisLongo.fimAtivo : null);
+        oferta = ref ? (ref.oferta || ref.produto || '') : '';
+      } else if (dir === 'excecao') fim = (ei && ei.fim) || null;
+      else if (dir === 'concierge') fim = (ci && ci.fim) || null;
+      faltando.push(Object.assign({}, base, { direitoPor: dir, oferta, fim }));
+    } else if (faltamOpcionais.length) faltandoSoOpcionais++;
+
+    // A vencer: está em algum grupo com regra pelo direito ativo, que acaba em até
+    // diasVencer dias, sem renovação automática e sem exceção/concierge que segure.
+    const dentro = linhasGrupos.filter(g => g.esta && g.direito === 'ativo');
+    if (dentro.length && !ehConcierge && !chaves.some(k => dentro.some(g => excVale(k, g.jid)))) {
+      const dao = ativos.filter(r => dentro.some(g => registroDaGrupo(r, g.jid, regras)));
+      if (dao.length && !dao.some(r => r.renova || !r.fimAtivo)) {
+        const ult = dao.slice().sort((a, b) => t(b.fimAtivo) - t(a.fimAtivo))[0];
+        const fimMs = t(ult.fimAtivo);
+        if (fimMs >= agora - DIA && fimMs <= agora + diasVencer * DIA) {
+          aVencer.push({ nome, email, telefone, oferta: ult.oferta || ult.produto || '', fim: ult.fimAtivo,
+            diasRestantes: Math.max(0, Math.ceil((fimMs - agora) / DIA)), grupos: dentro.map(g => g.nome) });
+        }
+      }
+    }
+  }
+
+  const porNome = (a, b) => String(a.nome || a.telefone).localeCompare(String(b.nome || b.telefone), 'pt-BR');
+  entradas.sort((a, b) => (t(b.inicio) - t(a.inicio)) || porNome(a, b));
+  faltando.sort((a, b) => (b.faltam.length - a.faltam.length) || porNome(a, b));
+  aVencer.sort((a, b) => (t(a.fim) - t(b.fim)) || porNome(a, b));
+  return {
+    geradoEm: new Date(agora).toISOString(),
+    hublaAtualizadoEm: (hubla && hubla.atualizadoEm) || null,
+    diasEntrada, diasVencer,
+    grupos: alvo.map(g => ({ jid: g.jid, nome: g.nome, opcional: opc.has(g.jid) || undefined, balcao: (bal && bal.jids.has(g.jid)) || undefined })),
+    entradas, faltando, aVencer,
+    totais: {
+      entradas: entradas.length,
+      entradasIncompletas: entradas.filter(e => !e.emTodos).length,
+      faltando: faltando.length,
+      faltandoSoOpcionais,
+      aVencer: aVencer.length,
+      semTelefone,
+      balcaoSemVerificacao,
+    },
+  };
+}
+
 // Quando o sistema viu cada pessoa sem cadastro em cada grupo com regra pela
 // primeira vez. Mantém a data de quem continua lá; quem saiu some (se voltar,
 // a contagem recomeça). Devolve { vistos, mudou }.
@@ -369,4 +610,4 @@ function atualizarVistos(aud, antigos, agora = Date.now()) {
   return { vistos, mudou };
 }
 
-module.exports = { auditar, direitoNosGrupos, conciergePorChave, candidatosRemocao, atualizarVistos, chaveTelefone, chavesDaAssinatura, grupoIgnorado, GRUPOS_IGNORADOS };
+module.exports = { auditar, direitoNosGrupos, entradasRetiradas, conciergePorChave, candidatosRemocao, atualizarVistos, chaveTelefone, chavesDaAssinatura, grupoIgnorado, GRUPOS_IGNORADOS };

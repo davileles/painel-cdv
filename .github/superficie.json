@@ -128,6 +128,7 @@
         "app.post('/hubla/assinaturas/sincronizar'",
         "async function aplicarAcessoMembroHubla(",
         "app.get('/hubla/grupos-auditoria'",
+        "app.get('/hubla/entradas-retiradas'",
         "app.get('/hubla/regras-acesso'",
         "app.post('/hubla/regras-acesso'",
         "app.get('/hubla/grupos-clube'",
@@ -366,7 +367,8 @@
         "function auditar(",
         "const GRUPOS_IGNORADOS = [",
         "function candidatosRemocao(",
-        "function direitoNosGrupos("
+        "function direitoNosGrupos(",
+        "function entradasRetiradas("
       ]
     },
     "google-contatos.js": {
