@@ -6050,7 +6050,7 @@ app.get('/hubla/entradas-retiradas', async (req, res) => {
     const desde = agora - removidosDias * 86400e3;
     const removidos = (estado.historico || []).filter(h => h && h.em && new Date(h.em).getTime() >= desde).map(h => ({
       em: h.em, nome: h.nome || '', telefone: h.telefone || '', email: h.email || '', motivos: h.motivos || [], invasor: !!h.invasor,
-      feitos: h.feitos || 0, erro: h.erro || null,
+      manual: !!h.manual, justificativa: h.justificativa || '', feitos: h.feitos || 0, erro: h.erro || null,
       grupos: (h.grupos || []).map(g => ({ jid: g.jid, nome: g.nome, estado: g.estado, por: g.por || null, detalhe: g.detalhe || null, motivo: g.motivo || null })) }));
 
     // Conversa e fila de inclusão (baileys), casadas pela chave do telefone.
@@ -6247,14 +6247,17 @@ async function cicloRemocaoGrupos({ manual = false } = {}) {
   }
 }
 // Remove UMA pessoa dos grupos indicados pelo Tico (soTico) e grava o resultado.
-// Usada pela rodada de 20 min e pela entrada na hora (invasor). Invasor não soma
-// em hoje.remocoes (conta em hoje.invasores).
-async function executarRemocaoTico({ alvo, grupos, invasor = false, total = 1, gravarVistos = () => {}, imediata = false }) {
+// Usada pela rodada de 20 min, pela entrada na hora (invasor) e pela retirada
+// manual (17/12/2026). Invasor não soma em hoje.remocoes (conta em
+// hoje.invasores); retirada manual também não (conta em hoje.manuais), grava
+// manual:true e a justificativa no histórico e não mexe em ultimaRodada (o modo
+// sombra usa ultimaRodada para espaçar as conferências).
+async function executarRemocaoTico({ alvo, grupos, invasor = false, total = 1, gravarVistos = () => {}, imediata = false, manual = false, justificativa = '' }) {
   {
     const telefone = String(alvo.telefone).replace(/\D/g, '');
     const rp = await fetch(`${BAILEYS_URL}/grupos-gestao/participante`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, timeout: 30000,
-      body: JSON.stringify({ acao: 'remove', telefone, jids: grupos.map(g => g.jid), soTico: true, origem: 'assinatura-invalida', operacao: 'cdv' }),
+      body: JSON.stringify({ acao: 'remove', telefone, jids: grupos.map(g => g.jid), soTico: true, origem: manual ? 'retirada-manual' : 'assinatura-invalida', operacao: 'cdv' }),
     });
     const dp = await rp.json().catch(() => ({}));
     if (rp.status === 409) return { ok: true, pulado: 'outra tarefa de grupos em andamento', ocupado: true };
@@ -6280,17 +6283,18 @@ async function executarRemocaoTico({ alvo, grupos, invasor = false, total = 1, g
     const nomes = new Map(grupos.map(g => [g.jid, g]));
     await salvarEstadoRemocao(e => {
       gravarVistos(e);
-      if (invasor) e.hoje.invasores = (e.hoje.invasores || 0) + feitos;
+      if (manual) e.hoje.manuais = (e.hoje.manuais || 0) + feitos;
+      else if (invasor) e.hoje.invasores = (e.hoje.invasores || 0) + feitos;
       else e.hoje.remocoes = (e.hoje.remocoes || 0) + feitos;
       e.hoje.pessoas = (e.hoje.pessoas || 0) + (feitos ? 1 : 0);
-      e.ultimaRodada = { em: new Date().toISOString(), modo: 'on', candidatos: total, acao: alvo.nome || alvo.telefone, imediata };
-      e.historico.unshift({ em: new Date().toISOString(), chave: alvo.chave, telefone: alvo.telefone, nome: alvo.nome, email: alvo.email,
+      if (!manual) e.ultimaRodada = { em: new Date().toISOString(), modo: 'on', candidatos: total, acao: alvo.nome || alvo.telefone, imediata };
+      e.historico.unshift(Object.assign({ em: new Date().toISOString(), chave: alvo.chave, telefone: alvo.telefone, nome: alvo.nome, email: alvo.email,
         motivos: alvo.motivos, invasor, imediata, feitos, erro: erro || (tarefa && tarefa.erro) || null,
         grupos: (resultados.length ? resultados : grupos.map(g => ({ jid: g.jid, nome: g.nome, estado: 'nao-tentado' }))).map(r => ({
           jid: r.jid, nome: r.nome || (nomes.get(r.jid) || {}).nome, estado: r.estado, por: r.por || null, detalhe: r.detalhe || null,
-          motivo: (nomes.get(r.jid) || {}).motivo || null })) });
+          motivo: (nomes.get(r.jid) || {}).motivo || null })) }, manual ? { manual: true, justificativa: String(justificativa || '').slice(0, 300) } : {}));
       if (pausar) e.pausado = { em: new Date().toISOString(), motivo: pausar };
-    }, `grupos: Tico removeu ${feitos} (${alvo.motivos.join('/')})`);
+    }, manual ? `grupos: retirada manual, Tico removeu ${feitos}` : `grupos: Tico removeu ${feitos} (${alvo.motivos.join('/')})`);
     if (feitos) _gruposBrutos = null; // relê os participantes na próxima rodada
     // Saiu do Balcão por falta de verificação (18/11/2026): o baileys manda no
     // privado o passo a passo para voltar (formulário → aprovação → pedir a
@@ -6305,7 +6309,7 @@ async function executarRemocaoTico({ alvo, grupos, invasor = false, total = 1, g
       }).then(r => r.json().catch(() => ({}))).then(d => { if (d && d.ok === false) console.warn('[balcao] aviso ao removido: ' + (d.erro || '?')); })
         .catch(e => console.warn('[balcao] aviso ao removido falhou: ' + e.message));
     }
-    console.log(`[remocao-grupos] ${invasor ? 'INVASOR ' : ''}${alvo.telefone}: ${feitos}/${grupos.length} removido(s)${imediata ? ' (na hora)' : ''}${erro ? ' — ' + erro : ''}${pausar ? ' — PAUSADA: ' + pausar : ''}`);
+    console.log(`[remocao-grupos] ${manual ? 'MANUAL ' : invasor ? 'INVASOR ' : ''}${alvo.telefone}: ${feitos}/${grupos.length} removido(s)${imediata ? ' (na hora)' : ''}${erro ? ' — ' + erro : ''}${pausar ? ' — PAUSADA: ' + pausar : ''}`);
     return { ok: true, removidos: feitos, erro, pausado: pausar };
   }
 }
@@ -6447,6 +6451,133 @@ app.post('/hubla/grupos-remocao/excecao', async (req, res) => {
 app.post('/hubla/grupos-remocao/rodar', async (req, res) => {
   if (!opAutorizado(req, res)) return;
   res.json(await cicloRemocaoGrupos({ manual: true }));
+});
+
+// Retirada manual (desde 17/12/2026): o operador tira UM contato dos grupos do
+// clube pela visão Entradas e retiradas do gestor. É pedido explícito: vale em
+// qualquer modo (on, sombra, off), fora da janela e fora do limiteDia, mas
+// respeita a pausa e só roda pelos ticos (soTico). Grupo em que a pessoa é admin
+// e número da casa ficam de fora (hublaAuditoria.gruposDoContato). Entra na
+// mesma fila dos invasores (_invFila), uma remoção por vez. Não bloqueia a volta:
+// quem tem assinatura ativa pode pedir a inclusão de novo pela conversa do tico.
+// POST {telefone} = prévia (não grava nada); {telefone, jids?, confirmar:true,
+// justificativa?} = enfileira (202 {id}); GET /manual/:id = andamento.
+const _remManuais = new Map(); // id → registro (memória; some quando o proxy reinicia)
+function _remManualGuardar(reg) {
+  _remManuais.set(reg.id, reg);
+  while (_remManuais.size > 50) _remManuais.delete(_remManuais.keys().next().value);
+}
+function _emailDoContato(hubla, chave) {
+  for (const a of Object.values((hubla && hubla.assinaturas) || {})) {
+    if (a && a.email && hublaAuditoria.chavesDaAssinatura(a).includes(chave)) return _emailNorm(a.email);
+  }
+  for (const p of Object.values((hubla && hubla.acessosPorProduto) || {})) {
+    for (const [em, m] of Object.entries(p.membros || {})) if (m && hublaAuditoria.chaveTelefone(m.telefone) === chave) return _emailNorm(em);
+  }
+  return '';
+}
+async function _rodarRetiradaManual(reg, alvo, grupos, justificativa) {
+  try {
+    for (let t = 0; t < 45; t++) {
+      while (_remRodando) await new Promise(r => setTimeout(r, 5000));
+      // A pausa pode ter chegado enquanto esperava a vez.
+      const { estado } = await lerEstadoRemocao();
+      if (estado.pausado) { reg.estado = 'erro'; reg.erro = 'a remoção pelo Tico foi pausada antes da vez desta retirada (' + estado.pausado.motivo + ')'; return; }
+      if (_remRodando) { t--; continue; }
+      _remRodando = true; reg.estado = 'rodando';
+      let r;
+      try { r = await executarRemocaoTico({ alvo, grupos, manual: true, justificativa }); }
+      finally { _remRodando = false; }
+      if (r && r.ocupado) { reg.estado = 'fila'; await new Promise(res => setTimeout(res, 20000)); continue; }
+      reg.removidos = (r && r.removidos) || 0; reg.erro = (r && r.erro) || null; reg.pausado = (r && r.pausado) || null;
+      reg.estado = reg.erro && !reg.removidos ? 'erro' : 'feito';
+      reg.terminouEm = new Date().toISOString();
+      return;
+    }
+    reg.estado = 'erro'; reg.erro = 'o baileys-server ficou ocupado com outra tarefa de grupos por 15 min; tente de novo';
+  } catch (e) {
+    reg.estado = 'erro'; reg.erro = e.message;
+  } finally {
+    if (!reg.terminouEm) reg.terminouEm = new Date().toISOString();
+  }
+}
+app.post('/hubla/grupos-remocao/manual', async (req, res) => {
+  if (!opAutorizado(req, res)) return;
+  try {
+    const b = req.body || {};
+    const tel0 = String(b.telefone || '').replace(/\D/g, '');
+    if (!hublaAuditoria.chaveTelefone(tel0) || tel0.length < 10) return res.status(400).json({ ok: false, erro: 'telefone inválido: informe com DDD (ex.: 55 31 99999-8888)' });
+    const bruto = await coletarGruposCdv(false);
+    const gc = hublaAuditoria.gruposDoContato(bruto, tel0);
+    if (!gc.ok) return res.status(400).json({ ok: false, erro: gc.erro, casa: !!gc.casa });
+    const { telefone, chave, grupos } = gc;
+    const { estado } = await lerEstadoRemocao();
+    const pausado = estado.pausado || null;
+    // Pessoa: nome, e-mail e situação (mesmas regras da inclusão). Falha não impede.
+    const pessoa = { nome: '', email: '', situacao: null };
+    const situacoes = new Set();
+    try {
+      const di = await direitoInclusao({ telefone });
+      pessoa.nome = di.nome || ''; pessoa.situacao = di.situacao || null;
+      if (di.encontrado && di.situacao) situacoes.add(di.situacao);
+      const porJid = new Map((di.grupos || []).map(g => [g.jid, g]));
+      for (const g of grupos) {
+        const d = porJid.get(g.jid); if (!d) continue;
+        g.direito = !!d.direito; g.situacao = d.situacao;
+        situacoes.add(d.situacao);
+      }
+    } catch (e) { console.warn('[retirada-manual] direito:', e.message); }
+    try { const { data: hubla } = await ghGetJson(hublaAss.ARQUIVO_HUBLA_ASSINATURAS, {}); pessoa.email = _emailDoContato(hubla, chave); }
+    catch (e) { console.warn('[retirada-manual] e-mail:', e.message); }
+    if (!pessoa.nome) {
+      const h = (estado.historico || []).find(x => x && x.chave === chave && x.nome);
+      if (h) pessoa.nome = h.nome;
+    }
+    const avisos = [];
+    if (situacoes.has('ativo')) avisos.push('tem assinatura ativa: pode voltar pelo link de inclusão');
+    if (situacoes.has('concierge')) avisos.push('é cliente do concierge');
+    if (situacoes.has('excecao')) avisos.push('está nas Exceções (tem direito aos grupos por exceção)');
+    if (pausado) avisos.push('a remoção pelo Tico está pausada (' + (pausado.motivo || 'sem motivo') + '): retome em Grupos × acesso antes de retirar');
+    if (!bruto.remocaoSoTico) avisos.push('o baileys-server está sem a remoção só pelo Tico: ninguém sai até isso voltar');
+    const gruposLidosEm = new Date(bruto.em).toISOString();
+    if (b.confirmar !== true) {
+      return res.json({ ok: true, previa: true, telefone, chave, pessoa, grupos, avisos, gruposLidosEm, pausado, remocaoSoTico: !!bruto.remocaoSoTico });
+    }
+    const pedidos = Array.isArray(b.jids) ? new Set(b.jids.map(String)) : null;
+    const alvo = grupos.filter(g => g.podeRemover && (!pedidos || pedidos.has(g.jid)));
+    if (!alvo.length) return res.status(409).json({ ok: false, erro: grupos.length ? 'nenhum grupo para retirar (os marcados não podem ser retirados pelo Tico)' : 'esse número não está em nenhum grupo do clube' });
+    if (pausado) return res.status(409).json({ ok: false, erro: 'a remoção pelo Tico está pausada (' + (pausado.motivo || 'sem motivo') + '): retome em Grupos × acesso e tente de novo' });
+    if (!bruto.remocaoSoTico) return res.status(409).json({ ok: false, erro: 'o baileys-server está sem a remoção só pelo Tico: ninguém sai até isso voltar' });
+    if ([..._remManuais.values()].some(x => x.chave === chave && (x.estado === 'fila' || x.estado === 'rodando')))
+      return res.status(409).json({ ok: false, erro: 'já há uma retirada desse número na fila do Tico' });
+    const justificativa = String(b.justificativa || '').trim().slice(0, 300);
+    const reg = { id: 'rm-' + Date.now().toString(36), chave, telefone, nome: pessoa.nome, criadoEm: new Date().toISOString(), estado: 'fila',
+      removidos: 0, erro: null, pausado: null, justificativa, grupos: alvo.map(g => ({ jid: g.jid, nome: g.nome })) };
+    while (_remManuais.has(reg.id)) reg.id += 'x';
+    _remManualGuardar(reg);
+    res.status(202).json({ ok: true, id: reg.id, grupos: alvo.length });
+    const alvoTico = { chave, telefone, nome: pessoa.nome, email: pessoa.email, motivos: ['manual'] };
+    _invFila = _invFila.then(() => _rodarRetiradaManual(reg, alvoTico, alvo.map(g => ({ jid: g.jid, nome: g.nome, motivo: 'manual' })), justificativa))
+      .then(() => console.log('[retirada-manual] ' + reg.id + ' → ' + reg.estado + ' (' + reg.removidos + ' removido(s))'))
+      .catch(e => console.error('[retirada-manual]', e.message));
+  } catch (err) {
+    res.status(502).json({ ok: false, erro: err.message });
+  }
+});
+app.get('/hubla/grupos-remocao/manual/:id', async (req, res) => {
+  if (!opAutorizado(req, res)) return;
+  const reg = _remManuais.get(String(req.params.id || ''));
+  if (!reg) return res.status(404).json({ ok: false, erro: 'retirada não encontrada: o proxy reiniciou; veja o resultado em Retirados' });
+  const out = Object.assign({ ok: true }, reg);
+  if (reg.estado === 'feito' || reg.estado === 'erro') {
+    try {
+      const { estado } = await lerEstadoRemocao();
+      const desde = new Date(reg.criadoEm).getTime();
+      const h = (estado.historico || []).find(x => x && x.manual && x.chave === reg.chave && new Date(x.em).getTime() >= desde);
+      if (h) out.resultados = (h.grupos || []).map(g => ({ jid: g.jid, nome: g.nome, estado: g.estado, por: g.por || null, detalhe: g.detalhe || null }));
+    } catch (e) { out.erroResultados = e.message; }
+  }
+  res.json(out);
 });
 
 // ── Exceções e retirada de acesso ao painel (desde 11/11/2026) ──────────────

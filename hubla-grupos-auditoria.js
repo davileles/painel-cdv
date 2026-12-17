@@ -64,6 +64,33 @@ function maisRecente(a, b) {
 }
 function grupoIgnorado(nome) { const n = norm(nome); return GRUPOS_IGNORADOS.some(re => re.test(n)); }
 
+// Retirada manual (17/12/2026, POST /hubla/grupos-remocao/manual): em que grupos
+// do clube o contato está e de quais o Tico pode tirá-lo. `bruto` = leitura dos
+// grupos (coletarGruposCdv). Considera todos os grupos fora dos ignorados, com ou
+// sem regra de grupos. Número da casa (principal, ticos, campanhas) é recusado;
+// grupo em que a pessoa é admin aparece com podeRemover:false.
+function gruposDoContato(bruto, telefone) {
+  let tel = String(telefone || '').replace(/\D/g, '');
+  if (tel.length === 10 || tel.length === 11) tel = '55' + tel;
+  const chave = chaveTelefone(tel);
+  if (!chave || tel.length < 12 || tel.length > 15) return { ok: false, erro: 'telefone inválido: informe com DDD (ex.: 55 31 99999-8888)' };
+  const b = bruto || {};
+  const casa = new Set((b.contas || []).map(chaveTelefone).filter(Boolean));
+  for (const g of (b.grupos || [])) for (const m of (g.membros || [])) if (m && m.conta) { const k = chaveTelefone(m.telefone); if (k) casa.add(k); }
+  if (casa.has(chave)) return { ok: false, casa: true, telefone: tel, chave, erro: 'esse número é da casa (principal, tico ou conta de campanha) e não sai dos grupos' };
+  const grupos = [];
+  for (const g of (b.grupos || [])) {
+    if (!g || grupoIgnorado(g.nome)) continue;
+    const m = (g.membros || []).find(x => x && chaveTelefone(x.telefone) === chave);
+    if (!m) continue;
+    const it = { jid: g.jid, nome: g.nome || g.jid, admin: !!m.admin, telefone: m.telefone, podeRemover: !m.admin };
+    if (m.admin) it.motivo = 'é admin do grupo, tire o admin antes na aba Grupos';
+    grupos.push(it);
+  }
+  grupos.sort((x, y) => String(x.nome).localeCompare(String(y.nome), 'pt-BR'));
+  return { ok: true, telefone: tel, chave, grupos };
+}
+
 // Clientes do concierge nos grupos (desde 17/11/2026, decisão do Davi): quem tem
 // contrato registrado (clientes[].contratos) vale até o fim do período mais
 // recente; quem ainda não tem nenhum período segue a regra antiga (ativo !== false).
@@ -610,4 +637,4 @@ function atualizarVistos(aud, antigos, agora = Date.now()) {
   return { vistos, mudou };
 }
 
-module.exports = { auditar, direitoNosGrupos, entradasRetiradas, conciergePorChave, candidatosRemocao, atualizarVistos, chaveTelefone, chavesDaAssinatura, grupoIgnorado, GRUPOS_IGNORADOS };
+module.exports = { auditar, direitoNosGrupos, entradasRetiradas, conciergePorChave, candidatosRemocao, atualizarVistos, chaveTelefone, chavesDaAssinatura, grupoIgnorado, gruposDoContato, GRUPOS_IGNORADOS };
