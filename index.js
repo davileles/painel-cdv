@@ -2839,7 +2839,7 @@ async function atualizarHistoricoTransferencia(item) {
   // e cada banco herda inicio, prazo, bonus e ofertaIds dele.
   let todosReg = null;
   if (item.origem === 'Bancos selecionados' && !item.campanhaNova) {
-    const mt = registroMesmaCampanha(items, chaveHistorico('Todos', item.destino), prazoIso);
+    const mt = registroMesmaCampanha(items, chaveHistorico('Todos', item.destino), prazoIso, undefined, { bonusMax: item.bonusMax, link: item.link });
     if (mt) {
       todosReg = mt.registro;
       items.splice(items.indexOf(todosReg), 1);
@@ -2853,15 +2853,25 @@ async function atualizarHistoricoTransferencia(item) {
   // prazo) registrada ha poucos dias. `campanhaNova:true` (escolha explicita no
   // gestor) pula a dedup para o caso raro de duas campanhas do mesmo par no
   // mesmo periodo.
-  const mesma = item.campanhaNova ? null : registroMesmaCampanha(items, chave, prazoIso);
+  // Mesmo link da campanha e prorrogacao (terminou ontem, mesmo bonus) tambem
+  // contam (18/12/2026: Smiles prorrogou no mesmo link).
+  const mesma = item.campanhaNova ? null : registroMesmaCampanha(items, chave, prazoIso, undefined, { bonusMax: item.bonusMax, link: item.link });
   const existente = mesma && mesma.registro;
 
   if (existente) {
     if (!Array.isArray(existente.ofertaIds)) existente.ofertaIds = [];
     if (todosReg) (todosReg.ofertaIds || []).forEach((oid) => { if (!existente.ofertaIds.includes(oid)) existente.ofertaIds.push(oid); });
     if (!existente.ofertaIds.includes(item.id)) existente.ofertaIds.push(item.id);
+    const linkNorm = transfHist.normalizarLinkCampanha(item.link);
+    if (linkNorm) {
+      if (!Array.isArray(existente.links)) existente.links = [];
+      if (!existente.links.some((l) => transfHist.normalizarLinkCampanha(l) === linkNorm)) existente.links.push(item.link);
+    }
     // Prorrogacao: o reenvio trouxe prazo mais longo que o registrado.
-    if (prazoIso && (!existente.prazo || prazoIso > existente.prazo)) existente.prazo = prazoIso;
+    if (prazoIso && (!existente.prazo || prazoIso > existente.prazo)) {
+      if (!existente.prazoOriginal) existente.prazoOriginal = existente.prazo || '';
+      existente.prazo = prazoIso;
+    }
     const bonusNovo = Number(item.bonusMax);
     if (!isNaN(bonusNovo) && bonusNovo > Number(existente.bonusMax || 0)) existente.bonusMax = bonusNovo;
   } else {
@@ -2876,6 +2886,12 @@ async function atualizarHistoricoTransferencia(item) {
       dataInicio: (todosReg && todosReg.dataInicio) || dataInicio,
       prazo: (prazoTodos && (!prazoIso || prazoTodos > prazoIso)) ? prazoTodos : (prazoIso || ''),
       ofertaIds: todosReg ? [...new Set([...(todosReg.ofertaIds || []), item.id])] : [item.id],
+      links: (() => {
+        const ls = Array.isArray(todosReg && todosReg.links) ? todosReg.links.slice() : [];
+        const ln = transfHist.normalizarLinkCampanha(item.link);
+        if (ln && !ls.some((l) => transfHist.normalizarLinkCampanha(l) === ln)) ls.push(item.link);
+        return ls;
+      })(),
       observacao: origensReg.length > 1 ? `Campanha de bancos selecionados (${origensReg.length} bancos)` : '',
     });
   }
@@ -2890,8 +2906,8 @@ async function atualizarHistoricoTransferencia(item) {
 }
 // ── REENVIO x CAMPANHA NOVA (transferencias) ─────────────────────────────────
 // Regra em transferencia-historico.js (mesma usada pelo coletar-radar.js).
-function registroMesmaCampanha(items, chave, prazoIso, hojeIso) {
-  return transfHist.registroMesmaCampanha(items, chave, prazoIso, hojeIso);
+function registroMesmaCampanha(items, chave, prazoIso, hojeIso, extra) {
+  return transfHist.registroMesmaCampanha(items, chave, prazoIso, hojeIso, extra);
 }
 // tipo: reenvio | duplicada_fila | nova | indefinida. null = nao se aplica.
 function situacaoHistoricoTransferencia(o, histItems, pendentes) {
@@ -2971,8 +2987,15 @@ function blocoHistoricoTransferencia(o, items) {
   // (prazo >= hoje) tambem conta como a atual.
   const prazoAtualIso = prazoParaIso(o.prazo);
   const hojeIso = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+  // Tambem sai o registro que a regra unica (transferencia-historico.js)
+  // aponta como a mesma campanha: mesmo link ou prorrogacao (18/12/2026, a
+  // Smiles prorrogou e a mensagem contou a propria campanha como anterior).
+  const mesma = o.campanhaNova ? null
+    : registroMesmaCampanha(items, chave, prazoAtualIso, hojeIso, { bonusMax: o.bonusMax, link: o.link });
+  const registroAtual = mesma ? mesma.registro : null;
   const anteriores = items.filter((h) => {
     if (h.chave !== chave) return false;
+    if (registroAtual && h === registroAtual) return false;
     if (prazoAtualIso && h.prazo && h.prazo === prazoAtualIso) return false;
     if (h.prazo && h.prazo >= hojeIso) return false;
     return true;
@@ -2997,14 +3020,18 @@ function blocoHistoricoTransferencia(o, items) {
       else if (diffPct <= -10) linhas.push(`📉 Abaixo do padrão — ${Math.round(Math.abs(diffPct))}% menor que a média`);
       else linhas.push('➡️ Dentro do padrão histórico');
     }
-    const datas = anteriores.map((h) => new Date(h.dataInicio + 'T00:00:00')).sort((a, b) => a - b);
-    if (datas.length >= 2) {
+    // Datas-calendario (meia-noite UTC de cada ISO) e hoje em Sao Paulo: a
+    // conta antiga usava a hora atual e errava 1 dia ("há 2 dias" de ontem).
+    const isos = anteriores.map((h) => h.dataInicio).filter(Boolean).sort();
+    if (isos.length >= 2) {
+      const ms = (iso) => Date.parse(iso + 'T00:00:00Z');
       const gaps = [];
-      for (let i = 1; i < datas.length; i++) gaps.push((datas[i] - datas[i - 1]) / 86400000);
+      for (let i = 1; i < isos.length; i++) gaps.push((ms(isos[i]) - ms(isos[i - 1])) / 86400000);
       const mediaGap = Math.round(gaps.reduce((s, g) => s + g, 0) / gaps.length);
-      const ultima = datas[datas.length - 1];
-      const diasDesde = Math.round((new Date() - ultima) / 86400000);
-      linhas.push(`Costuma repetir a cada ~${mediaGap} dias — última vez há ${diasDesde} dias (${formatarDataBR(ultima.toISOString().slice(0, 10))})`);
+      const ultimaIso = isos[isos.length - 1];
+      const diasDesde = Math.round((ms(hojeIso) - ms(ultimaIso)) / 86400000);
+      const quando = diasDesde === 0 ? 'hoje' : diasDesde === 1 ? 'há 1 dia' : `há ${diasDesde} dias`;
+      linhas.push(`Costuma repetir a cada ~${mediaGap} dias — última vez ${quando} (${formatarDataBR(ultimaIso)})`);
     }
   }
 
