@@ -14,6 +14,11 @@
 //   conteudo/arte/<id>.json    arte editável (editor de artes, desde 18/12/2026): formato, px, base,
 //                              css (id), html, realce, origem; id = 32 hex do sha256 do JSON canônico
 //   conteudo/arte/css-<id>.css CSS completo (fontes em base64) compartilhado; id = sha256 do texto
+//   conteudo/arte/a-<sha32>.<ext> foto/print de arte, guardado uma vez só (desde 18/12/2026): todo
+//                              data URI com mais de 4096 caracteres sai do JSON da arte e vira o token
+//                              cdvasset:<sha32>.<ext> (sha256 dos bytes); o id da arte é o sha do JSON
+//                              já tokenizado. O GET reidrata os tokens (arte antiga sem token: igual).
+//                              Mesma extração em stories/scripts/conteudo.py (comando arte).
 //   No documento: artes {<imgId>: <arteId>} (imagem editável) e versoes [{em, de, para, arteDe, artePara}]
 //
 // Leitura: a listagem vem da git trees API (sem o limite de 1000 itens da
@@ -38,6 +43,67 @@ const IMG_MAX_BYTES = 15 * 1024 * 1024;
 const RE_ARTE_ID = /^[a-f0-9]{32}$/;
 const ARTE_CACHE_MAX = 40 * 1024 * 1024; // artes e css lidos (imutáveis), LRU por tamanho
 const ARTE_MAX_BYTES = 15 * 1024 * 1024;
+const ASSET_CACHE_MAX = 60 * 1024 * 1024; // assets das artes (base64) em memória, LRU por tamanho
+const ASSET_MIN_CHARS = 4096;             // data URI acima disto vira asset
+// Mapa mime ↔ extensão de ida e volta (só estes saem do JSON; outro mime fica embutido).
+const ASSET_MIME_EXT = {
+  'font/otf': 'otf', 'font/ttf': 'ttf', 'font/woff': 'woff', 'font/woff2': 'woff2',
+  'image/avif': 'avif', 'image/gif': 'gif', 'image/jpeg': 'jpg', 'image/png': 'png',
+  'image/svg+xml': 'svg', 'image/webp': 'webp',
+};
+const ASSET_EXT_MIME = Object.fromEntries(Object.entries(ASSET_MIME_EXT).map(([m, e]) => [e, m]));
+const RE_DATA_URI = /data:([a-z]+\/[a-z0-9.+-]+);base64,([A-Za-z0-9+\/]+={0,2})/g;
+const RE_ASSET_TOKEN = /cdvasset:([a-f0-9]{32})\.([a-z0-9]{2,5})/g;
+
+// Troca, em todas as strings do JSON da arte, cada data URI grande pelo token cdvasset:<sha32>.<ext>.
+// Só extrai quando a volta é exata (mime conhecido e base64 canônico), para o GET devolver o mesmo
+// texto. Devolve { arte, assets: Map(nome do arquivo → Buffer) }.
+function extrairAssets(arte) {
+  const assets = new Map();
+  const trocar = (s) => s.replace(RE_DATA_URI, (uri, mime, b64) => {
+    const ext = ASSET_MIME_EXT[mime];
+    if (uri.length <= ASSET_MIN_CHARS || !ext) return uri;
+    const buf = Buffer.from(b64, 'base64');
+    if (!buf.length || buf.toString('base64') !== b64) return uri;
+    const sha = crypto.createHash('sha256').update(buf).digest('hex').slice(0, 32);
+    assets.set(`a-${sha}.${ext}`, buf);
+    return `cdvasset:${sha}.${ext}`;
+  });
+  const andar = (v) => {
+    if (typeof v === 'string') return v.indexOf('data:') >= 0 ? trocar(v) : v;
+    if (Array.isArray(v)) return v.map(andar);
+    if (v && typeof v === 'object') { const o = {}; for (const k of Object.keys(v)) o[k] = andar(v[k]); return o; }
+    return v;
+  };
+  return { arte: andar(arte), assets };
+}
+
+// Nomes de arquivo (a-<sha>.<ext>) dos tokens que aparecem no JSON da arte.
+function tokensAssets(arte) {
+  const nomes = new Set();
+  const andar = (v) => {
+    if (typeof v === 'string') { if (v.indexOf('cdvasset:') >= 0) for (const m of v.matchAll(RE_ASSET_TOKEN)) if (ASSET_EXT_MIME[m[2]]) nomes.add(`a-${m[1]}.${m[2]}`); }
+    else if (Array.isArray(v)) v.forEach(andar);
+    else if (v && typeof v === 'object') for (const k of Object.keys(v)) andar(v[k]);
+  };
+  andar(arte);
+  return [...nomes];
+}
+
+// Volta os tokens para data URIs. b64 = Map(nome do arquivo → base64 dos bytes).
+function reidratarAssets(arte, b64) {
+  const trocar = (s) => s.replace(RE_ASSET_TOKEN, (tok, sha, ext) => {
+    const mime = ASSET_EXT_MIME[ext], dados = b64.get(`a-${sha}.${ext}`);
+    return mime && dados != null ? `data:${mime};base64,${dados}` : tok;
+  });
+  const andar = (v) => {
+    if (typeof v === 'string') return v.indexOf('cdvasset:') >= 0 ? trocar(v) : v;
+    if (Array.isArray(v)) return v.map(andar);
+    if (v && typeof v === 'object') { const o = {}; for (const k of Object.keys(v)) o[k] = andar(v[k]); return o; }
+    return v;
+  };
+  return andar(arte);
+}
 const VERSOES_MAX = 50;
 // Campos do documento que guardam histórico ou controle: a troca de imagem não mexe neles.
 const CAMPOS_FORA_DA_TROCA = ['artes', 'versoes', 'imgAnterior', 'printsCrus'];
@@ -340,6 +406,8 @@ function registrar(app, { fetch, ghHeaders, opAutorizado }) {
   let arteLista = null;          // { em, mapa: Map(nome → sha) } da pasta conteudo/arte
   const arteCache = new Map();   // nome do arquivo → texto (LRU por tamanho)
   let arteCacheTotal = 0;
+  const assetCache = new Map();  // nome do asset (a-<sha>.<ext>) → base64 dos bytes (LRU por tamanho)
+  let assetCacheTotal = 0;
 
   // JSON canônico: chaves em ordem, sem espaços (o mesmo do scripts/conteudo.py do repo stories).
   function canonico(v) {
@@ -377,17 +445,41 @@ function registrar(app, { fetch, ghHeaders, opAutorizado }) {
     guardarArte(nome, texto);
     return texto;
   }
+  function guardarAsset(nome, b64) {
+    if (assetCache.has(nome)) { assetCache.delete(nome); assetCache.set(nome, b64); return; }
+    if (b64.length > ASSET_CACHE_MAX) return;
+    assetCache.set(nome, b64);
+    assetCacheTotal += b64.length;
+    for (const [k, v] of assetCache) {
+      if (assetCacheTotal <= ASSET_CACHE_MAX) break;
+      assetCache.delete(k); assetCacheTotal -= v.length;
+    }
+  }
+  // Lê o asset conteudo/arte/<nome> e devolve o base64 dos bytes; null se não existe.
+  async function lerAssetArte(nome) {
+    if (assetCache.has(nome)) { const b = assetCache.get(nome); guardarAsset(nome, b); return b; }
+    let mapa = await mapaArtes(false);
+    if (!mapa.has(nome) && arteLista && Date.now() - arteLista.em > IMG_RELER_MIN_MS) mapa = await mapaArtes(true);
+    const sha = mapa.get(nome);
+    if (!sha) return null;
+    const b64 = (await lerBlob(sha)).toString('base64');
+    guardarAsset(nome, b64);
+    return b64;
+  }
   // Grava conteudo/arte/<nome> se ainda não existe (idempotente; 422 = outro escritor criou antes).
-  async function gravarArquivoArte(nome, texto, mensagem) {
+  // conteudo: texto (arte, css) ou Buffer (asset).
+  async function gravarArquivoArte(nome, conteudo, mensagem) {
     const mapa = await mapaArtes(true);
     if (mapa.has(nome)) return { existia: true };
-    const r = await putArquivo(`${PASTA}/arte/${nome}`, Buffer.from(texto, 'utf8').toString('base64'), null, mensagem);
+    const buf = Buffer.isBuffer(conteudo) ? conteudo : Buffer.from(conteudo, 'utf8');
+    const r = await putArquivo(`${PASTA}/arte/${nome}`, buf.toString('base64'), null, mensagem);
     if (!r.ok) {
       if (r.status === 422) { const m2 = await mapaArtes(true); if (m2.has(nome)) return { existia: true }; }
       throw erroHttp(502, `GitHub HTTP ${r.status} ao gravar arte ${nome}`);
     }
     if (r.sha) mapa.set(nome, r.sha);
-    guardarArte(nome, texto);
+    if (Buffer.isBuffer(conteudo)) guardarAsset(nome, buf.toString('base64'));
+    else guardarArte(nome, conteudo);
     return { existia: false };
   }
   const ehNumPos = (n) => Number.isFinite(n) && n > 0 && n <= 10000;
@@ -432,10 +524,21 @@ function registrar(app, { fetch, ghHeaders, opAutorizado }) {
     try {
       const texto = await lerArquivoArte(`${id}.json`);
       if (texto == null) return res.status(404).json({ ok: false, erro: 'arte nao encontrada' });
-      const arte = JSON.parse(texto);
+      let arte = JSON.parse(texto);
       const cssId = String(arte.css || '');
       const css = RE_ARTE_ID.test(cssId) ? await lerArquivoArte(`css-${cssId}.css`) : null;
       if (css == null) return res.status(404).json({ ok: false, erro: 'css da arte nao encontrado' });
+      // fotos guardadas à parte (cdvasset:<sha>.<ext>) voltam para data URI; arte antiga não tem token
+      const nomes = tokensAssets(arte);
+      if (nomes.length) {
+        const b64 = new Map();
+        for (const nome of nomes) {
+          const dados = await lerAssetArte(nome);
+          if (dados == null) return res.status(404).json({ ok: false, erro: `imagem da arte nao encontrada (${nome})` });
+          b64.set(nome, dados);
+        }
+        arte = reidratarAssets(arte, b64);
+      }
       res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
       res.json({ ok: true, id, arte, css });
     } catch (e) { falha(res, e); }
@@ -461,10 +564,16 @@ function registrar(app, { fetch, ghHeaders, opAutorizado }) {
         }
       }
       arte.css = cssId;
-      const texto = canonico(arte);
+      // fotos e prints em data URI saem do JSON (um arquivo por foto, gravado uma vez só);
+      // os assets sobem antes da arte, para a arte nunca apontar para asset que falta
+      const ext = extrairAssets(arte);
+      for (const [nome, buf] of ext.assets) {
+        await gravarArquivoArte(nome, buf, `conteudo: imagem de arte ${nome} (gestor)`);
+      }
+      const texto = canonico(ext.arte);
       const id = hash32(texto);
       const r = await gravarArquivoArte(`${id}.json`, texto + '\n', `conteudo: arte ${id} (gestor)`);
-      res.json({ ok: true, id, cssId, existia: r.existia });
+      res.json({ ok: true, id, cssId, existia: r.existia, assets: ext.assets.size });
     } catch (e) { falha(res, e); }
   });
 
@@ -504,4 +613,4 @@ function registrar(app, { fetch, ghHeaders, opAutorizado }) {
   return { lerColecao, lerDoc, COLECOES, canonico };
 }
 
-module.exports = { registrar };
+module.exports = { registrar, extrairAssets, reidratarAssets, tokensAssets };
