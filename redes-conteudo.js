@@ -11,6 +11,10 @@
 //   conteudo/<col>/<id>.json   um documento por arquivo (JSON com 2 espaços + "\n")
 //                              col ∈ dias | ideias | feed
 //   conteudo/img/<id>.<ext>    imagens (id = 16 a 64 hex; png|jpg|webp|gif)
+//   conteudo/arte/<id>.json    arte editável (editor de artes, desde 18/12/2026): formato, px, base,
+//                              css (id), html, realce, origem; id = 32 hex do sha256 do JSON canônico
+//   conteudo/arte/css-<id>.css CSS completo (fontes em base64) compartilhado; id = sha256 do texto
+//   No documento: artes {<imgId>: <arteId>} (imagem editável) e versoes [{em, de, para, arteDe, artePara}]
 //
 // Leitura: a listagem vem da git trees API (sem o limite de 1000 itens da
 // Contents API) e o conteúdo de cada arquivo por git/blobs/{sha}, com cache em
@@ -31,6 +35,12 @@ const IMG_LISTA_TTL_MS = 5 * 60 * 1000;
 const IMG_RELER_MIN_MS = 15 * 1000;     // id desconhecido: relê a lista de imagens se ela tem mais que isto
 const IMG_CACHE_MAX = 60 * 1024 * 1024; // ~60 MB de bytes de imagem em memória (LRU)
 const IMG_MAX_BYTES = 15 * 1024 * 1024;
+const RE_ARTE_ID = /^[a-f0-9]{32}$/;
+const ARTE_CACHE_MAX = 40 * 1024 * 1024; // artes e css lidos (imutáveis), LRU por tamanho
+const ARTE_MAX_BYTES = 15 * 1024 * 1024;
+const VERSOES_MAX = 50;
+// Campos do documento que guardam histórico ou controle: a troca de imagem não mexe neles.
+const CAMPOS_FORA_DA_TROCA = ['artes', 'versoes', 'imgAnterior', 'printsCrus'];
 const PARALELO = 8;
 const TENTATIVAS = 5;
 
@@ -325,7 +335,173 @@ function registrar(app, { fetch, ghHeaders, opAutorizado }) {
     } catch (e) { falha(res, e); }
   });
 
-  return { lerColecao, lerDoc, COLECOES };
+  // ── Artes editáveis (editor de artes do Gestor, desde 18/12/2026) ───────────
+  // Arquivos imutáveis (endereçados pelo conteúdo): o cache é por id, sem prazo.
+  let arteLista = null;          // { em, mapa: Map(nome → sha) } da pasta conteudo/arte
+  const arteCache = new Map();   // nome do arquivo → texto (LRU por tamanho)
+  let arteCacheTotal = 0;
+
+  // JSON canônico: chaves em ordem, sem espaços (o mesmo do scripts/conteudo.py do repo stories).
+  function canonico(v) {
+    if (Array.isArray(v)) return '[' + v.map(canonico).join(',') + ']';
+    if (v && typeof v === 'object') return '{' + Object.keys(v).sort().map(k => JSON.stringify(k) + ':' + canonico(v[k])).join(',') + '}';
+    return JSON.stringify(v);
+  }
+  const hash32 = (texto) => crypto.createHash('sha256').update(Buffer.from(texto, 'utf8')).digest('hex').slice(0, 32);
+
+  async function mapaArtes(forcar) {
+    if (!forcar && arteLista && Date.now() - arteLista.em < IMG_LISTA_TTL_MS) return arteLista.mapa;
+    const arqs = await listarPasta('arte');
+    const mapa = new Map();
+    for (const a of arqs) mapa.set(a.name, a.sha);
+    arteLista = { em: Date.now(), mapa };
+    return mapa;
+  }
+  function guardarArte(nome, texto) {
+    if (arteCache.has(nome)) { arteCache.delete(nome); arteCache.set(nome, texto); return; }
+    arteCache.set(nome, texto);
+    arteCacheTotal += texto.length;
+    for (const [k, v] of arteCache) {
+      if (arteCacheTotal <= ARTE_CACHE_MAX) break;
+      arteCache.delete(k); arteCacheTotal -= v.length;
+    }
+  }
+  // Lê conteudo/arte/<nome>; null se não existe. Id desconhecido relê a lista (como as imagens).
+  async function lerArquivoArte(nome) {
+    if (arteCache.has(nome)) { const t = arteCache.get(nome); guardarArte(nome, t); return t; }
+    let mapa = await mapaArtes(false);
+    if (!mapa.has(nome) && arteLista && Date.now() - arteLista.em > IMG_RELER_MIN_MS) mapa = await mapaArtes(true);
+    const sha = mapa.get(nome);
+    if (!sha) return null;
+    const texto = (await lerBlob(sha)).toString('utf8');
+    guardarArte(nome, texto);
+    return texto;
+  }
+  // Grava conteudo/arte/<nome> se ainda não existe (idempotente; 422 = outro escritor criou antes).
+  async function gravarArquivoArte(nome, texto, mensagem) {
+    const mapa = await mapaArtes(true);
+    if (mapa.has(nome)) return { existia: true };
+    const r = await putArquivo(`${PASTA}/arte/${nome}`, Buffer.from(texto, 'utf8').toString('base64'), null, mensagem);
+    if (!r.ok) {
+      if (r.status === 422) { const m2 = await mapaArtes(true); if (m2.has(nome)) return { existia: true }; }
+      throw erroHttp(502, `GitHub HTTP ${r.status} ao gravar arte ${nome}`);
+    }
+    if (r.sha) mapa.set(nome, r.sha);
+    guardarArte(nome, texto);
+    return { existia: false };
+  }
+  const ehNumPos = (n) => Number.isFinite(n) && n > 0 && n <= 10000;
+  function validarArte(a) {
+    if (!ehObjeto(a)) return 'arte deve ser um objeto';
+    if (a.v !== 1) return 'arte.v deve ser 1';
+    if (a.formato !== 'story' && a.formato !== 'slide') return 'arte.formato deve ser story ou slide';
+    for (const k of ['px', 'base']) if (!ehObjeto(a[k]) || !ehNumPos(a[k].w) || !ehNumPos(a[k].h)) return `arte.${k} invalido`;
+    if (typeof a.html !== 'string' || !a.html.trim()) return 'arte.html ausente';
+    if (!ehObjeto(a.realce) || !/^[a-z][a-z0-9-]{0,15}$/.test(String(a.realce.tag || ''))) return 'arte.realce invalido';
+    if (a.realce.classe != null && typeof a.realce.classe !== 'string') return 'arte.realce.classe invalido';
+    if (a.origem != null && typeof a.origem !== 'string') return 'arte.origem invalido';
+    return null;
+  }
+  // Troca toda string igual a `de` por `para` no documento (menos os campos de histórico).
+  function trocarImg(v, de, para, raiz) {
+    if (typeof v === 'string') return { v: v === de ? para : v, n: v === de ? 1 : 0 };
+    if (Array.isArray(v)) {
+      let n = 0;
+      const out = v.map(x => { const r = trocarImg(x, de, para, false); n += r.n; return r.v; });
+      return { v: out, n };
+    }
+    if (ehObjeto(v)) {
+      let n = 0; const out = {};
+      for (const k of Object.keys(v)) {
+        if (raiz && CAMPOS_FORA_DA_TROCA.includes(k)) { out[k] = v[k]; continue; }
+        const r = trocarImg(v[k], de, para, false); n += r.n; out[k] = r.v;
+      }
+      return { v: out, n };
+    }
+    return { v, n: 0 };
+  }
+  function agoraSP() {
+    const d = new Date(Date.now() - 3 * 3600 * 1000);
+    return d.toISOString().slice(0, 19) + '-03:00';
+  }
+
+  app.get('/redes/arte/:id', async (req, res) => {
+    if (!opAutorizado(req, res)) return;
+    const id = String(req.params.id || '');
+    if (!RE_ARTE_ID.test(id)) return res.status(400).json({ ok: false, erro: 'id invalido' });
+    try {
+      const texto = await lerArquivoArte(`${id}.json`);
+      if (texto == null) return res.status(404).json({ ok: false, erro: 'arte nao encontrada' });
+      const arte = JSON.parse(texto);
+      const cssId = String(arte.css || '');
+      const css = RE_ARTE_ID.test(cssId) ? await lerArquivoArte(`css-${cssId}.css`) : null;
+      if (css == null) return res.status(404).json({ ok: false, erro: 'css da arte nao encontrado' });
+      res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
+      res.json({ ok: true, id, arte, css });
+    } catch (e) { falha(res, e); }
+  });
+
+  app.post('/redes/arte', async (req, res) => {
+    if (!opAutorizado(req, res)) return;
+    const corpo = req.body || {};
+    const invalida = validarArte(corpo.arte);
+    if (invalida) return res.status(400).json({ ok: false, erro: invalida });
+    const arte = Object.assign({}, corpo.arte);
+    if (Buffer.byteLength(arte.html, 'utf8') > ARTE_MAX_BYTES) return res.status(413).json({ ok: false, erro: 'arte acima de 15 MB' });
+    try {
+      let cssId;
+      if (typeof corpo.css === 'string' && corpo.css) {
+        cssId = hash32(corpo.css);
+        await gravarArquivoArte(`css-${cssId}.css`, corpo.css, `conteudo: css de arte ${cssId} (gestor)`);
+      } else {
+        // sem css no corpo: vale o css já gravado que a arte aponta
+        cssId = String(arte.css || '');
+        if (!RE_ARTE_ID.test(cssId) || (await lerArquivoArte(`css-${cssId}.css`)) == null) {
+          return res.status(400).json({ ok: false, erro: 'css ausente' });
+        }
+      }
+      arte.css = cssId;
+      const texto = canonico(arte);
+      const id = hash32(texto);
+      const r = await gravarArquivoArte(`${id}.json`, texto + '\n', `conteudo: arte ${id} (gestor)`);
+      res.json({ ok: true, id, cssId, existia: r.existia });
+    } catch (e) { falha(res, e); }
+  });
+
+  // Troca a imagem `de` por `para` em todo o documento (prints, stories[].img, capa.img,
+  // slides[].img...), liga artes[para] = arte e anota em versoes. Serve também para voltar
+  // à versão anterior (de = atual, para = antiga). SHA fresco e nova tentativa em conflito.
+  app.post('/redes/arte/aplicar', async (req, res) => {
+    if (!opAutorizado(req, res)) return;
+    const { col, id, de, para, arte } = req.body || {};
+    if (!validarColId(res, col, id)) return;
+    if (!RE_IMG_ID.test(String(de || '')) || !RE_IMG_ID.test(String(para || ''))) return res.status(400).json({ ok: false, erro: 'imagem invalida' });
+    if (de === para) return res.status(400).json({ ok: false, erro: 'imagem nova igual a atual' });
+    if (!RE_ARTE_ID.test(String(arte || ''))) return res.status(400).json({ ok: false, erro: 'arte invalida' });
+    try {
+      for (let t = 0; t < TENTATIVAS; t++) {
+        const atual = await lerDoc(col, id);
+        if (!atual) return res.status(404).json({ ok: false, erro: 'documento nao encontrado' });
+        const base = ehObjeto(atual.data) ? atual.data : {};
+        const troca = trocarImg(base, de, para, true);
+        if (!troca.n) return res.status(409).json({ ok: false, erro: 'a imagem mudou: ela nao esta mais no documento' });
+        const novo = troca.v;
+        const artes = ehObjeto(base.artes) ? Object.assign({}, base.artes) : {};
+        const arteDe = artes[de] || null;
+        artes[para] = arte;
+        novo.artes = artes;
+        const versoes = Array.isArray(base.versoes) ? base.versoes.slice() : [];
+        versoes.push({ em: agoraSP(), de, para, arteDe, artePara: arte });
+        novo.versoes = versoes.slice(-VERSOES_MAX);
+        const r = await gravarDoc(col, id, novo, atual.sha, 'editar arte');
+        if (r.ok) return res.json({ ok: true, id, data: novo, sha: r.sha, trocas: troca.n });
+        if (!conflitoSha(r.status)) throw erroHttp(502, `GitHub HTTP ${r.status} ao gravar ${col}/${id}`);
+      }
+      throw erroHttp(409, 'conflito persistente ao aplicar a arte');
+    } catch (e) { falha(res, e); }
+  });
+
+  return { lerColecao, lerDoc, COLECOES, canonico };
 }
 
 module.exports = { registrar };
