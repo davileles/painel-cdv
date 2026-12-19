@@ -433,7 +433,7 @@
         "app.post('/redes/doc/novo'",
         "app.post('/redes/doc/excluir'",
         "app.get('/redes/img/:id'",
-        "app.post('/redes/img'", "app.get('/redes/arte/:id'", "app.post('/redes/arte'", "app.post('/redes/arte/aplicar'", "function extrairAssets(", "function reidratarAssets("
+        "app.post('/redes/img'", "app.get('/redes/arte/:id'", "app.post('/redes/arte'", "app.post('/redes/arte/aplicar'", "function extrairAssets(", "function reidratarAssets(", "app.get('/redes/ui.js'", "async function lojaDaReq("
       ]
     },
     "anuncios.js": {
@@ -444,6 +444,16 @@
         "app.get('/anuncios/diario'",
         "app.get('/anuncios/publico'",
         "app.post('/anuncios/plano'"
+      ]
+    },
+    "conteudo-ui.js": {
+      "minLinhas": 1500,
+      "obrigatorio": [
+        "window.Conteudo10x = {abrir: abrir}",
+        "function montar(raiz, cfg)",
+        "function abreArte(",
+        "function aeSalvar(",
+        "function aeNovoTexto("
       ]
     }
   }

@@ -9631,9 +9631,10 @@ notasFiscais = require('./notas-fiscais').registrar(app, {
 });
 
 // ── Redes sociais › Conteúdo 10x (redes-conteudo.js, desde 14/12/2026) ──
-// Calendário de conteúdo do Instagram no repo privado stories (CONTEUDO_REPO), pasta conteudo/.
-// Rotas /redes/* (X-CDV-Op), usadas pelo Gestor CDV.
-require('./redes-conteudo').registrar(app, { fetch, ghHeaders, opAutorizado });
+// Calendário de conteúdo do Instagram no repo privado de dados (CONTEUDO_REPO): perfil cdv → pasta
+// conteudo/ (Gestor CDV, X-CDV-Op), perfil tica → conteudo-tica/ (Tica Promos, X-TSP-Token 'tsp').
+// Tela única em GET /redes/ui.js (conteudo-ui.js), a mesma nos dois painéis.
+require('./redes-conteudo').registrar(app, { fetch, ghHeaders, opAutorizado, tenantDaReq: tenantDaReqGg });
 
 // ── Anúncios da Meta (anuncios.js + anuncios-ui.js, desde 15/12/2026) ──
 // Aba Anúncios do Gestor CDV (X-CDV-Op) e do Tica Promos (X-TSP-Token): tela única servida
