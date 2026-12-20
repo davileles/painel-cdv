@@ -250,6 +250,15 @@ body[data-tema="light"] #c10-raiz,[data-theme="light"] #c10-raiz{--ok:#1f8a5b;--
 #c10-ae .c10-ae-msg.c10-erro{color:var(--coral);font-weight:600}
 #c10-ae .c10-ae-pe{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:10px;padding:12px 16px;border-top:1px solid var(--line)}
 #c10-ae .c10-ae-pe .c10-btn{padding:9px 16px;font-size:14px;min-height:44px}
+#c10-ae-video{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;background:#000;display:block}
+#c10-ae-video[hidden]{display:none}
+#c10-ae.c10-ae-modo-video #c10-ae-if{background:transparent;color-scheme:normal}
+#c10-ae .c10-ae-tempo{display:flex;gap:8px;flex-wrap:wrap}
+#c10-ae .c10-ae-tempo label{flex:1 1 110px}
+#c10-ae .c10-ae-tempo input{width:100%;min-height:36px;padding:4px 8px;font-size:16px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+#c10-ae progress{width:100%;height:12px;accent-color:var(--coral)}
+#c10-ae a.c10-btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+#c10-ae a.c10-btn[hidden]{display:none}
 @media (max-width:760px){
   #c10-ae{padding:0}
   #c10-ae .c10-ae-caixa{border-radius:0;border:0}
@@ -464,10 +473,18 @@ var HTML = `  <div class="c10-cab">
     <div class="c10-ae-caixa">
       <div class="c10-ae-cab"><h2 id="c10-ae-tit">Editar arte</h2><span class="muted" id="c10-ae-rot"></span></div>
       <div class="c10-ae-corpo">
-        <div class="c10-ae-palco" id="c10-ae-palco"><div id="c10-ae-moldura"><iframe id="c10-ae-if" title="Prévia da arte" sandbox="allow-same-origin"></iframe></div><p class="c10-ae-carregando" id="c10-ae-carregando">Carregando a arte…</p><button type="button" id="c10-ae-alca" hidden aria-label="Arrastar o texto" title="Arraste para mudar o texto de lugar">⠿</button></div>
+        <div class="c10-ae-palco" id="c10-ae-palco"><div id="c10-ae-moldura"><video id="c10-ae-video" hidden playsinline webkit-playsinline preload="auto"></video><iframe id="c10-ae-if" title="Prévia da arte" sandbox="allow-same-origin"></iframe></div><p class="c10-ae-carregando" id="c10-ae-carregando">Carregando a arte…</p><button type="button" id="c10-ae-alca" hidden aria-label="Arrastar o texto" title="Arraste para mudar o texto de lugar">⠿</button></div>
         <div class="c10-ae-lado">
-          <p class="muted c10-ae-dica" style="font-size:13px">Toque num texto para reescrever. Toque numa foto ou print para trocar a imagem.</p>
-          <div class="c10-ae-linha"><button type="button" class="c10-btn" id="c10-ae-novo" title="Pôr uma caixa de texto nova no centro da arte" disabled>+ Texto</button></div>
+          <p class="muted c10-ae-dica" id="c10-ae-dica" style="font-size:13px">Toque num texto para reescrever. Toque numa foto ou print para trocar a imagem.</p>
+          <div class="c10-ae-linha"><button type="button" class="c10-btn" id="c10-ae-novo" title="Pôr uma caixa de texto nova no centro da arte" disabled>+ Texto</button><button type="button" class="c10-btn" id="c10-ae-vid" title="Escolher um vídeo do aparelho e pôr texto por cima">🎬 Vídeo com texto</button><input type="file" id="c10-ae-vid-arq" accept="video/*" hidden></div>
+          <div class="c10-ae-grupo" id="c10-ae-gvideo" hidden>
+            <b>Vídeo</b>
+            <div class="c10-ae-linha"><button type="button" class="c10-btn" id="c10-ae-play">▶ Tocar</button><span class="muted" id="c10-ae-vt-rot" style="font-size:12px"></span></div>
+            <label>Ponto do vídeo<input type="range" id="c10-ae-vt" min="0" max="1" step="0.1" value="0"></label>
+            <p class="muted" style="font-size:12px">O vídeo não fica guardado, só os textos. Para refazer depois, escolha o mesmo vídeo de novo.</p>
+            <progress id="c10-ae-prog" max="1" value="0" hidden></progress>
+            <a class="c10-btn" id="c10-ae-baixar" hidden>Baixar o vídeo</a>
+          </div>
           <div class="c10-ae-grupo" id="c10-ae-gtexto" hidden>
             <b>Texto</b>
             <div class="c10-ae-linha">
@@ -483,6 +500,7 @@ var HTML = `  <div class="c10-cab">
               <label class="c10-ae-cor">Cor do texto<input type="color" id="c10-ae-cor"></label>
               <label class="c10-ae-cor">Cor do destaque<input type="color" id="c10-ae-cor-d"></label>
             </div>
+            <div class="c10-ae-tempo" id="c10-ae-gtempo" hidden><label>Aparece aos (s)<input type="number" id="c10-ae-tde" min="0" step="0.1" inputmode="decimal" placeholder="início"></label><label>Some aos (s)<input type="number" id="c10-ae-tate" min="0" step="0.1" inputmode="decimal" placeholder="fim"></label></div>
             <div class="c10-ae-linha"><button type="button" class="c10-btn" id="c10-ae-cor-orig">Cores originais</button><button type="button" class="c10-btn" id="c10-ae-apagar" hidden>Apagar texto</button></div>
           </div>
           <div class="c10-ae-grupo" id="c10-ae-gimg" hidden>
@@ -898,6 +916,7 @@ function detalheStories(box, d){
     else cab.append(h("b",{text:s.disp||""}));
     if (s.cta && s.cta !== "Sem CTA") cab.append(h("span",{class:"pill cta",text:s.cta}));
     if (s.aparece && s.aparece !== "Não") cab.append(h("span",{class:"pill ap",text:s.aparece}));
+    cab.append(aeBotaoVideo({col:"dias", id:d.id, n:n, rot:"Story " + n}));
     li.append(cab);
     if (abertos[n] && info) li.append(h("div",{class:"expl",text:info[1] + (info[2] ? "\n\nExemplo: " + info[2] : "")}));
     if (p.fala) li.append(h("p",{class:"txt",text:p.fala}));
@@ -1330,12 +1349,13 @@ function detalheFeed(box, p, id){
       s = s && typeof s === "object" ? s : {texto:String(s||"")};
       var n = i + 1, img = ASSET_RE.test(String(s.img || "")) ? String(s.img) : (n === 1 ? capaImg : ""), ac = null;
       if (ASSET_RE.test(String(s.img || ""))){ ac = h("div",{class:"acoes"}); acoesImagem(ac, {col:"feed", id:p.id, n:n, img:String(s.img), rot:"Slide " + n}, p); }
+      else if (img){ ac = h("div",{class:"acoes"}); aeBotao(ac, {col:"feed", id:p.id, n:n, img:img, rot:"Capa"}, p); }
       cards.append(cartaoSlide({chave:"slide-" + n, n:n, titulo:n === 1 ? "Slide 1 · Capa" : "Slide " + n, img:img, rotImg:n === 1 ? "Ver a capa (slide 1)" : "Ver o slide " + n, lst:lstF,
         texto:String(s.texto || ""), acoes:ac, capa:n === 1 ? cxCapa : null, pend:listaPend(p, lug.slide[n], "Pendências deste slide")}));
     });
   } else if (capa && (capaImg || cxCapa || lug.slide[1])){
     var acC = null;
-    if (capaImg && aeArteId(p, capaImg)){ acC = h("div",{class:"acoes"}); aeBotao(acC, {col:"feed", id:p.id, n:1, img:capaImg, rot:"Capa"}, p); }
+    if (capaImg){ acC = h("div",{class:"acoes"}); aeBotao(acC, {col:"feed", id:p.id, n:1, img:capaImg, rot:"Capa"}, p); }
     cards.append(cartaoSlide({chave:"capa", titulo:"Capa", img:capaImg, rotImg:"Ver a capa", lst:lstF, capa:cxCapa, acoes:acC, pend:listaPend(p, lug.slide[1], "Pendências da capa")}));
   }
   if (cards.childNodes.length) post.append(h("div",null, h("p",{class:"semana",text:sl.length ? "Slides (" + sl.length + ")" : "Capa"}), cards));
@@ -2117,7 +2137,13 @@ function edSalvar(){
       });
 }
 
-/* ---------- editor de artes (stories e slides com arte editável: doc.artes[img] = arteId) ----------
+/* ---------- editor de artes (todo story, slide e capa com imagem; arte editável em doc.artes[img] = arteId) ----------
+   Imagem sem arte (foto, print cru, capa antiga): o editor monta uma arte na hora com a imagem cobrindo
+   tudo (story 1080x1920 ou slide 1080x1350 pela proporção) e o css de outra arte (as fontes dos
+   stories); ao salvar, a arte da imagem original também sobe e vira a versão anterior.
+   Vídeo com texto: o vídeo escolhido no aparelho toca no palco; as caixas de texto ficam na arte por
+   cima e a exportação grava, no navegador, um vídeo 1080x1920 com os textos (MediaRecorder). O vídeo
+   não sobe; só os textos ficam no documento (videoTextos[n]).
    A arte (conteudo/arte/<id>.json no repo de dados) guarda o html e o css com que o gerador fez a
    imagem. O editor monta a arte num iframe, deixa mexer em texto, destaque, cor, sombra, tamanho e
    imagem, e ao salvar gera o PNG no navegador (vendor/modern-screenshot.js, carregado só ao salvar),
@@ -2129,8 +2155,50 @@ function aeMsg(t, erro){ aeMsgEl.textContent = t || ""; aeMsgEl.classList.toggle
 function aeArteId(doc, img){ var a = objPuro(doc && doc.artes) ? String(doc.artes[img] || "") : ""; return /^[a-f0-9]{32}$/.test(a) ? a : ""; }
 function aeBotao(ac, alvo, doc){
   var arte = aeArteId(doc, alvo.img);
-  if (!arte) return;
-  ac.append(h("button",{type:"button",class:"c10-btn","data-ae":alvo.col + ":" + alvo.id + ":" + alvo.img,title:"Editar texto, cores e imagem desta arte",text:"✎ Editar",onclick:function(){ abreArte(alvo, arte); }}));
+  ac.append(h("button",{type:"button",class:"c10-btn","data-ae":alvo.col + ":" + alvo.id + ":" + alvo.img,title:arte ? "Editar texto, cores e imagem desta arte" : "Pôr texto nesta imagem",text:"✎ Editar",onclick:function(){ abreArte(alvo, arte); }}));
+}
+function aeBotaoVideo(alvo){
+  return h("button",{type:"button",class:"c10-btn","data-ae-video":alvo.col + ":" + alvo.id + ":" + alvo.n,title:"Escolher um vídeo do aparelho e pôr texto por cima",text:"🎬 Vídeo com texto",onclick:function(){ aeEscolheVideo(alvo); }});
+}
+/* Css para arte montada na hora: o de uma arte do próprio documento ou, se não houver, de outra arte
+   do calendário (é o css do gerador, com Courier New Bold e Instagram Sans Condensed embutidas). Sem
+   nenhuma arte: css mínimo sem fontes (a letra cai na Courier New do aparelho), enviado junto. */
+var AE_CSS_MIN = "*{box-sizing:border-box;margin:0;padding:0}body{overflow:hidden}";
+function aeCssBase(alvo){
+  var ids = [];
+  function junta(dd){ if (objPuro(dd && dd.artes)) Object.keys(dd.artes).forEach(function(k){ var a = String(dd.artes[k] || ""); if (/^[a-f0-9]{32}$/.test(a) && ids.indexOf(a) < 0) ids.push(a); }); }
+  junta(docAtual(alvo.col, alvo.id));
+  ["dias","feed"].forEach(function(c){ colEstado(c).docs.forEach(function(x){ junta(x && x.data); }); });
+  ids = ids.slice(0, 3);
+  function tenta(i){
+    if (i >= ids.length) return Promise.resolve({cssId: "", css: AE_CSS_MIN});
+    return aeBusca(ids[i]).then(function(j){
+      var cid = String(j && j.arte && j.arte.css || "");
+      if (!/^[a-f0-9]{32}$/.test(cid) || typeof j.css !== "string") throw new Error("css");
+      return {cssId: cid, css: j.css};
+    }).catch(function(){ return tenta(i + 1); });
+  }
+  return tenta(0);
+}
+function aeDataUrl(b){ return new Promise(function(ok, falha){ var fr = new FileReader(); fr.onload = function(){ ok(String(fr.result)); }; fr.onerror = function(){ falha(new Error("leitura")); }; fr.readAsDataURL(b); }); }
+function aeArteDaImagem(alvo){
+  return Promise.all([blobConteudo(alvo.img).then(aeDataUrl), aeCssBase(alvo)]).then(function(r){
+    var url = r[0], base = r[1];
+    return new Promise(function(ok, falha){ var im = new Image(); im.onload = function(){ ok(im); }; im.onerror = function(){ falha(new Error("não consegui ler a imagem")); }; im.src = url; }).then(function(im){
+      var story = im.naturalHeight >= im.naturalWidth * 1.5, b = story ? {w: 1080, h: 1920} : {w: 1080, h: 1350};
+      var html = '<div data-ae-foto="1" style="position:relative;width:' + b.w + 'px;height:' + b.h + 'px;overflow:hidden;background:#000"><img alt="" src="' + url + '" style="position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;display:block"></div>';
+      return {arte: {v: 1, formato: story ? "story" : "slide", px: story ? {w: 1080, h: 1920} : {w: 2160, h: 2700}, base: b, doctype: true, css: base.cssId, html: html, realce: {tag: "b"}, origem: "editor: imagem sem arte"},
+        css: base.css, cssNovo: base.cssId ? "" : base.css};
+    });
+  });
+}
+function aeArteVideo(alvo, arquivo){
+  return Promise.all([aeVideoCarrega(arquivo), aeCssBase(alvo)]).then(function(r){
+    var base = r[1];
+    return {arte: {v: 1, formato: "story", px: {w: 1080, h: 1920}, base: {w: 1080, h: 1920}, doctype: true, css: base.cssId,
+      html: '<div data-ae-video="1" style="position:relative;width:1080px;height:1920px;overflow:hidden"></div>', realce: {tag: "b"}, origem: "editor: vídeo com texto"},
+      css: base.css, cssNovo: base.cssId ? "" : base.css};
+  });
 }
 function aeCarregaLib(){
   if (window.modernScreenshot) return Promise.resolve(window.modernScreenshot);
@@ -2176,8 +2244,8 @@ function aeFicha(html){
 function aeDesficha(s){ return s.replace(/\u0000(\d+)\u0000/g, function(_, k){ return AE.dados[+k]; }); }
 function aeLimpo(raiz){
   var c = raiz.cloneNode(true);
-  [c].concat(Array.prototype.slice.call(c.querySelectorAll("[contenteditable],[data-ae-ed],[data-ae-img-sel],[spellcheck]"))).forEach(function(x){
-    x.removeAttribute("contenteditable"); x.removeAttribute("data-ae-ed"); x.removeAttribute("data-ae-img-sel"); x.removeAttribute("spellcheck");
+  [c].concat(Array.prototype.slice.call(c.querySelectorAll("[contenteditable],[data-ae-ed],[data-ae-img-sel],[spellcheck],[data-ae-oculto]"))).forEach(function(x){
+    x.removeAttribute("contenteditable"); x.removeAttribute("data-ae-ed"); x.removeAttribute("data-ae-img-sel"); x.removeAttribute("spellcheck"); x.removeAttribute("data-ae-oculto");
   });
   return c.outerHTML;
 }
@@ -2199,15 +2267,19 @@ function aeVolta(d){
   var r = aeRaiz(); if (!r) return;
   r.outerHTML = aeDesficha(AE.passos[j]);
   AE.texto = null; AE.img = null; aeFerramentas(); aeSincroniza();
+  if (AE.video) aeVideoVis();
 }
-function aeMudou(){ return AE.passos.length > 0 && AE.passos[AE.i] !== AE.passos[0]; }
+function aeMudou(){ return AE.passos.length > 0 && AE.passos[AE.i] !== (AE.salvo != null ? AE.salvo : AE.passos[0]); }
 function aeSincroniza(digitando){
   el("ae-desf").disabled = AE.salvando || (AE.i <= 0 && !digitando);
   el("ae-ref").disabled = AE.salvando || AE.i >= AE.passos.length - 1;
-  el("ae-salvar").disabled = AE.salvando || !AE.pronto || (!aeMudou() && !digitando);
-  el("ae-cancelar").disabled = AE.salvando;
+  el("ae-salvar").disabled = AE.salvando || !AE.pronto || (!AE.video && !aeMudou() && !digitando);
+  el("ae-cancelar").disabled = AE.salvando && !AE.exportando;
   el("ae-voltar").disabled = AE.salvando;
   el("ae-novo").disabled = AE.salvando || !AE.pronto;
+  el("ae-vid").disabled = AE.salvando || !AE.pronto;
+  el("ae-play").disabled = AE.salvando || !AE.pronto;
+  el("ae-vt").disabled = AE.salvando || !AE.pronto;
 }
 /* Bloco de texto: p, título, item de lista, célula; senão o elemento folha (só filhos em linha). */
 var AE_BLOCO = "p,h1,h2,h3,h4,h5,h6,li,td,th,blockquote,figcaption";
@@ -2257,6 +2329,10 @@ function aeFerramentas(){
   }
   if (AE.img){ var v = aeImgVals(AE.img); el("ae-zoom").value = Math.round(v.z * 100); el("ae-px").value = v.x; el("ae-py").value = v.y; }
   el("ae-apagar").hidden = !(AE.texto && AE.texto.hasAttribute("data-ae-novo"));
+  var tempo = !!(AE.video && AE.texto && AE.texto.hasAttribute("data-ae-novo"));
+  el("ae-gtempo").hidden = !tempo;
+  if (tempo){ el("ae-tde").value = AE.texto.getAttribute("data-ae-de") || ""; el("ae-tate").value = AE.texto.getAttribute("data-ae-ate") || ""; }
+  if (AE.video) aeVideoVis();
   aePoeAlca();
 }
 function aeSoltaTexto(){
@@ -2363,7 +2439,7 @@ function aeDestaque(){
   novo.appendChild(r.extractContents());
   Array.prototype.slice.call(novo.querySelectorAll(sel)).forEach(aeDesembrulha);
   r.insertNode(novo);
-  if (t.hasAttribute("data-ae-novo")){ var rr = aeRealceRef(aeRaiz()); if (rr) aeCopiaEstilo(novo, rr, AE_EST_REALCE); }
+  if (t.hasAttribute("data-ae-novo")){ var rr = aeRealceRef(aeRaiz()); if (rr) aeCopiaEstilo(novo, rr, AE_EST_REALCE); else aePoeEstilos(novo, AE_REALCE_PADRAO); }
   d.getSelection().removeAllRanges();
   aeMsg(""); aeGuarda(); aeFerramentas();
 }
@@ -2382,9 +2458,12 @@ function aeCorOrig(){
   var t = AE.texto, des = aeDestaques(t);
   [t].concat(des).forEach(function(x){ x.style.removeProperty("color"); x.style.removeProperty("background-color"); if (!x.getAttribute("style")) x.removeAttribute("style"); });
   if (t.hasAttribute("data-ae-novo")){
-    var raiz = aeRaiz(), rr = aeRealceRef(raiz);
-    aeCopiaEstilo(t, aeBlocoPrincipal(raiz) || raiz, ["color"]);
-    if (rr) des.forEach(function(x){ aeCopiaEstilo(x, rr, ["color","background-color"]); });
+    var raiz = aeRaiz(), rr = aeRealceRef(raiz), pr = aeBlocoPrincipal(raiz);
+    if (pr) aeCopiaEstilo(t, pr, ["color"]); else t.style.setProperty("color", AE_TEXTO_PADRAO.color);
+    des.forEach(function(x){
+      if (rr) aeCopiaEstilo(x, rr, ["color","background-color"]);
+      else { x.style.setProperty("color", AE_REALCE_PADRAO.color); x.style.setProperty("background-color", AE_REALCE_PADRAO["background-color"]); }
+    });
   }
   aeGuarda(); aeFerramentas();
 }
@@ -2425,6 +2504,11 @@ function aeBlocoPrincipal(raiz){
 /* A caixa nova fica fora dos seletores da arte (ex.: .t p b): a letra e o realce vêm copiados do estilo calculado. */
 var AE_EST_NOVO = ["font-family","font-weight","font-style","font-size","line-height","letter-spacing","text-transform","color"];
 var AE_EST_REALCE = ["color","background-color","padding-top","padding-right","padding-bottom","padding-left","margin-left","margin-right","border-radius","font-weight","font-style","text-decoration-line","box-shadow","box-decoration-break","-webkit-box-decoration-break"];
+/* Arte sem bloco de texto (foto, print, vídeo): a caixa nova nasce no Typewriter dos stories v3
+   (Courier New Bold branca com sombra) e o destaque no realce coral arredondado do gerador. */
+var AE_TEXTO_PADRAO = {"font-family":"CN, 'Courier New', Courier, monospace","font-weight":"700","font-style":"normal","font-size":"44px","line-height":"90px","letter-spacing":"0px","color":"#ffffff","text-shadow":"0 2px 14px rgba(0,0,0,.55)"};
+var AE_REALCE_PADRAO = {"background-color":"#ff585e","color":"#ffffff","padding":"13px 16px","margin":"0 -4px","border-radius":"14px","font-weight":"inherit","text-shadow":"none","-webkit-box-decoration-break":"clone","box-decoration-break":"clone"};
+function aePoeEstilos(x, est){ Object.keys(est).forEach(function(k){ x.style.setProperty(k, est[k]); }); }
 function aeCopiaEstilo(x, ref, props){ var cs = aeDoc().defaultView.getComputedStyle(ref); props.forEach(function(k){ var v = cs.getPropertyValue(k); if (v) x.style.setProperty(k, v); }); }
 function aeRealceRef(raiz){
   var lst = raiz.querySelectorAll(aeRealceSel());
@@ -2440,7 +2524,8 @@ function aeNovoTexto(){
   cx.setAttribute("data-ae-novo", "1"); cx.textContent = "Novo texto";
   s.position = "absolute"; s.zIndex = "50"; s.margin = "0"; s.padding = "0"; s.boxSizing = "border-box";
   s.width = "max-content"; s.maxWidth = "85%"; s.textAlign = "center"; s.overflowWrap = "break-word";
-  aeCopiaEstilo(cx, aeBlocoPrincipal(raiz) || raiz, AE_EST_NOVO);
+  var principal = aeBlocoPrincipal(raiz);
+  if (principal) aeCopiaEstilo(cx, principal, AE_EST_NOVO); else aePoeEstilos(cx, AE_TEXTO_PADRAO);
   raiz.appendChild(cx);
   var rw = Math.min(raiz.clientWidth || b.w, b.w), rh = Math.min(raiz.clientHeight || b.h, b.h);
   s.left = Math.max(0, Math.round((rw - cx.offsetWidth) / 2)) + "px"; s.top = Math.max(0, Math.round((rh - cx.offsetHeight) / 2)) + "px";
@@ -2495,7 +2580,7 @@ el("ae-desf").addEventListener("click", function(){ aeVolta(-1); });
 el("ae-ref").addEventListener("click", function(){ aeVolta(1); });
 function aeLiga(d){
   var st = d.createElement("style"); st.id = "c10-ae-estilo";
-  st.textContent = "[data-ae-ed]{outline:4px dashed #126eff!important;outline-offset:8px;cursor:text}[data-ae-img-sel]{outline:6px solid #126eff!important;outline-offset:-6px}body{cursor:pointer}";
+  st.textContent = "[data-ae-ed]{outline:4px dashed #126eff!important;outline-offset:8px;cursor:text}[data-ae-img-sel]{outline:6px solid #126eff!important;outline-offset:-6px}body{cursor:pointer}[data-ae-oculto]{visibility:hidden!important}" + (AE.video ? "html,body{background:transparent!important}" : "");
   d.head.appendChild(st);
   d.addEventListener("click", aeEscolhe);
   d.addEventListener("input", aeGuardaDepois);
@@ -2508,20 +2593,26 @@ function aeLiga(d){
   d.addEventListener("paste", function(e){ e.preventDefault(); var t = (e.clipboardData || window.clipboardData).getData("text/plain"); d.execCommand("insertText", false, t); });
   d.addEventListener("drop", function(e){ e.preventDefault(); });
 }
-function abreArte(alvo, arteId){
+function abreArte(alvo, arteId, video){
   if (AE.aberto) return;
-  AE = {aberto: true, alvo: alvo, arteId: arteId, arte: null, css: "", passos: [], i: 0, fichas: new Map(), dados: [], texto: null, img: null, pronto: false, salvando: false, volta: document.activeElement};
+  AE = {aberto: true, alvo: alvo, arteId: arteId || "", arte: null, css: "", cssNovo: "", passos: [], i: 0, salvo: null, fichas: new Map(), dados: [], texto: null, img: null, pronto: false, salvando: false,
+    video: video || null, videoUrl: "", baixarUrl: "", exportando: false, exp: null, volta: document.activeElement};
   var meu = AE;
-  el("ae-tit").textContent = alvo.col === "dias" ? "Editar story" : "Editar slide";
+  el("ae-tit").textContent = video ? "Vídeo com texto" : alvo.col === "dias" ? "Editar story" : "Editar slide";
   el("ae-rot").textContent = alvo.rot || "";
+  el("ae").classList.toggle("c10-ae-modo-video", !!video);
+  el("ae-dica").textContent = video ? "Toque em + Texto para escrever por cima do vídeo. Arraste pela alça ⠿." : "Toque num texto para reescrever. Toque numa foto ou print para trocar a imagem.";
+  el("ae-gvideo").hidden = !video; el("ae-video").hidden = true; el("ae-prog").hidden = true; el("ae-baixar").hidden = true; el("ae-gtempo").hidden = true;
+  el("ae-salvar").textContent = video ? "Exportar vídeo" : "Salvar";
+  el("ae-vid").textContent = video ? "🎬 Trocar vídeo" : "🎬 Vídeo com texto";
   el("ae-gtexto").hidden = true; el("ae-gimg").hidden = true; aeAlca.hidden = true;
-  el("ae-carregando").hidden = false; el("ae-carregando").textContent = "Carregando a arte…";
+  el("ae-carregando").hidden = false; el("ae-carregando").textContent = video ? "Abrindo o vídeo…" : "Carregando a arte…";
   aeIf.style.visibility = "hidden"; aeIf.removeAttribute("srcdoc");
   aeMsg(""); aeVersoes(); aeSincroniza();
   el("ae").hidden = false; document.body.style.overflow = "hidden"; el("ae-cancelar").focus();
-  aeBusca(arteId).then(function(j){
+  (video ? aeArteVideo(alvo, video) : arteId ? aeBusca(arteId) : aeArteDaImagem(alvo)).then(function(j){
     if (AE !== meu) return;
-    AE.arte = j.arte; AE.css = j.css;
+    AE.arte = j.arte; AE.css = j.css; AE.cssNovo = j.cssNovo || "";
     aeTamanho();
     return new Promise(function(ok){
       aeIf.onload = function(){ aeIf.onload = null; ok(); };
@@ -2534,19 +2625,28 @@ function abreArte(alvo, arteId){
     }).then(function(){
       if (AE !== meu) return;
       aeLiga(aeDoc());
+      if (AE.video) aeVideoRestaura();
       AE.passos = [aeFicha(aeLimpo(aeRaiz()))]; AE.i = 0; AE.pronto = true;
       el("ae-carregando").hidden = true; aeIf.style.visibility = ""; aeTamanho(); aeSincroniza();
+      if (AE.video) aeVideoPronto();
     });
   }).catch(function(e){
     if (AE !== meu) return;
-    el("ae-carregando").textContent = "Não consegui abrir a arte (" + (e && (e.code || e.message) || "erro") + ").";
+    el("ae-carregando").textContent = "Não consegui abrir " + (video ? "o vídeo" : "a arte") + " (" + (e && (e.code || e.message) || "erro") + ").";
   });
 }
 function fechaArte(forcar){
-  if (!AE.aberto || (AE.salvando && !forcar)) return;
+  if (!AE.aberto) return;
+  if (AE.exportando && !forcar){ if (!window.confirm("Parar a gravação do vídeo?")) return; aeParaExport(); forcar = true; }
+  if (AE.salvando && !forcar) return;
   clearTimeout(aeTimerTexto);
-  if (!forcar && AE.pronto){ aeGuarda(); if (aeMudou() && !window.confirm("Descartar as alterações desta arte?")) return; }
+  if (!forcar && AE.pronto){ aeGuarda(); if (aeMudou() && !window.confirm(AE.video ? "Descartar os textos deste vídeo?" : "Descartar as alterações desta arte?")) return; }
   var v = AE.volta;
+  if (AE.exp) aeParaExport();
+  var ve = el("ae-video"); ve.pause(); ve.removeAttribute("src"); try { ve.load(); } catch(e){} ve.hidden = true;
+  if (AE.videoUrl) URL.revokeObjectURL(AE.videoUrl);
+  if (AE.baixarUrl) URL.revokeObjectURL(AE.baixarUrl);
+  el("ae").classList.remove("c10-ae-modo-video"); el("ae-gvideo").hidden = true; el("ae-baixar").removeAttribute("href");
   AE = {aberto: false}; aeArr = null; aeAlca.hidden = true;
   el("ae").hidden = true; document.body.style.overflow = ""; aeIf.removeAttribute("srcdoc"); aeIf.onload = null;
   if (v && document.contains(v) && v.focus) v.focus({preventScroll: true});
@@ -2565,14 +2665,15 @@ function aeVersaoAtual(){
   return null;
 }
 function aeVersoes(){
-  var v = aeVersaoAtual();
+  var v = AE.video ? null : aeVersaoAtual();
   el("ae-gver").hidden = !v;
   var m = v && /^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})/.exec(String(v.em || ""));
   if (v) el("ae-ver-info").textContent = m ? "Esta versão é de " + m[3] + "/" + m[2] + "/" + m[1] + " às " + m[4] + "." : "";
 }
-function aeAplica(de, para, arteId){
-  var alvo = AE.alvo;
-  return comTentativas(function(){ return pedir("POST", "/redes/arte/aplicar", {col: alvo.col, id: alvo.id, de: de, para: para, arte: arteId}); }).then(function(j){
+function aeAplica(de, para, arteId, arteDe){
+  var alvo = AE.alvo, corpo = {col: alvo.col, id: alvo.id, de: de, para: para, arte: arteId};
+  if (arteDe) corpo.arteDe = arteDe; /* imagem que não tinha arte: a arte da original vira a versão anterior */
+  return comTentativas(function(){ return pedir("POST", "/redes/arte/aplicar", corpo); }).then(function(j){
     var data = j && objPuro(j.data) ? j.data : null;
     if (data){
       var st = colEstado(alvo.col), dd = st.docs.filter(function(x){ return String(x.id) === String(alvo.id); })[0];
@@ -2595,7 +2696,7 @@ function aeSalvar(){
   if (!AE.aberto || !AE.pronto || AE.salvando) return;
   clearTimeout(aeTimerTexto); aeGuarda();
   if (!aeMudou()){ aeMsg("Nada mudou nesta arte."); return; }
-  var meu = AE, alvo = AE.alvo, raiz = aeRaiz(), d = aeDoc(), arte = AE.arte, novo = null, blob = null;
+  var meu = AE, alvo = AE.alvo, raiz = aeRaiz(), d = aeDoc(), arte = AE.arte, novo = null, blob = null, arteDe = "";
   if (!docAtual(alvo.col, alvo.id)){ aeMsg("Não achei o documento deste dia. Feche e atualize a página.", true); return; }
   aeSoltaTexto(); aeSoltaImg(); aeFerramentas();
   AE.salvando = true; aeSincroniza(); aeMsg("Gerando a imagem…");
@@ -2613,14 +2714,17 @@ function aeSalvar(){
   }).then(function(id){
     novo = id; IMG_BLOB.set(id, Promise.resolve(blob));
     if (novo === alvo.img) throw new Error("a imagem nova saiu igual à atual");
+    if (meu.arteId) return null;
+    aeMsg("Guardando a imagem original como versão anterior…");
+    return aeGravaArte(meu, arte).then(function(j){ arteDe = j.id; AE_ARTES.set(arteDe, Promise.resolve({arte: Object.assign({}, arte, {css: j.cssId || arte.css}), css: meu.css})); });
+  }).then(function(){
     aeMsg("Guardando a arte editável…");
-    var nova = Object.assign({}, arte, {html: html});
-    return comTentativas(function(){ return pedir("POST", "/redes/arte", {arte: nova}); });
+    return aeGravaArte(meu, Object.assign({}, arte, {html: html}));
   }).then(function(j){
-    var arteId = String(j && j.id || ""); if (!/^[a-f0-9]{32}$/.test(arteId)) throw new Error("o servidor não devolveu o id da arte");
-    AE_ARTES.set(arteId, Promise.resolve({arte: Object.assign({}, arte, {html: html, css: j.cssId || arte.css}), css: AE.css}));
+    var arteId = j.id;
+    AE_ARTES.set(arteId, Promise.resolve({arte: Object.assign({}, arte, {html: html, css: j.cssId || arte.css}), css: meu.css}));
     aeMsg("Trocando a imagem no " + (alvo.col === "dias" ? "dia" : "post") + "…");
-    return aeAplica(alvo.img, novo, arteId);
+    return aeAplica(alvo.img, novo, arteId, arteDe);
   }).then(function(){ if (AE === meu){ AE.salvando = false; fechaArte(true); } },
     function(e){
       if (estilo) estilo.disabled = false;
@@ -2629,7 +2733,258 @@ function aeSalvar(){
       aeMsg((e && e.status === 409 ? "A imagem mudou enquanto você editava. Cancele e abra de novo." : "Não consegui salvar (" + (e && (e.code || e.message) || "erro") + "). A imagem do " + (alvo.col === "dias" ? "story" : "slide") + " não foi trocada."), true);
     });
 }
-el("ae-salvar").addEventListener("click", aeSalvar);
+el("ae-salvar").addEventListener("click", function(){ if (AE.video) aeExportaVideo(); else aeSalvar(); });
+/* Grava a arte; na primeira vez de uma arte sem css gravado, manda o css junto (depois vale o id). */
+function aeGravaArte(meu, a){
+  var corpo = {arte: a}; if (meu.cssNovo) corpo.css = meu.cssNovo;
+  return comTentativas(function(){ return pedir("POST", "/redes/arte", corpo); }).then(function(j){
+    var id = String(j && j.id || ""); if (!/^[a-f0-9]{32}$/.test(id)) throw new Error("o servidor não devolveu o id da arte");
+    if (meu.cssNovo && /^[a-f0-9]{32}$/.test(String(j.cssId || ""))){ meu.arte.css = String(j.cssId); meu.cssNovo = ""; }
+    return {id: id, cssId: String(j.cssId || "")};
+  });
+}
+
+/* ---------- vídeo com texto ---------- */
+var aeVidAlvo = null, aeVe = el("ae-video");
+function aeEscolheVideo(alvo){
+  if (AE.aberto && AE.salvando) return;
+  aeVidAlvo = {col: alvo.col, id: alvo.id, n: alvo.n, rot: alvo.rot};
+  var inp = el("ae-vid-arq"); inp.value = ""; inp.click();
+}
+el("ae-vid").addEventListener("click", function(){ if (AE.aberto && AE.pronto) aeEscolheVideo(AE.alvo); });
+el("ae-vid-arq").addEventListener("change", function(){
+  var inp = el("ae-vid-arq"), f = inp.files && inp.files[0], alvo = aeVidAlvo;
+  aeVidAlvo = null; inp.value = "";
+  if (!f || !alvo) return;
+  if (!/^video\//.test(f.type || "") && !/\.(mp4|mov|m4v|webm)$/i.test(f.name || "")){ if (AE.aberto) aeMsg("Escolha um arquivo de vídeo.", true); else aviso("Escolha um arquivo de vídeo."); return; }
+  if (AE.aberto && AE.video && AE.alvo.col === alvo.col && AE.alvo.id === alvo.id && AE.alvo.n === alvo.n){
+    /* trocar o vídeo: os textos ficam */
+    var meu = AE; aeMsg("Abrindo o vídeo…");
+    aeVideoCarrega(f).then(function(){ if (AE === meu){ aeVideoPronto(); aeMsg(""); } }, function(e){ if (AE === meu) aeMsg("Não consegui abrir esse vídeo (" + (e && e.message || "erro") + ").", true); });
+    return;
+  }
+  if (AE.aberto){ fechaArte(); if (AE.aberto) return; }
+  abreArte(alvo, "", f);
+});
+function aeVideoCarrega(arquivo){
+  var meu = AE;
+  if (meu.videoUrl) URL.revokeObjectURL(meu.videoUrl);
+  meu.videoUrl = URL.createObjectURL(arquivo); meu.video = arquivo;
+  return new Promise(function(ok, falha){
+    var tm = setTimeout(function(){ fim(); falha(new Error("o vídeo não carregou")); }, 30000);
+    function fim(){ clearTimeout(tm); aeVe.removeEventListener("loadedmetadata", bom); aeVe.removeEventListener("error", ruim); }
+    function bom(){ fim(); ok(aeVe); }
+    function ruim(){ fim(); falha(new Error("formato que o navegador não abre")); }
+    aeVe.addEventListener("loadedmetadata", bom); aeVe.addEventListener("error", ruim);
+    aeVe.src = meu.videoUrl; aeVe.load();
+  });
+}
+function aeVideoPronto(){
+  var d = isFinite(aeVe.duration) ? aeVe.duration : 0;
+  aeVe.hidden = false; el("ae-vt").max = String(Math.max(0.1, Math.round(d * 10) / 10)); el("ae-vt").value = "0";
+  try { aeVe.currentTime = 0.01; } catch(e){}
+  aeVideoRot(); aeVideoVis();
+}
+function aeSeg(t){ return (Math.round(t * 10) / 10).toFixed(1).replace(".", ",") + " s"; }
+function aeVideoRot(){
+  var d = isFinite(aeVe.duration) ? aeVe.duration : 0;
+  el("ae-vt-rot").textContent = aeSeg(aeVe.currentTime || 0) + " de " + aeSeg(d);
+  el("ae-play").textContent = aeVe.paused ? "▶ Tocar" : "❚❚ Pausar";
+}
+/* Janela de tempo da caixa: aparece aos de, some aos ate (sem valor = início / fim do vídeo). */
+function aeJanela(x){
+  var de = parseFloat(x.getAttribute("data-ae-de")), ate = parseFloat(x.getAttribute("data-ae-ate"));
+  return {de: isFinite(de) && de > 0 ? de : 0, ate: isFinite(ate) && ate > 0 ? ate : Infinity};
+}
+/* Prévia: esconde a caixa fora da janela de tempo (menos a que está sendo editada). */
+function aeVideoVis(){
+  var raiz = AE.aberto && AE.video ? aeRaiz() : null; if (!raiz) return;
+  var t = aeVe.currentTime || 0;
+  Array.prototype.forEach.call(raiz.querySelectorAll("[data-ae-novo]"), function(x){
+    var j = aeJanela(x);
+    if (x === AE.texto || (t >= j.de && t < j.ate)) x.removeAttribute("data-ae-oculto"); else x.setAttribute("data-ae-oculto", "");
+  });
+}
+function aeVideoRestaura(){
+  var doc = docAtual(AE.alvo.col, AE.alvo.id), vt = doc && objPuro(doc.videoTextos) ? doc.videoTextos[String(AE.alvo.n)] : null, raiz = aeRaiz();
+  if (!raiz || !vt || !Array.isArray(vt.textos)) return;
+  var n = 0;
+  vt.textos.forEach(function(t){ if (t && typeof t.html === "string" && /^<div\b[^>]*\bdata-ae-novo=/.test(t.html)){ raiz.insertAdjacentHTML("beforeend", t.html); n++; } });
+  var m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})/.exec(String(vt.em || ""));
+  if (n) aeMsg("Os textos da última exportação voltaram" + (m ? " (" + m[3] + "/" + m[2] + " às " + m[4] + ")" : "") + ".");
+}
+aeVe.addEventListener("timeupdate", function(){ if (!AE.video) return; if (document.activeElement !== el("ae-vt")) el("ae-vt").value = String(aeVe.currentTime || 0); aeVideoRot(); aeVideoVis(); });
+aeVe.addEventListener("play", aeVideoRot);
+aeVe.addEventListener("pause", aeVideoRot);
+el("ae-vt").addEventListener("input", function(){ if (!AE.video) return; try { aeVe.currentTime = +el("ae-vt").value; } catch(e){} aeVideoRot(); aeVideoVis(); });
+el("ae-play").addEventListener("click", function(){
+  if (!AE.video || AE.salvando) return;
+  if (aeVe.paused){ var p = aeVe.play(); if (p && p.catch) p.catch(function(){ aeMsg("O navegador não deixou tocar o vídeo.", true); }); }
+  else aeVe.pause();
+});
+function aeTempo(){
+  var t = AE.texto; if (!t || !AE.video || !t.hasAttribute("data-ae-novo")) return;
+  [["ae-tde","data-ae-de"],["ae-tate","data-ae-ate"]].forEach(function(p){
+    var v = parseFloat(String(el(p[0]).value).replace(",", "."));
+    if (isFinite(v) && v > 0) t.setAttribute(p[1], String(Math.round(v * 10) / 10)); else t.removeAttribute(p[1]);
+  });
+  aeGuarda(); aeVideoVis();
+}
+el("ae-tde").addEventListener("change", aeTempo);
+el("ae-tate").addEventListener("change", aeTempo);
+/* Exportação: quadros num canvas 1080x1920 (vídeo em cover + cada caixa de texto renderizada uma vez
+   como PNG transparente pelo modern-screenshot), gravados com MediaRecorder em tempo real; o áudio
+   do vídeo entra pelo WebAudio (ou captureStream do vídeo). MP4 onde o navegador grava MP4
+   (Safari, Chrome recente); senão WebM com aviso. */
+var AE_TIPOS_VIDEO = ["video/mp4;codecs=avc1.42E01E,mp4a.40.2","video/mp4;codecs=avc1,mp4a","video/mp4","video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"];
+function aeTipoVideo(){
+  if (typeof MediaRecorder === "undefined" || !MediaRecorder.isTypeSupported) return "";
+  for (var i = 0; i < AE_TIPOS_VIDEO.length; i++){ try { if (MediaRecorder.isTypeSupported(AE_TIPOS_VIDEO[i])) return AE_TIPOS_VIDEO[i]; } catch(e){} }
+  return "";
+}
+function aeAgoraSP(){ return new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 19) + "-03:00"; }
+function aeParaExport(){
+  var x = AE.exp; if (!x) return;
+  x.parado = true;
+  try { x.ve.pause(); } catch(e){}
+  try { if (x.rec && x.rec.state !== "inactive") x.rec.stop(); } catch(e){}
+}
+function aeFimExport(meu){
+  var x = meu.exp; meu.exp = null; meu.salvando = false; meu.exportando = false;
+  if (x){
+    try { x.ve.pause(); x.ve.removeAttribute("src"); x.ve.load(); } catch(e){}
+    if (x.ve.parentNode) x.ve.parentNode.removeChild(x.ve);
+    try { if (x.actx && x.actx.close) x.actx.close(); } catch(e){}
+  }
+  if (AE === meu) el("ae-prog").hidden = true;
+}
+function aeExportaVideo(){
+  if (!AE.aberto || !AE.pronto || AE.salvando || !AE.video || !AE.videoUrl) return;
+  var tipo = aeTipoVideo();
+  if (!tipo || !document.createElement("canvas").captureStream){ aeMsg("Este navegador não grava vídeo. Use o Chrome no Mac ou o Safari do iPhone (iOS 14.5 ou mais novo).", true); return; }
+  clearTimeout(aeTimerTexto); aeGuarda();
+  var meu = AE, alvo = AE.alvo, raiz = aeRaiz(), d = aeDoc(), estilo = d.getElementById("c10-ae-estilo");
+  aeSoltaTexto(); aeSoltaImg(); aeFerramentas();
+  aeVe.pause();
+  /* Dentro do toque (o Safari só deixa aqui): o áudio e o play do vídeo que vai ser gravado. */
+  var ve = document.createElement("video"), AC = window.AudioContext || window.webkitAudioContext, actx = null, faixa = null;
+  ve.playsInline = true; ve.setAttribute("playsinline", ""); ve.setAttribute("webkit-playsinline", ""); ve.preload = "auto"; ve.src = meu.videoUrl;
+  ve.style.cssText = "position:fixed;left:0;top:0;width:2px;height:2px;opacity:0.01;pointer-events:none;z-index:-1";
+  document.body.appendChild(ve);
+  try {
+    if (AC){ actx = new AC(); var fonte = actx.createMediaElementSource(ve), destino = actx.createMediaStreamDestination(); fonte.connect(destino); faixa = destino.stream.getAudioTracks()[0] || null; if (actx.resume) actx.resume(); }
+  } catch(e){ actx = null; faixa = null; }
+  meu.exp = {ve: ve, actx: actx, rec: null, parado: false, fim: false, gravando: false};
+  var destrava = ve.play(); if (destrava && destrava.then) destrava.then(function(){ if (meu.exp && !meu.exp.gravando) ve.pause(); }, function(){});
+  meu.salvando = true; meu.exportando = true; aeSincroniza();
+  var prog = el("ae-prog"); prog.hidden = false; prog.value = 0; el("ae-baixar").hidden = true;
+  aeMsg("Preparando os textos…");
+  var caixas = Array.prototype.filter.call(raiz.querySelectorAll("[data-ae-novo]"), function(x){ return (x.textContent || "").trim(); });
+  var camadas = [];
+  aeCarregaLib().then(function(ms){
+    if (estilo) estilo.disabled = true;
+    var todos = Array.prototype.slice.call(raiz.querySelectorAll("[data-ae-novo]"));
+    function repoe(){ todos.forEach(function(x){ x.style.removeProperty("visibility"); }); if (estilo) estilo.disabled = false; }
+    return (d.fonts ? d.fonts.ready : Promise.resolve()).then(function(){
+      var seq = Promise.resolve();
+      caixas.forEach(function(cx){
+        seq = seq.then(function(){
+          if (!meu.exp || meu.exp.parado) return;
+          todos.forEach(function(x){ x.style.setProperty("visibility", x === cx ? "visible" : "hidden"); });
+          return ms.domToCanvas(raiz, {width: 1080, height: 1920, scale: 1}).then(function(c){ var j = aeJanela(cx); camadas.push({cv: c, de: j.de, ate: j.ate}); });
+        });
+      });
+      return seq;
+    }).then(repoe, function(e){ repoe(); throw e; });
+  }).then(function(){
+    if (AE !== meu || !meu.exp || meu.exp.parado){ var c = new Error("parado"); c.parado = true; throw c; }
+    aeMsg("Gravando o vídeo… (leva o tempo do vídeo; deixe esta tela aberta)");
+    return new Promise(function(ok, falha){
+      if (ve.readyState >= 1) return ok();
+      ve.addEventListener("loadedmetadata", function(){ ok(); }, {once: true});
+      ve.addEventListener("error", function(){ falha(new Error("não consegui ler o vídeo")); }, {once: true});
+    }).then(function(){ return aeGrava(meu, ve, camadas, tipo, faixa); });
+  }).then(function(blob){
+    if (AE !== meu) return null;
+    var webm = /webm/i.test(blob.type), nome = (alvo.col === "dias" ? "story-" : "feed-") + alvo.id + "-" + alvo.n + (webm ? ".webm" : ".mp4");
+    if (meu.baixarUrl) URL.revokeObjectURL(meu.baixarUrl);
+    meu.baixarUrl = URL.createObjectURL(blob);
+    var a = el("ae-baixar"); a.href = meu.baixarUrl; a.download = nome; a.textContent = "Baixar " + nome; a.hidden = false;
+    try { a.click(); } catch(e){}
+    aeMsg("Guardando os textos…");
+    return aeGuardaTextos(meu, caixas).then(function(){ return {nome: nome, webm: webm}; }, function(e){ return {nome: nome, webm: webm, erro: e}; });
+  }).then(function(r){
+    aeFimExport(meu);
+    if (!r || AE !== meu) return;
+    meu.salvo = meu.passos[meu.i]; aeSincroniza();
+    aeMsg("Vídeo pronto: " + r.nome + "." + (r.webm ? " Saiu em WebM porque este navegador não grava MP4 (o Instagram pode recusar; no Safari do iPhone e no Chrome recente sai MP4)." : "") +
+      (r.erro ? " Não consegui guardar os textos no " + (alvo.col === "dias" ? "dia" : "post") + " (" + (r.erro.code || r.erro.message || "erro") + ")." : " Os textos ficaram guardados; o vídeo não fica guardado."), !!r.erro);
+  }, function(e){
+    var estiloAgora = AE === meu ? aeDoc() && aeDoc().getElementById("c10-ae-estilo") : null; if (estiloAgora) estiloAgora.disabled = false;
+    aeFimExport(meu);
+    if (AE !== meu) return;
+    aeSincroniza();
+    aeMsg(e && e.parado ? "Gravação parada." : "Não consegui exportar o vídeo (" + (e && (e.code || e.message) || "erro") + ").", !(e && e.parado));
+  });
+}
+function aeGrava(meu, ve, camadas, tipo, faixa){
+  return new Promise(function(ok, falha){
+    var W = 1080, H = 1920, cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+    var cx = cv.getContext("2d"), stream = cv.captureStream(30), rec, partes = [], rodando = true;
+    var vw = ve.videoWidth || W, vh = ve.videoHeight || H, k = Math.max(W / vw, H / vh), dw = vw * k, dh = vh * k, dx = (W - dw) / 2, dy = (H - dh) / 2;
+    function quadro(){
+      var t = ve.currentTime || 0;
+      cx.fillStyle = "#000"; cx.fillRect(0, 0, W, H);
+      try { cx.drawImage(ve, dx, dy, dw, dh); } catch(e){}
+      camadas.forEach(function(c){ if (t >= c.de && t < c.ate) cx.drawImage(c.cv, 0, 0, W, H); });
+      var dur = ve.duration;
+      if (isFinite(dur) && dur > 0 && AE === meu){ var p = Math.min(1, t / dur); el("ae-prog").value = p; aeMsg("Gravando o vídeo… " + Math.round(p * 100) + "% (leva o tempo do vídeo; deixe esta tela aberta)"); }
+    }
+    function laco(){ if (!rodando) return; quadro(); requestAnimationFrame(laco); }
+    function comeca(){
+      if (faixa) stream.addTrack(faixa);
+      try { rec = new MediaRecorder(stream, {mimeType: tipo, videoBitsPerSecond: 8000000, audioBitsPerSecond: 128000}); }
+      catch(e){ try { rec = new MediaRecorder(stream); } catch(e2){ rodando = false; falha(e2); return; } }
+      meu.exp.rec = rec;
+      rec.ondataavailable = function(e){ if (e.data && e.data.size) partes.push(e.data); };
+      rec.onerror = function(){ rodando = false; falha(new Error("a gravação falhou")); };
+      rec.onstop = function(){
+        rodando = false;
+        if (!meu.exp || (meu.exp.parado && !meu.exp.fim)){ var c = new Error("parado"); c.parado = true; falha(c); return; }
+        if (!partes.length){ falha(new Error("a gravação saiu vazia")); return; }
+        ok(new Blob(partes, {type: String(rec.mimeType || tipo).split(";")[0]}));
+      };
+      ve.onended = function(){ quadro(); if (meu.exp) meu.exp.fim = true; setTimeout(function(){ try { if (rec.state !== "inactive") rec.stop(); } catch(e){} }, 150); };
+      quadro();
+      rec.start(1000);
+      laco();
+    }
+    meu.exp.gravando = true;
+    ve.pause();
+    try { ve.currentTime = 0; } catch(e){}
+    var pl = ve.play();
+    (pl && pl.then ? pl : Promise.resolve()).then(function(){
+      if (!faixa){
+        /* sem WebAudio: o áudio vem do próprio vídeo, quando o navegador tem captureStream */
+        try { var s = ve.captureStream ? ve.captureStream() : ve.mozCaptureStream ? ve.mozCaptureStream() : null; faixa = s ? s.getAudioTracks()[0] || null : null; } catch(e){ faixa = null; }
+      }
+      if (!meu.exp || meu.exp.parado){ var c = new Error("parado"); c.parado = true; falha(c); return; }
+      comeca();
+    }, function(){ rodando = false; falha(new Error("o navegador não deixou tocar o vídeo")); });
+  });
+}
+/* Guarda as caixas no documento: videoTextos[n] = {textos: [{html, left, top, de, ate}], em}. */
+function aeGuardaTextos(meu, caixas){
+  var alvo = meu.alvo, atual = docAtual(alvo.col, alvo.id);
+  if (!atual) return Promise.reject(new Error("documento não encontrado"));
+  var vt = objPuro(atual.videoTextos) ? Object.assign({}, atual.videoTextos) : {}, k = String(alvo.n);
+  if (!caixas.length && !vt[k]) return Promise.resolve();
+  vt[k] = {textos: caixas.map(function(x){
+    var j = aeJanela(x);
+    return {html: aeLimpo(x), left: parseFloat(x.style.left) || 0, top: parseFloat(x.style.top) || 0, de: j.de > 0 ? j.de : null, ate: isFinite(j.ate) ? j.ate : null};
+  }), em: aeAgoraSP()};
+  return comTentativas(function(){ return atualizaDoc(alvo.col, alvo.id, {videoTextos: vt}); });
+}
 
 /* ---------- banco de ideias ---------- */
 var flF = el("fl-frente"), flS = el("fl-status"), flFm = el("fl-formato");

@@ -20,6 +20,8 @@
 //                              já tokenizado. O GET reidrata os tokens (arte antiga sem token: igual).
 //                              Mesma extração em stories/scripts/conteudo.py (comando arte).
 //   No documento: artes {<imgId>: <arteId>} (imagem editável) e versoes [{em, de, para, arteDe, artePara}]
+//   e videoTextos {<n>: {textos: [{html, left, top, de, ate}], em}} (caixas de texto do "Vídeo com texto"
+//   do editor, para refazer com o mesmo vídeo; o vídeo em si não sobe), gravado por /redes/doc/atualizar.
 //
 // Leitura: a listagem vem da git trees API (sem o limite de 1000 itens da
 // Contents API) e o conteúdo de cada arquivo por git/blobs/{sha}, com cache em
@@ -644,13 +646,16 @@ function registrar(app, { fetch, ghHeaders, opAutorizado, tenantDaReq }) {
   // Troca a imagem `de` por `para` em todo o documento (prints, stories[].img, capa.img,
   // slides[].img...), liga artes[para] = arte e anota em versoes. Serve também para voltar
   // à versão anterior (de = atual, para = antiga). SHA fresco e nova tentativa em conflito.
+  // arteDe (opcional): arte da imagem `de` quando ela ainda não tinha uma (o editor monta a arte de
+  // uma foto ou print na hora); liga artes[de] = arteDe e vale como versão anterior.
   app.post('/redes/arte/aplicar', async (req, res) => {
     const L = await lojaDaReq(req, res); if (!L) return;
-    const { col, id, de, para, arte } = req.body || {};
+    const { col, id, de, para, arte, arteDe: arteDeCorpo } = req.body || {};
     if (!validarColId(res, col, id)) return;
     if (!RE_IMG_ID.test(String(de || '')) || !RE_IMG_ID.test(String(para || ''))) return res.status(400).json({ ok: false, erro: 'imagem invalida' });
     if (de === para) return res.status(400).json({ ok: false, erro: 'imagem nova igual a atual' });
     if (!RE_ARTE_ID.test(String(arte || ''))) return res.status(400).json({ ok: false, erro: 'arte invalida' });
+    if (arteDeCorpo != null && !RE_ARTE_ID.test(String(arteDeCorpo))) return res.status(400).json({ ok: false, erro: 'arteDe invalida' });
     try {
       for (let t = 0; t < TENTATIVAS; t++) {
         const atual = await L.lerDoc(col, id);
@@ -660,7 +665,8 @@ function registrar(app, { fetch, ghHeaders, opAutorizado, tenantDaReq }) {
         if (!troca.n) return res.status(409).json({ ok: false, erro: 'a imagem mudou: ela nao esta mais no documento' });
         const novo = troca.v;
         const artes = ehObjeto(base.artes) ? Object.assign({}, base.artes) : {};
-        const arteDe = artes[de] || null;
+        let arteDe = artes[de] || null;
+        if (!arteDe && arteDeCorpo) { arteDe = String(arteDeCorpo); artes[de] = arteDe; }
         artes[para] = arte;
         novo.artes = artes;
         const versoes = Array.isArray(base.versoes) ? base.versoes.slice() : [];
