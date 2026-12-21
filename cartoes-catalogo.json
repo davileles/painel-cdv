@@ -7,9 +7,9 @@
       "observacao": "Alíquota federal aplicada a todos os cartões. O que varia por cartão é se o emissor absorve o custo (campo iof_isento).",
       "fonte": "https://www.c6bank.com.br/blog/como-calcular-iof"
     },
-    "atualizado_em": "2026-12-15",
+    "atualizado_em": "2026-12-21",
     "total": 143,
-    "validado_em": "2026-12-15",
+    "validado_em": "2026-12-21",
     "emissores_normalizados_em": "2026-07-28",
     "regra_emissor": "Emissor gravado como nome comercial curto. Novas importações devem seguir a mesma normalização.",
     "coletor": "coletar-cartoes.js",
@@ -1406,49 +1406,50 @@
       ],
       "beneficios_banco": [
         {
-          "titulo": "Sala VIP Inter gratuita e ilimitada",
-          "descricao": "Clientes Win têm acesso gratuito e ilimitado às Salas VIP Inter em Guarulhos, Curitiba e Confins, inclusive para acompanhante com cartão adicional."
+          "titulo": "Banker dedicado",
+          "descricao": "Atendimento exclusivo por um Banker dedicado para clientes Win."
         },
         {
-          "titulo": "Cartão internacional sem anuidade",
-          "descricao": "O Cartão Win é internacional e não cobra anuidade."
+          "titulo": "Acesso ilimitado a salas VIP",
+          "descricao": "Entrada gratuita e ilimitada nas Salas VIP Inter e Priority Pass, incluindo acompanhantes com cartão adicional."
         },
         {
-          "titulo": "Transferência de pontos para Smiles e Azul",
-          "descricao": "Clientes Win podem trocar pontos Loop pelo programa de fidelidade da Azul e também pela Smiles, exclusividade de clientes Prime e Win."
+          "titulo": "Seguro médico no exterior",
+          "descricao": "Cobertura de assistência médica para viagens internacionais."
         },
         {
-          "titulo": "Pontos sem expiração com uso recorrente",
-          "descricao": "A cada ponto ganho, a validade do saldo é renovada, evitando a perda de pontos acumulados."
+          "titulo": "Proteção de bagagem",
+          "descricao": "Cobertura em caso de extravio ou dano à bagagem durante viagens."
         },
         {
-          "titulo": "Troca de pontos por dólares na Global Account",
-          "descricao": "É possível converter pontos Loop em dólares para uso na Conta Global Inter."
+          "titulo": "Cobertura por voos cancelados",
+          "descricao": "Proteção financeira em casos de cancelamento de voos."
         },
         {
-          "titulo": "Consultoria dedicada de investimentos (Banker)",
-          "descricao": "Clientes Win contam com banker exclusivo e diagnóstico patrimonial personalizado, acessível via Área Exclusiva do Super App."
+          "titulo": "Seguro para carro locado",
+          "descricao": "Cobertura para aluguel de veículos durante viagens."
         }
       ],
       "link_solicitacao": "https://inter.co/pra-voce/relacionamento/inter-win/",
-      "nota_curadoria": "O Cartão Win não tem anuidade, mas o acesso depende de ser cliente do relacionamento Inter Win, que exige carteira de investimentos a partir de R$ 1 milhão — não é um cartão de solicitação avulsa. A pontuação (1 ponto por R$2 gastos) e o acesso ilimitado às Salas VIP Inter são os grandes diferenciais, assim como a transferência para Smiles, exclusiva de clientes Win/Prime. Não há informação oficial sobre renda mínima, cashback percentual ou quantidade de adicionais gratuitos nas fontes consultadas.",
-      "procedencia": {
-        "anuidade": "https://inter.co/pra-voce/relacionamento/inter-win/",
-        "requisito_acesso": "https://inter.co/pra-voce/relacionamento/inter-win/",
-        "pontos": "https://inter.co/pra-voce/relacionamento/inter-win/",
-        "transfere_para": "https://inter.co/pra-voce/cartoes/programa-de-pontos/",
-        "validade_pontos": "https://inter.co/pra-voce/relacionamento/inter-win/",
-        "salas_vip": "https://inter.co/sala-vip/",
-        "isencao": "https://ajuda.inter.co/sobre-o-inter/quais-as-vantagens-de-ser-cliente-win",
-        "cashback": "https://inter.co/pra-voce/cartoes/programa-de-pontos/"
-      },
+      "nota_curadoria": "O Cartão Win é sem anuidade, mas o acesso ao segmento exige relacionamento Inter Win, que pressupõe carteira de investimentos a partir de R$ 1 milhão — não há renda mínima divulgada. A pontuação Inter Loop segue a proporção de 1 ponto a cada R$ 2,00 gastos no crédito, com transferência para Azul e Smiles. O acesso a salas VIP (Inter e Priority Pass) é gratuito e ilimitado para o titular e para acompanhante com cartão adicional, mas não há confirmação oficial sobre cashback percentual direto ou número de adicionais gratuitos.",
       "fontes": [
+        "https://ajuda.inter.co/sobre-o-inter/quais-as-vantagens-de-ser-cliente-win",
         "https://inter.co/pra-voce/cartoes/programa-de-pontos/",
         "https://inter.co/pra-voce/relacionamento/inter-win/",
         "https://inter.co/sala-vip/",
-        "https://ajuda.inter.co/sobre-o-inter/quais-as-vantagens-de-ser-cliente-win"
+        "https://ajuda.bancointer.com.br/pt-BR/articles/1963873-o-inter-cobra-tarifas-dos-clientes-da-conta-digital"
       ],
-      "verificado_em": "2026-11-16",
+      "verificado_em": "2026-12-21",
+      "procedencia": {
+        "anuidade": "https://inter.co/pra-voce/relacionamento/inter-win/",
+        "isencao": "https://ajuda.inter.co/sobre-o-inter/quais-as-vantagens-de-ser-cliente-win",
+        "pontos": "https://inter.co/pra-voce/relacionamento/inter-win/",
+        "cashback": "https://inter.co/pra-voce/cartoes/programa-de-pontos/",
+        "salas_vip": "https://inter.co/sala-vip/",
+        "transfere_para": "https://inter.co/pra-voce/cartoes/programa-de-pontos/",
+        "requisito_acesso": "https://inter.co/pra-voce/relacionamento/inter-win/",
+        "validade_pontos": "https://inter.co/pra-voce/relacionamento/inter-win/"
+      },
       "campos_pendentes": [
         "adicionais_gratis",
         "anuidade_parcelas",
@@ -1456,11 +1457,24 @@
         "renda_minima",
         "spread"
       ],
-      "campos_rejeitados": [],
+      "campos_rejeitados": [
+        "anuidade",
+        "isencao",
+        "pontos",
+        "requisito_acesso",
+        "salas_vip",
+        "transfere_para"
+      ],
       "campos_preservados": [
+        "anuidade",
         "cashback",
         "isencao",
-        "link_solicitacao"
+        "link_solicitacao",
+        "pontos",
+        "requisito_acesso",
+        "salas_vip",
+        "transfere_para",
+        "validade_pontos"
       ],
       "bandeira_ref": "mastercard-black"
     },
@@ -4413,41 +4427,40 @@
       "validade_pontos": "2 anos",
       "salas_vip": [
         {
-          "programa": "Visa Infinite Lounge",
-          "regra": "Sala VIP exclusiva para clientes Visa Infinite no embarque internacional do Terminal 3 do Aeroporto Internacional de Guarulhos."
+          "programa": "Visa Airport Companion",
+          "regra": "Mais de 1300 salas VIP disponíveis em aeroportos ao redor do mundo, benefício exclusivo para clientes Visa Infinite."
         },
         {
-          "programa": "Visa Airport Companion",
-          "regra": "Acesso a mais de 1.300 salas VIP em aeroportos ao redor do mundo, benefício exclusivo para portadores Visa Infinite."
+          "programa": "Visa Infinite Lounge",
+          "regra": "Sala VIP exclusiva para clientes Visa Infinite no embarque internacional do Terminal 3 do Aeroporto Internacional de Guarulhos."
         }
       ],
       "beneficios_banco": [
         {
           "titulo": "Visa Infinite Fast Pass",
-          "descricao": "Acesso exclusivo de embarque prioritário nos terminais 2 e 3 do Aeroporto de Guarulhos e nos embarques internacional e doméstico do RIOgaleão, no Rio de Janeiro."
+          "descricao": "Acesso exclusivo de embarque nos terminais 2 e 3 do Aeroporto de Guarulhos e nos embarques internacional e doméstico no RIOgaleão, no Rio de Janeiro."
         },
         {
           "titulo": "Visa Concierge",
-          "descricao": "Assistência pessoal 24h para confirmar voos, reservar restaurantes, enviar presentes e outras solicitações."
+          "descricao": "Assistência pessoal 24h para confirmar voos, reservar restaurantes, enviar presentes e mais (serviço a ser descontinuado pela Visa a partir de 1º de janeiro de 2027)."
         },
         {
-          "titulo": "Visa Airport Companion (App)",
-          "descricao": "Aplicativo que reúne experiências e benefícios em aeroportos para aproveitar melhor o tempo antes do embarque."
+          "titulo": "Benefícios no Duty Free Dufry",
+          "descricao": "Parcelamento em até 12x sem juros nas compras do Duty Free, com reserva antecipada e retirada na ida ou volta da viagem."
         },
         {
-          "titulo": "Visa-Dufry Duty Free",
-          "descricao": "Parcelamento em até 12x sem juros nas compras em lojas Duty Free, com reserva antecipada e retirada na ida ou volta da viagem."
+          "titulo": "Benefícios Wellness",
+          "descricao": "Acesso a experiências e descontos selecionados em academias, estúdios e serviços de bem-estar."
         },
         {
-          "titulo": "Saques Visa Plus",
-          "descricao": "Possibilidade de saque em moeda local em caixas eletrônicos credenciados à rede Visa Plus, inclusive no exterior."
+          "titulo": "Vai de Visa",
+          "descricao": "Programa de descontos em gastronomia, eletrônicos e outras categorias para portadores de cartões Visa."
         }
       ],
       "link_solicitacao": "https://www.brbcard.com.br",
-      "nota_curadoria": "Não foram encontradas fontes oficiais do BRB com anuidade, renda mínima, isenção, pontuação ou cashback específicos para o Visa Infinite — o documento de tarifas do BRB traz apenas a anuidade do cartão 'básico nacional', não aplicável a esta variante premium. Os benefícios listados refletem o padrão geral Visa Infinite (bandeira), válidos 'segundo disponibilidade do emissor', portanto é recomendável confirmar diretamente com o BRB/BRBCARD antes de orientar o cliente. Nenhuma informação sobre salas Priority Pass/LoungeKey específicas do BRB foi localizada nas fontes fornecidas.",
+      "nota_curadoria": "Não foram encontradas informações oficiais específicas sobre anuidade, renda mínima, pontuação ou cashback do BRB Visa Infinite nas fontes analisadas — a tabela de tarifas do BRB traz apenas o valor do 'cartão básico' (R$96/ano), que não corresponde à variante Infinite, e o release de imprensa disponível trata do lançamento do Mastercard Connect, um produto distinto. Os benefícios listados refletem o padrão da bandeira Visa Infinite (salas VIP, Fast Pass, Concierge), que se aplicam a qualquer emissor dessa categoria, mas não há confirmação de condições específicas do BRB para este cartão. Recomenda-se checar diretamente com o BRBCARD antes de orientar o cliente sobre custos e critérios de elegibilidade.",
       "procedencia": {
         "salas_vip": "https://www.visa.com.br/pague-com-visa/cartoes/cartoes-de-credito/detalhes-visa-infinite.html",
-        "beneficios_banco": "https://www.visa.com.br/pague-com-visa/cartoes/cartoes-de-credito/detalhes-visa-infinite.html",
         "anuidade": "https://novo.brb.com.br/wp-content/uploads/2024/03/A4_TABELA-PF-2024.pdf",
         "anuidade_parcelas": "https://novo.brb.com.br/wp-content/uploads/2024/03/A4_TABELA-PF-2024.pdf",
         "isencao": "planilha:cartoes-premium-comparativo.xlsx",
@@ -4455,8 +4468,7 @@
         "cashback": "planilha:arquivo_unificado_fuzzy.xlsx",
         "spread": "planilha:cartoes-premium-comparativo.xlsx",
         "iof": "planilha:cartoes-premium-comparativo.xlsx",
-        "requisito_acesso": "https://nbf.brb.com.br/wp-content/uploads/2025/02/REGULAMENTO-SALA-BRB-VIP-CLUB-NOVA-REGRA-GASTOS-VF-6.pdf",
-        "programa_proprio": "https://novo.brb.com.br/para-voce/abra-sua-conta/"
+        "requisito_acesso": "https://nbf.brb.com.br/wp-content/uploads/2025/02/REGULAMENTO-SALA-BRB-VIP-CLUB-NOVA-REGRA-GASTOS-VF-6.pdf"
       },
       "fontes": [
         "https://novo.brb.com.br/wp-content/uploads/2024/03/A4_TABELA-PF-2024.pdf",
@@ -4468,7 +4480,7 @@
         "planilha:cartoes-premium-comparativo.xlsx",
         "https://nbf.brb.com.br/wp-content/uploads/2025/02/REGULAMENTO-SALA-BRB-VIP-CLUB-NOVA-REGRA-GASTOS-VF-6.pdf"
       ],
-      "verificado_em": "2026-12-07",
+      "verificado_em": "2026-12-21",
       "campos_pendentes": [
         "adicionais_gratis",
         "renda_minima",
@@ -4483,7 +4495,6 @@
         "isencao",
         "link_solicitacao",
         "pontos",
-        "programa_proprio",
         "requisito_acesso",
         "spread",
         "validade_pontos"
@@ -8691,20 +8702,20 @@
       "isencao": {
         "tipo": "gasto_mensal",
         "valor": 8000,
-        "regra": "Isento da mensalidade de R$ 89 ao gastar acima de R$ 8 mil por mês no cartão de crédito, ou enquanto possuir R$ 50 mil investidos ou guardados no Nubank."
+        "regra": "Isento da mensalidade de R$ 89 ao gastar acima de R$ 8 mil por mês no cartão de crédito ou manter R$ 50 mil investidos ou guardados no Nubank; caso contrário, a mensalidade é de R$ 89."
       },
       "renda_minima": null,
-      "requisito_acesso": "Não há regra de renda mínima para acesso ao Ultravioleta; é feita uma análise de crédito automática no momento do cadastro e também mensalmente para quem já possui o cartão.",
+      "requisito_acesso": "Não há regra de renda mínima para acesso ao Ultravioleta; é feita uma análise de crédito automática no cadastro e mensalmente para quem já é cliente Nubank.",
       "adicionais_gratis": 1,
       "pontos": {
         "nacional": 2.2,
         "internacional": 2.2,
         "unidade": "pts/USD",
-        "observacao": "No Modo Pontos e Cashback, acumule 2,2 pontos por dólar gasto em qualquer compra no crédito (ou opte por 1,25% de cashback). No Nu Viagens, o acúmulo sobe para 9 pontos por dólar gasto em passagens aéreas e hotéis."
+        "observacao": "Acumula a partir de 2,2 pontos por dólar gasto (ou equivalente em reais) em compras no crédito no Modo Pontos e Cashback; no Nu Viagens o rendimento sobe para 9 pontos por dólar gasto."
       },
       "cashback": {
         "percentual": 1.25,
-        "regra": "1,25% de cashback sobre compras feitas no crédito ou via NuPay no crédito, creditado instantaneamente e sempre calculado em reais (R$0,0125 por R$1,00 gasto); não gera cashback em saques, estornos, recargas, tributos, boletos/Pix e pagamento da mensalidade do Ultravioleta. Limite de resgate de R$7.500/mês por modalidade."
+        "regra": "1,25% de cashback sobre o valor gasto em reais no crédito (Modo Pontos e Cashback), disponível instantaneamente; não gera cashback em saques, boletos, Pix, tributos, seguros, mensalidade do Ultravioleta ou transações canceladas; limite de resgate de R$ 7.500 por modalidade ao mês."
       },
       "programa_proprio": "Programa Ultravioleta de Pontos e Cashback",
       "transfere_para": [
@@ -8715,57 +8726,58 @@
       ],
       "spread": 3.5,
       "iof": 0,
-      "validade_pontos": "Saldo de pontos e cashback não expira",
+      "validade_pontos": "Não expira",
       "salas_vip": [
         {
           "programa": "Priority Pass",
-          "regra": "4 visitas gratuitas por ano (para titular e família) às mais de 1.700 salas VIP da rede Priority Pass™ em todo o mundo."
+          "regra": "4 visitas gratuitas por ano para o titular e acompanhantes em mais de 1.700 salas VIP ao redor do mundo."
         },
         {
-          "programa": "Nubank Ultravioleta Lounge (Guarulhos)",
-          "regra": "Acesso ilimitado e gratuito ao espaço exclusivo no Terminal 3 do Aeroporto de Guarulhos para clientes Ultravioleta e acompanhantes, liberado até 3 horas antes do voo mediante Ultravioleta Pass gerado no app."
+          "programa": "Nubank Ultravioleta Lounge",
+          "regra": "Acesso ilimitado e gratuito para clientes Ultravioleta e acompanhantes, exclusivo no Terminal 3 do Aeroporto de Guarulhos, disponível até 3 horas antes do embarque em voos internacionais."
         }
       ],
       "beneficios_banco": [
         {
-          "titulo": "eSIM Internacional de Viagem",
-          "descricao": "Conexão gratuita em mais de 150 países com 10GB internacionais, com renovação automática após 365 dias."
+          "titulo": "Nu Viagens",
+          "descricao": "Reservas de passagens aéreas e hotéis pelo app rendem 9 pontos por dólar gasto ou 5% de cashback, além de proteção contra variação de preços e Seguro Viagem Ultravioleta incluso para destinos internacionais."
         },
         {
           "titulo": "Conta Global Ultravioleta",
-          "descricao": "Em parceria com a Wise Platform, oferece spread zero e gerenciamento de saldo em reais, dólar, euro e mais de 40 moedas pelo app."
+          "descricao": "Em parceria com a Wise Platform, permite gerenciar saldo em reais, dólar, euro e mais de 40 moedas com spread zero nas conversões."
+        },
+        {
+          "titulo": "eSIM Internacional de Viagem",
+          "descricao": "Conexão gratuita com 10GB em mais de 150 países, com renovação automática após 365 dias."
+        },
+        {
+          "titulo": "Modo LATAM Pass",
+          "descricao": "Permite acumular 2,2 milhas LATAM Pass por dólar gasto, com 10% de bônus em envios automáticos e acúmulo de Pontos Qualificáveis para subir de categoria elite."
         },
         {
           "titulo": "NuTag",
-          "descricao": "Duas tags gratuitas de pedágio e estacionamento, sem mensalidade, com cobrança direto na fatura do cartão."
+          "descricao": "Duas tags gratuitas de pedágio e estacionamento, sem mensalidade, com cobrança integrada na fatura do cartão."
         },
         {
           "titulo": "Seguro Viagem Ultravioleta",
-          "descricao": "Cobertura de seguro viagem para titular e família em destinos internacionais, incluído no pacote Ultravioleta."
-        },
-        {
-          "titulo": "Caixinha Turbo",
-          "descricao": "Acesso a investimento com rendimento de 120% do CDI para valores até R$10 mil."
-        },
-        {
-          "titulo": "Assinatura HBO Max",
-          "descricao": "Valor exclusivo para assinar a HBO Max, com acesso a filmes, séries e esportes."
+          "descricao": "Cobertura de viagem para o titular e família, incluída sem custo adicional nas compras feitas pelo Nu Viagens."
         }
       ],
       "link_solicitacao": "https://nubank.com.br/ultravioleta",
-      "nota_curadoria": "A mensalidade de R$ 89 só é isenta com gasto mensal acima de R$ 8 mil ou R$ 50 mil investidos/guardados no Nubank — atenção pois antes de agosto/2025 o critério era mais brando (R$5 mil) para clientes já ativos por 12 meses. O cartão combina pontos (2,2/USD) e cashback (1,25%) num mesmo saldo, com IOF zero e spread de 3,5% em compras internacionais, tornando-o muito competitivo para uso no exterior. As salas VIP via Priority Pass são limitadas a 4 acessos/ano, mas o Lounge próprio em Guarulhos é ilimitado. Não há renda mínima formal, mas há análise de crédito contínua que pode bloquear ou rebaixar o acesso ao Ultravioleta.",
+      "nota_curadoria": "A mensalidade de R$ 89 só é isenta com gasto mensal acima de R$ 8 mil ou R$ 50 mil investidos/guardados no Nubank — atenção pois clientes antigos tinham regra de transição mais branda (R$49 e R$5 mil) válida por período limitado. O cartão não exige renda mínima formal, mas passa por análise de crédito contínua. Os benefícios de viagem são fortes (IOF zero, spread 3,5%, Priority Pass e lounge próprio em Guarulhos), mas a quantidade de cartões adicionais gratuitos e o nome oficial do programa de pontos não foram confirmados nas fontes oficiais.",
       "procedencia": {
-        "anuidade": "https://nubank.com.br/ultravioleta/beneficios",
-        "anuidade_parcelas": "https://nubank.com.br/ultravioleta/beneficios",
+        "anuidade": "https://nubank.com.br/ultravioleta/cartao-black",
+        "anuidade_parcelas": "https://nubank.com.br/ultravioleta/cartao-black",
         "isencao": "https://nubank.com.br/ultravioleta/cartao-black",
         "requisito_acesso": "https://nubank.com.br/ultravioleta",
-        "adicionais_gratis": "https://nubank.com.br/ultravioleta/cartao-black",
         "pontos": "https://nubank.com.br/ultravioleta/cartao-black/pontos-cashback",
         "cashback": "https://nubank.com.br/contratos/termos-e-condicoes-nubank-ultravioleta",
         "transfere_para": "https://nubank.com.br/ultravioleta/cartao-black/pontos-cashback",
         "spread": "https://nubank.com.br/ultravioleta/cartao-black",
         "iof": "https://nubank.com.br/ultravioleta/cartao-black",
-        "salas_vip": "https://nubank.com.br/ultravioleta/cartao-black"
+        "validade_pontos": "https://nubank.com.br/ultravioleta",
+        "salas_vip": "https://nubank.com.br/ultravioleta/cartao-black",
+        "adicionais_gratis": "https://nubank.com.br/ultravioleta/cartao-black"
       },
       "fontes": [
         "https://nubank.com.br/ultravioleta/cartao-black",
@@ -8775,13 +8787,14 @@
         "https://nubank.com.br/ultravioleta/beneficios",
         "https://nubank.com.br/ultravioleta/cartao-black/pontos-cashback"
       ],
-      "verificado_em": "2026-12-15",
+      "verificado_em": "2026-12-21",
       "campos_pendentes": [
         "renda_minima"
       ],
       "campos_rejeitados": [],
       "campos_preservados": [
-        "validade_pontos"
+        "adicionais_gratis",
+        "programa_proprio"
       ],
       "bandeira_ref": "mastercard-black"
     },
@@ -9276,7 +9289,7 @@
       "isencao": {
         "tipo": "gasto_mensal",
         "valor": 10000,
-        "regra": "Anuidade grátis nos 12 primeiros meses. Depois, a parcela mensal é isenta ao atingir gastos por fatura iguais ou superiores a R$10.000,00, ou alternativamente a partir de R$200 mil em fundos no produto Investimentos Porto Bank. Caso nenhum requisito seja cumprido, a mensalidade é de R$89,00."
+        "regra": "Anuidade grátis nos 12 primeiros meses. Depois, a parcela mensal é isenta ao atingir gastos por fatura iguais ou superiores a R$ 10.000,00, ou a partir de R$ 200 mil aplicados em fundos do produto Investimentos Porto Bank. Caso nenhuma dessas condições seja cumprida, a mensalidade é de R$ 89,00."
       },
       "renda_minima": 10000,
       "requisito_acesso": null,
@@ -9298,34 +9311,46 @@
       "validade_pontos": "Nunca expiram",
       "salas_vip": [
         {
+          "programa": "Visa Airport Companion",
+          "regra": "Acesso a mais de 1300 salas VIP em aeroportos ao redor do mundo, disponível apenas para clientes Visa Infinite."
+        },
+        {
           "programa": "Visa Infinite Lounge",
-          "regra": "Sala VIP exclusiva para clientes Visa Infinite no embarque internacional do Terminal 3 do Aeroporto de Guarulhos."
+          "regra": "Sala VIP exclusiva para clientes Visa Infinite no embarque internacional do Terminal 3 do Aeroporto Internacional de Guarulhos."
         },
         {
           "programa": "Visa Infinite Fast Pass",
-          "regra": "Acesso exclusivo de embarque nos terminais 2 e 3 do Aeroporto de Guarulhos e no RIOgaleão (Rio de Janeiro)."
-        },
-        {
-          "programa": "Visa Airport Companion",
-          "regra": "Mais de 1300 salas VIP disponíveis em aeroportos ao redor do mundo, exclusivo para clientes Visa Infinite."
+          "regra": "Acesso exclusivo de embarque nos terminais 2 e 3 do Aeroporto de Guarulhos e nos embarques internacional e doméstico do RIOgaleão, no Rio de Janeiro."
         }
       ],
       "beneficios_banco": [
         {
           "titulo": "Tag de pedágio grátis",
-          "descricao": "Tag de pedágio sem mensalidade incluída no cartão."
+          "descricao": "Tag de pedágio sem mensalidade incluída no cartão Porto Bank Visa Infinite."
         },
         {
           "titulo": "PortoPlus",
-          "descricao": "Programa de pontos próprio do Porto Bank, com acúmulo de até 3,5 pontos a cada dólar gasto."
+          "descricao": "Programa de pontos próprio do Porto Bank, com acúmulo de até 3,5 pontos por dólar gasto no Visa Infinite."
         },
         {
-          "titulo": "Até 4 cartões adicionais sem anuidade",
-          "descricao": "Possibilidade de solicitar até quatro cartões adicionais sem cobrança de anuidade extra."
+          "titulo": "Cartões adicionais gratuitos",
+          "descricao": "Até 4 cartões adicionais sem cobrança de anuidade."
+        },
+        {
+          "titulo": "Visa Luxury Hotel Collection",
+          "descricao": "Benefícios e vantagens em hotéis de luxo selecionados pela Visa."
+        },
+        {
+          "titulo": "Visa Médico Online",
+          "descricao": "Acesso a atendimento médico online para portadores do cartão."
+        },
+        {
+          "titulo": "Benefícios Duty Free Dufry",
+          "descricao": "Parcelamento em até 12x sem juros e reserva antecipada de compras no Duty Free ao pagar com Visa."
         }
       ],
       "link_solicitacao": "https://www.visa.com.br/pague-com-visa/solicite-seu-cartao.html",
-      "nota_curadoria": "A anuidade é isenta apenas no primeiro ano; depois, a isenção mensal depende de gasto de fatura ≥R$10.000 ou investimento de R$200 mil no Porto Bank, caso contrário cobra-se R$89/mês (R$1.068/ano). Os benefícios de salas VIP e Fast Pass são padrão Visa Infinite, não exclusivos do Porto Bank, e não há confirmação de renda mínima ou transferência de pontos para programas de fidelidade. A pontuação nacional não foi informada, apenas o acúmulo internacional em dólar via PortoPlus.",
+      "nota_curadoria": "A anuidade é isenta nos primeiros 12 meses, mas depois disso só continua zerada se o cliente gastar R$ 10 mil por fatura ou manter R$ 200 mil em fundos Porto Bank; caso contrário, paga-se R$ 89/mês (R$ 1.068/ano). O programa de pontos PortoPlus rende até 3,5 pontos por dólar, mas não há confirmação de transferência para parceiros aéreos/hoteleiros. Os benefícios de salas VIP e Fast Pass são padrão Visa Infinite, concentrados em Guarulhos e RIOgaleão, sem garantia de abrangência internacional ampla via LoungeKey/Priority Pass confirmada nas fontes.",
       "procedencia": {
         "anuidade": "https://www.visa.com.br/pague-com-visa/solicite-seu-cartao.html",
         "anuidade_parcelas": "https://www.visa.com.br/pague-com-visa/solicite-seu-cartao.html",
@@ -9345,7 +9370,7 @@
         "planilha:arquivo_unificado_fuzzy.xlsx",
         "planilha:cartoes-premium-comparativo.xlsx"
       ],
-      "verificado_em": "2026-12-07",
+      "verificado_em": "2026-12-21",
       "campos_pendentes": [
         "requisito_acesso",
         "transfere_para"
@@ -9354,6 +9379,7 @@
       "campos_preservados": [
         "cashback",
         "iof",
+        "link_solicitacao",
         "renda_minima",
         "spread",
         "validade_pontos"
@@ -11252,7 +11278,7 @@
         "nacional": 3,
         "internacional": 3,
         "unidade": "pts/USD",
-        "observacao": "3 pontos por dólar gasto, pontos não expiram; pontuação disponível apenas para compras na função crédito e sujeita ao pagamento da fatura."
+        "observacao": "3 pontos por dólar gasto na função crédito; pontuação não expira."
       },
       "cashback": {
         "percentual": 100,
@@ -11266,51 +11292,51 @@
       ],
       "spread": 1,
       "iof": 3.5,
-      "validade_pontos": "Pontos não expiram",
+      "validade_pontos": "Os pontos não expiram",
       "salas_vip": [
         {
           "programa": "Visa Airport Companion",
-          "regra": "Acessos ilimitados a salas VIP ao redor do mundo para titular e acompanhantes; é necessário habilitar o uso do cartão no exterior no app Sicredi (Cartões > Permissões e uso), mesmo para acessos no Brasil."
+          "regra": "Acessos ilimitados para o titular e acompanhantes em lounges de aeroportos ao redor do mundo; é necessário habilitar o uso do cartão no exterior no app Sicredi (Cartões > Permissões e uso), mesmo para acessos no Brasil."
         }
       ],
       "beneficios_banco": [
         {
           "titulo": "Concierge 24h",
-          "descricao": "Assistente pessoal via WhatsApp, e-mail ou plataforma Visa Digital Concierge para reservas de hotéis, restaurantes, eventos, locação de veículos e planejamento de viagens."
+          "descricao": "Assistente pessoal via WhatsApp, e-mail ou plataforma Visa Digital Concierge para reservas, compras de ingressos e planejamento de viagens."
         },
         {
           "titulo": "Fast Pass no embarque",
-          "descricao": "Acesso diferenciado ao Raio X nos aeroportos de Guarulhos (T2 e T3) e Galeão (Piso 1), sem custo, via app Visa Airport Companion."
+          "descricao": "Acesso diferenciado ao Raio X nos Terminais 2 e 3 de Guarulhos (SP) e Piso 1 do Rio Galeão (RJ), via app Visa Airport Companion."
         },
         {
           "titulo": "Seguro de emergência médica internacional",
-          "descricao": "Cobertura para titular e acompanhante ao comprar passagens com o cartão, mediante emissão do bilhete."
+          "descricao": "Cobertura para o titular e para qualquer pessoa cujas passagens sejam pagas com o cartão, mediante emissão do bilhete."
         },
         {
           "titulo": "Seguro para veículo de locadora",
-          "descricao": "Proteção contra colisão, roubo, vandalismo e acidentes totais ou parciais ao pagar integralmente a locação do veículo com o cartão."
+          "descricao": "Proteção contra colisão, roubo, vandalismo e acidentes totais ou parciais ao reservar e pagar integralmente a locação do automóvel com o cartão."
         },
         {
-          "titulo": "Proteção de compras",
-          "descricao": "Reembolso em caso de roubo, furto qualificado ou dano ao produto adquirido com o cartão nos primeiros 180 dias após a compra."
+          "titulo": "Cashback de IOF em compras internacionais",
+          "descricao": "Campanha nacional (válida até 18/03/2026) com devolução de 100% do IOF (3,5%) em compras internacionais em moeda estrangeira, limitada a R$ 450,00 por CPF, pago em até 45 dias úteis."
         },
         {
-          "titulo": "Garantia estendida",
-          "descricao": "Até 12 meses extras de garantia para produtos comprados com o cartão."
+          "titulo": "Vai de Visa",
+          "descricao": "Programa de ofertas e descontos da bandeira Visa em gastronomia, beleza, eletrônicos e outros parceiros em todo o Brasil."
         }
       ],
       "link_solicitacao": "https://www.sicredi.com.br/site/cartoes/cartao-sicredi-visa-infinite/",
-      "nota_curadoria": "O valor da anuidade e a renda mínima exigida não constam nas páginas oficiais consultadas, sendo necessário confirmar diretamente com a cooperativa, já que o Sicredi opera por adesão local. O benefício de cashback de 100% do IOF é uma campanha promocional com validade até 18/03/2026 e limite de R$ 450 por CPF, não uma isenção permanente. O acesso ilimitado a salas VIP depende de habilitação prévia do uso internacional do cartão no app, mesmo para uso dentro do Brasil.",
+      "nota_curadoria": "O valor da anuidade não está explicitado nas páginas oficiais consultadas, sendo necessário confirmar diretamente com a cooperativa associada. O acesso ilimitado às salas VIP exige habilitação prévia do uso internacional do cartão no app Sicredi, mesmo para uso no Brasil. O cashback de 100% do IOF é uma campanha promocional com prazo definido (até 18/03/2026) e teto de R$ 450 por CPF, não uma isenção permanente. Pontuação de 3 pontos por dólar não expira, mas resgates têm valores mínimos (10.000 pontos para milhas, 7.000 para o Shopping Sicredi).",
       "procedencia": {
         "pontos": "https://www.sicredi.com.br/site/cartoes/cartao-sicredi-visa-infinite/",
-        "cashback": "https://www.sicredi.com.br/coop/centrosulmsba/noticias/produtos/cashback-de-iof-para-associados-com-cartoes-visa-infinite-e-visa-empresarial/",
-        "transfere_para": "https://www.sicredi.com.br/site/cartoes/portfolio-visa/",
         "validade_pontos": "https://www.sicredi.com.br/site/cartoes/cartao-sicredi-visa-infinite/",
+        "transfere_para": "https://www.sicredi.com.br/site/cartoes/portfolio-visa/",
         "salas_vip": "https://www.sicredi.com.br/site/cartoes/onboarding-sicredi-visa-infinite/",
+        "iof": "https://www.sicredi.com.br/coop/centrosulmsba/noticias/produtos/cashback-de-iof-para-associados-com-cartoes-visa-infinite-e-visa-empresarial/",
         "anuidade": "planilha:cartoes-premium-comparativo.xlsx",
         "isencao": "planilha:cartoes-premium-comparativo.xlsx",
+        "cashback": "https://www.sicredi.com.br/coop/centrosulmsba/noticias/produtos/cashback-de-iof-para-associados-com-cartoes-visa-infinite-e-visa-empresarial/",
         "spread": "planilha:cartoes-premium-comparativo.xlsx",
-        "iof": "https://www.sicredi.com.br/coop/centrosulmsba/noticias/produtos/cashback-de-iof-para-associados-com-cartoes-visa-infinite-e-visa-empresarial/",
         "requisito_acesso": "https://www.sicredi.com.br/site/cartoes/cartao-sicredi-visa-infinite/"
       },
       "fontes": [
@@ -11322,7 +11348,7 @@
         "https://www.sicredi.com.br/site/cartoes/visa-iof/",
         "planilha:cartoes-premium-comparativo.xlsx"
       ],
-      "verificado_em": "2026-12-15",
+      "verificado_em": "2026-12-21",
       "campos_pendentes": [
         "adicionais_gratis",
         "anuidade_parcelas",
@@ -11331,8 +11357,9 @@
       "campos_rejeitados": [],
       "campos_preservados": [
         "anuidade",
-        "iof",
+        "cashback",
         "isencao",
+        "link_solicitacao",
         "requisito_acesso",
         "spread"
       ],
