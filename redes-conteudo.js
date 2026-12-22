@@ -682,6 +682,9 @@ function registrar(app, { fetch, ghHeaders, opAutorizado, tenantDaReq }) {
     } catch (e) { falha(res, e); }
   });
 
+  // Aba Direct do Conteúdo 10x: rotas /redes/direct/* (ponte para o serviço direct-bot).
+  require('./direct-bot').registrar(app, { fetch, opAutorizado, tenantDaReq });
+
   return { lerColecao: lojas.cdv.lerColecao, lerDoc: lojas.cdv.lerDoc, lojas, COLECOES, canonico };
 }
 

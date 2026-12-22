@@ -12,7 +12,9 @@
      frentes     lista das frentes (ordem alfabética); cores {frente: cor}; frentePadrao
      diasFeed    dias da semana do feed (0 = domingo)
      modos       visões do calendário (stories | feed | ambos); modoPadrao
-     vistas      seções da tela (calendario | quadro | producao | ideias | dispositivos)
+     vistas      seções da tela (calendario | quadro | producao | ideias | direct | dispositivos)
+     direct      a aba Direct (respostas automáticas, direct-ui.js) aparece sempre, mesmo fora de
+                 `vistas`; false esconde
      importar    mostra o cartão "Importar da página antiga do Claude"
      pedirChave  função que pede a chave de operador quando o proxy responde 401 (só no gestor)
      libImagem   endereço da biblioteca modern-screenshot do editor de artes (cada painel hospeda
@@ -382,6 +384,7 @@ var HTML = `  <div class="c10-cab">
       <button type="button" class="dash-chip" data-c10-view="quadro">Quadro</button>
       <button type="button" class="dash-chip" data-c10-view="producao">Produção do feed</button>
       <button type="button" class="dash-chip" data-c10-view="ideias">Banco de ideias</button>
+      <button type="button" class="dash-chip" data-c10-view="direct">Direct</button>
       <button type="button" class="dash-chip" data-c10-view="dispositivos">Dispositivos</button>
     </div>
   </div>
@@ -426,6 +429,11 @@ var HTML = `  <div class="c10-cab">
   <section id="c10-v-producao" hidden>
     <div class="capas" id="c10-capas"></div>
     <div id="c10-l-producao"><p class="c10-vazio">Carregando o feed…</p></div>
+  </section>
+
+  <section id="c10-v-direct" hidden>
+    <div id="c10-direct-msg" role="status" hidden></div>
+    <div id="c10-direct"></div>
   </section>
 
   <section id="c10-v-dispositivos" hidden>
@@ -539,7 +547,7 @@ var PADRAO = {
   diasFeed: [1,3,5],
   modos: ["stories","feed","ambos"],
   modoPadrao: "ambos",
-  vistas: ["calendario","quadro","producao","ideias","dispositivos"],
+  vistas: ["calendario","quadro","producao","ideias","direct","dispositivos"],
   importar: true,
   pedirChave: null,
   cabecalhos: null,
@@ -556,8 +564,10 @@ function configura(o){
   c.modos = (Array.isArray(c.modos) ? c.modos : PADRAO.modos).filter(function(m){ return ["stories","feed","ambos"].indexOf(m) >= 0; });
   if (!c.modos.length) c.modos = ["feed"];
   if (c.modos.indexOf(c.modoPadrao) < 0) c.modoPadrao = c.modos[c.modos.length - 1];
-  c.vistas = (Array.isArray(c.vistas) ? c.vistas : PADRAO.vistas).filter(function(v){ return ["calendario","quadro","producao","ideias","dispositivos"].indexOf(v) >= 0; });
+  c.vistas = (Array.isArray(c.vistas) ? c.vistas : PADRAO.vistas).filter(function(v){ return ["calendario","quadro","producao","ideias","direct","dispositivos"].indexOf(v) >= 0; });
   if (c.vistas.indexOf("calendario") < 0) c.vistas.unshift("calendario");
+  if (c.direct === false) c.vistas = c.vistas.filter(function(v){ return v !== "direct"; });
+  else if (c.vistas.indexOf("direct") < 0) c.vistas.push("direct");
   return c;
 }
 function escHtml(s){ return String(s).replace(/[&<>"']/g, function(ch){ return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[ch]; }); }
@@ -587,6 +597,20 @@ function abrir(container, opcoes){
   return api;
 }
 window.Conteudo10x = {abrir: abrir};
+
+/* Código da aba Direct (direct-ui.js), carregado uma vez por página, na 1ª abertura da aba. */
+var DIRECT_LIB = null;
+function carregaDirect(base){
+  if (window.DirectBot) return Promise.resolve(window.DirectBot);
+  if (!DIRECT_LIB) DIRECT_LIB = new Promise(function(ok, falha){
+    var s = document.createElement("script"); s.src = base + "/redes/direct/ui.js";
+    function falhou(){ DIRECT_LIB = null; s.remove(); falha(new Error("não consegui carregar o Direct")); }
+    s.onload = function(){ if (window.DirectBot) ok(window.DirectBot); else falhou(); };
+    s.onerror = falhou;
+    document.head.appendChild(s);
+  });
+  return DIRECT_LIB;
+}
 
 /* ══ A tela (mesmo código para os dois perfis) ══ */
 function montar(raiz, cfg){
@@ -739,9 +763,10 @@ function lazyImgs(){
 function mostraVista(v){
   if (VISTAS.indexOf(v) < 0) v = "calendario";
   vista = v;
-  ["calendario","quadro","producao","ideias","dispositivos"].forEach(function(n){ el("v-" + n).hidden = n !== v; });
+  ["calendario","quadro","producao","ideias","direct","dispositivos"].forEach(function(n){ el("v-" + n).hidden = n !== v; });
   document.querySelectorAll("#c10-raiz [data-c10-view]").forEach(function(b){ var on = b.getAttribute("data-c10-view") === v; b.classList.toggle("on", on); if (on) b.setAttribute("aria-current","page"); else b.removeAttribute("aria-current"); });
   if (v === "quadro") renderQuadro();
+  if (v === "direct") abreDirect();
 }
 document.querySelectorAll("#c10-raiz [data-c10-view]").forEach(function(b){ if (VISTAS.indexOf(b.getAttribute("data-c10-view")) < 0) b.hidden = true; b.addEventListener("click", function(){ mostraVista(b.getAttribute("data-c10-view")); }); });
 mostraVista("calendario");
@@ -3156,6 +3181,28 @@ function renderDisp(){
 }
 el("b-disp").addEventListener("input", renderDisp); renderDisp();
 
+/* ---------- direct ---------- */
+/* Monta a tela do Direct na 1ª vez; depois só atualiza. Se a aba for deixada antes de o código
+   chegar, a montagem fica para a volta. */
+var directApi = null, destruida = false;
+function abreDirect(){
+  var msg = el("direct-msg");
+  if (directApi){ directApi.atualizar(); return; }
+  msg.hidden = false; msg.textContent = ""; msg.append(h("p",{class:"c10-vazio",text:"Carregando o Direct…"}));
+  carregaDirect(BASE).then(function(D){
+    if (destruida || directApi || vista !== "direct" || !painelVisivel()) return;
+    var op = {painel: PERFIL, proxy: BASE, cabecalhos: cfg.cabecalhos};
+    if (typeof cfg.pedirChave === "function") op.pedirChave = cfg.pedirChave;
+    directApi = D.abrir(el("direct"), op);
+    msg.hidden = true; msg.textContent = "";
+  }).catch(function(e){
+    if (destruida) return;
+    console.error("[conteudo10x] direct:", e.message);
+    msg.textContent = "";
+    msg.append(h("div",{class:"c10-vazio"}, h("p",{style:"margin:0 0 10px",text:"Não consegui carregar o Direct."}), h("button",{type:"button",class:"c10-btn",text:"Tentar de novo",onclick:abreDirect})));
+  });
+}
+
 /* ---------- dados ---------- */
 function semChave(){
   if (semChaveAtiva) return;
@@ -3166,6 +3213,7 @@ function semChave(){
       if (!cfg.pedirChave()) return;
       semChaveAtiva = false; box.hidden = true; aviso("");
       recarregarTudo();
+      if (vista === "direct") abreDirect();
     }}));
   else box.append(h("span",null, h("b",{text:"Sessão sem acesso. "}), "Entre de novo no painel para carregar o Conteúdo 10x."));
   var t = typeof cfg.pedirChave === "function" ? "Sem a chave de operador, os dados não carregam." : "Sem uma sessão válida, os dados não carregam.";
@@ -3202,6 +3250,7 @@ function painelVisivel(){ return raiz.isConnected && raiz.getClientRects().lengt
 function atualizar(){
   if (!iniciado){ iniciado = true; iniciar(); return; }
   if (!semChaveAtiva) recarregarTudo();
+  if (vista === "direct") abreDirect();
 }
 var relogio = setInterval(function(){ if (iniciado && !semChaveAtiva && painelVisivel() && !document.hidden) recarregarTudo(); }, 60000);
 
@@ -3300,6 +3349,8 @@ impBtn.addEventListener("click", function(){
 /* Desmonta a tela (troca de perfil no mesmo documento): solta os ouvintes globais e o relógio. */
 function destruir(){
   clearInterval(relogio);
+  destruida = true;
+  if (directApi){ directApi.destruir(); directApi = null; }
   FILA_C.parada = true; FILA_C.pend.length = 0; clearTimeout(FILA_C.timer);
   OUVINTES.forEach(function(o){ o[0].removeEventListener(o[1], o[2]); });
   OUVINTES.length = 0;

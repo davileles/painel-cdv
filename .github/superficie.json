@@ -434,7 +434,7 @@
         "app.post('/redes/doc/novo'",
         "app.post('/redes/doc/excluir'",
         "app.get('/redes/img/:id'",
-        "app.post('/redes/img'", "app.get('/redes/arte/:id'", "app.post('/redes/arte'", "app.post('/redes/arte/aplicar'", "function extrairAssets(", "function reidratarAssets(", "app.get('/redes/ui.js'", "async function lojaDaReq("
+        "app.post('/redes/img'", "app.get('/redes/arte/:id'", "app.post('/redes/arte'", "app.post('/redes/arte/aplicar'", "function extrairAssets(", "function reidratarAssets(", "app.get('/redes/ui.js'", "async function lojaDaReq(", "require('./direct-bot').registrar(app"
       ]
     },
     "anuncios.js": {
@@ -457,7 +457,26 @@
         "function abreArte(",
         "function aeSalvar(",
         "function aeNovoTexto(",
-        "function etapaDe("
+        "function etapaDe(",
+        "function abreDirect("
+      ]
+    },
+    "direct-bot.js": {
+      "minLinhas": 80,
+      "obrigatorio": [
+        "app.get('/redes/direct/ui.js'",
+        "app.get('/redes/direct/estado'",
+        "app.post(`/redes/direct/${acao}`",
+        "app.post('/redes/direct/regras/excluir'",
+        "async function contaDaReq("
+      ]
+    },
+    "direct-ui.js": {
+      "minLinhas": 300,
+      "obrigatorio": [
+        "window.DirectBot = {abrir: abrir}",
+        "function montar(raiz, cfg)",
+        "function trocarModo("
       ]
     }
   }
