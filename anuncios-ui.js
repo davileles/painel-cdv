@@ -173,6 +173,10 @@
     '.anm-pa-nota{flex:1 1 180px;min-width:0;width:auto;background:var(--surface);border:1px solid var(--border);border-radius:8px;color:var(--text);font:inherit;font-size:12.5px;padding:5px 8px;margin:0}',
     '.anm-pa-erro{flex-basis:100%;font-size:12.5px;font-weight:600;color:var(--anm-vermelho);margin:0}.anm-pa-erro:empty{display:none}',
     '.anm-pa-vazio{font-size:13px;color:var(--muted);margin:0;padding:14px 16px;background:var(--anm-card);border:1px solid var(--border);border-radius:12px}',
+    '.anm-conc-sum{background:var(--anm-card);border:1px solid var(--border);border-radius:12px;padding:14px 16px;font-size:14px;font-weight:700;color:var(--text);cursor:pointer}',
+    '.anm-conc-sum:hover{border-color:var(--accent)}.anm-conc-sum:focus-visible{outline:2px solid var(--accent);outline-offset:2px}',
+    '.anm-conc-num{font-size:12.5px;font-weight:400;color:var(--muted);margin-left:8px}',
+    '.anm-conc-filtro{display:flex;justify-content:flex-end;margin:12px 0}',
     '@media(max-width:900px){.anm-resumo{grid-template-columns:repeat(2,minmax(0,1fr))}}',
     '@media(max-width:600px){.anm-item{padding:14px;column-gap:12px}.anm-item>.anm-mini{grid-row:auto}.anm-corpo{grid-column:1/-1}.anm-pers{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}.anm-kpi{padding:12px}.anm-kpi-val{font-size:18px}.anm-titulo{font-size:19px}.anm-caixa{padding:14px}.anm-resumo{gap:10px}}'
   ].join('\n');
@@ -416,9 +420,8 @@
     'descartado': { rot: 'Descartado', tom: '', botao: 'Descartar', varios: 'descartados', um: 'descartado' }
   };
   var ORDEM_STATUS = ['a-fazer', 'enviado', 'aplicado', 'descartado'];
-  // Filtro: "Todos" e depois as opções em ordem alfabética (convenção de seletores).
-  var FILTROS_PLANO = [{ id: '', rot: 'Todos' }].concat(ORDEM_STATUS.map(function (k) { return { id: k, rot: STATUS_PLANO[k].rot }; })
-    .sort(function (a, b) { return a.rot.localeCompare(b.rot, 'pt-BR'); }));
+  // Em aberto fica em "Plano de ação"; concluído vai para "Ações concluídas" (desde 22/12/2026).
+  var ABERTOS_PLANO = ['a-fazer', 'enviado'], CONCLUIDOS_PLANO = ['aplicado', 'descartado'];
 
   function statusEfetivo(x, marca) {
     var st = marca && marca.status;
@@ -451,12 +454,35 @@
     return x ? seloStatus(statusEfetivo(x, marcas[x.id])) : null;
   }
 
+  // Quando a ação foi concluída (ms): a marca do Davi ou, sem ela, a conferência na Meta.
+  function concluidoEm(v, marca) {
+    var em = marca && marca.status === v.st ? marca.em : (v.st === 'aplicado' && v.x.aplicado ? v.x.aplicado.em : '');
+    return Date.parse(em) || 0;
+  }
+  // Seletor "Mostrar": "Todos" e depois os status em ordem alfabética (convenção de seletores).
+  function filtroPlano(status, cont, atual, aoMudar) {
+    var rot = el('label', 'anm-ordem', 'Mostrar'), sel = el('select', 'anm-sel'), total = 0;
+    status.forEach(function (k) { total += cont[k]; });
+    [{ id: '', rot: 'Todos', n: total }].concat(status.map(function (k) { return { id: k, rot: STATUS_PLANO[k].rot, n: cont[k] }; })
+      .sort(function (a, b) { return a.rot.localeCompare(b.rot, 'pt-BR'); })).forEach(function (f) {
+      var o = el('option', '', f.rot + ' (' + inteiro(f.n) + ')');
+      o.value = f.id; sel.appendChild(o);
+    });
+    sel.value = atual;
+    sel.addEventListener('change', function () { aoMudar(sel.value); });
+    return por(rot, sel);
+  }
+
+  // Devolve um bloco com as duas seções: "Plano de ação" e, quando há alguma, "Ações concluídas".
   function planoAcao(d, estado, op) {
     if (!d.plano || typeof d.plano !== 'object' || !Array.isArray(d.plano.itens)) return null;
-    var s = secao('Plano de ação', 'Todas as ações sugeridas e o que já foi feito com cada uma. Marque cada ação conforme ela avança. ' +
+    var s = secao('Plano de ação', 'As ações sugeridas que ainda estão em aberto. Marque cada ação conforme ela avança. ' +
+      'Ao marcar como aplicada ou descartada, ela vai para Ações concluídas. ' +
       'Mudança de verba, conjunto desligado e configuração corrigida são conferidos na Meta automaticamente.');
-    var corpo = el('div');
+    var corpo = el('div'), bloco = el('div');
     s.appendChild(corpo);
+    bloco.appendChild(s);
+    var secConc = null;
 
     function pintar() {
       var marcas = estado.marcas || {};
@@ -464,7 +490,8 @@
         .map(function (x) { return { x: x, st: statusEfetivo(x, marcas[x.id]) }; });
       var cont = { 'a-fazer': 0, 'enviado': 0, 'aplicado': 0, 'descartado': 0 };
       vis.forEach(function (v) { cont[v.st]++; });
-      if (estado.planoFiltro && !STATUS_PLANO[estado.planoFiltro]) estado.planoFiltro = '';
+      if (ABERTOS_PLANO.indexOf(estado.planoFiltro) < 0) estado.planoFiltro = '';
+      if (CONCLUIDOS_PLANO.indexOf(estado.concluidasFiltro) < 0) estado.concluidasFiltro = '';
       corpo.textContent = '';
 
       // Topo: progresso, contadores e filtro
@@ -475,28 +502,50 @@
       prog.appendChild(el('p', 'anm-pa-cont', ORDEM_STATUS.map(function (k) {
         return inteiro(cont[k]) + ' ' + (cont[k] === 1 ? STATUS_PLANO[k].um : STATUS_PLANO[k].varios);
       }).join(', ') + '.'));
-      var rot = el('label', 'anm-ordem', 'Mostrar'), sel = el('select', 'anm-sel');
-      FILTROS_PLANO.forEach(function (f) {
-        var o = el('option', '', f.rot + ' (' + inteiro(f.id ? cont[f.id] : total) + ')');
-        o.value = f.id; sel.appendChild(o);
-      });
-      sel.value = estado.planoFiltro || '';
-      sel.addEventListener('change', function () { estado.planoFiltro = sel.value; pintar(); });
-      rot.appendChild(sel);
-      corpo.appendChild(por(topo, prog, rot));
+      corpo.appendChild(por(topo, prog,
+        filtroPlano(ABERTOS_PLANO, cont, estado.planoFiltro, function (v) { estado.planoFiltro = v; pintar(); })));
 
-      var mostrar = vis.filter(function (v) { return !estado.planoFiltro || v.st === estado.planoFiltro; });
+      pintarConcluidas(vis.filter(function (v) { return CONCLUIDOS_PLANO.indexOf(v.st) >= 0; }), cont, marcas);
+
+      var mostrar = vis.filter(function (v) {
+        return estado.planoFiltro ? v.st === estado.planoFiltro : ABERTOS_PLANO.indexOf(v.st) >= 0;
+      });
       mostrar.sort(function (a, b) {
         return ORDEM_STATUS.indexOf(a.st) - ORDEM_STATUS.indexOf(b.st) ||
           String(b.x.criadoEm || '').localeCompare(String(a.x.criadoEm || ''));
       });
       if (!mostrar.length) {
-        corpo.appendChild(el('p', 'anm-pa-vazio', total ? 'Nenhuma ação com este status.' : 'Nenhuma ação sugerida agora.'));
+        corpo.appendChild(el('p', 'anm-pa-vazio', !total ? 'Nenhuma ação sugerida agora.'
+          : estado.planoFiltro ? 'Nenhuma ação com este status.' : 'Nenhuma ação em aberto.'));
         return;
       }
+      corpo.appendChild(listaPlano(mostrar, marcas));
+    }
+
+    function pintarConcluidas(conc, cont, marcas) {
+      if (secConc) { bloco.removeChild(secConc); secConc = null; }
+      if (!conc.length) return;
+      secConc = secao('Ações concluídas');
+      var det = el('details', 'anm-conc'), sum = el('summary', 'anm-conc-sum');
+      por(sum, conc.length === 1 ? 'Ver a ação concluída' : 'Ver as ' + inteiro(conc.length) + ' ações concluídas', ' ',
+        el('span', 'anm-conc-num', inteiro(cont.aplicado) + (cont.aplicado === 1 ? ' aplicada' : ' aplicadas') + ' na Meta, ' +
+          inteiro(cont.descartado) + (cont.descartado === 1 ? ' descartada' : ' descartadas')));
+      det.open = estado.concluidasAberto === true;
+      det.addEventListener('toggle', function () { if (det.isConnected) estado.concluidasAberto = det.open; });
+      por(det, sum, por(el('div', 'anm-conc-filtro'),
+        filtroPlano(CONCLUIDOS_PLANO, cont, estado.concluidasFiltro, function (v) { estado.concluidasFiltro = v; pintar(); })));
+
+      var mostrar = conc.filter(function (v) { return !estado.concluidasFiltro || v.st === estado.concluidasFiltro; });
+      mostrar.sort(function (a, b) { return concluidoEm(b, marcas[b.x.id]) - concluidoEm(a, marcas[a.x.id]); });
+      det.appendChild(mostrar.length ? listaPlano(mostrar, marcas) : el('p', 'anm-pa-vazio', 'Nenhuma ação com este status.'));
+      secConc.appendChild(det);
+      bloco.appendChild(secConc);
+    }
+
+    function listaPlano(itens, marcas) {
       var ul = el('ul', 'anm-pa');
-      mostrar.forEach(function (v) { ul.appendChild(linhaPlano(v.x, v.st, marcas[v.x.id])); });
-      corpo.appendChild(ul);
+      itens.forEach(function (v) { ul.appendChild(linhaPlano(v.x, v.st, marcas[v.x.id])); });
+      return ul;
     }
 
     function linhaPlano(x, st, marca) {
@@ -561,7 +610,7 @@
     }
 
     pintar();
-    return s;
+    return bloco;
   }
 
   // ── 3. Prioridades ─────────────────────────────────────────────────────────
@@ -1254,7 +1303,7 @@
   function abrir(alvo, opcoes) {
     if (!alvo) return;
     injetarCss();
-    var op = opcoes || {}, estado = alvo._anm || (alvo._anm = { filtro: '', ordem: 'plano', planoFiltro: '', marcas: {}, vez: 0, pronto: false });
+    var op = opcoes || {}, estado = alvo._anm || (alvo._anm = { filtro: '', ordem: 'plano', planoFiltro: '', concluidasFiltro: '', concluidasAberto: false, marcas: {}, vez: 0, pronto: false });
     var vez = ++estado.vez;
     function recarregar() { abrir(alvo, op); }
 
