@@ -114,6 +114,14 @@ body[data-tema="light"] #c10-raiz,[data-theme="light"] #c10-raiz{--ok:#1f8a5b;--
 #c10-raiz .abas-dia{display:flex;gap:4px;margin:0 0 12px;border-bottom:1px solid var(--line)}
 #c10-raiz .abas-dia button{background:none;border:0;border-bottom:3px solid transparent;padding:6px 12px;font-weight:700;color:var(--muted);margin-bottom:-1px}
 #c10-raiz .abas-dia button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--coral)}
+/* Dia com mais de um post do feed: títulos no cartão do dia e o seletor de posts no detalhe */
+#c10-raiz .dia .fd+.c10-nm{margin-top:8px}
+#c10-raiz .c10-posts{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px;max-width:880px}
+#c10-raiz .c10-posts button{flex:0 1 280px;min-width:0;min-height:48px;text-align:left;display:flex;flex-direction:column;justify-content:center;gap:1px;padding:7px 12px;background:var(--surface);border:1px solid var(--line);border-radius:10px;color:var(--ink)}
+#c10-raiz .c10-posts button[aria-pressed="true"]{border-color:var(--coral);box-shadow:inset 0 0 0 1px var(--coral);background:color-mix(in srgb,var(--coral) 10%,var(--surface))}
+#c10-raiz .c10-posts b{font-size:13px;line-height:1.3}
+#c10-raiz .c10-posts span{font-size:12.5px;line-height:1.35;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:560px){#c10-raiz .c10-posts button{flex:1 1 100%}}
 #c10-raiz .post{display:flex;flex-direction:column;gap:12px;max-width:720px}
 #c10-raiz .bloco{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 16px}
 #c10-raiz .bloco>strong{display:block;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
@@ -603,7 +611,8 @@ var MODOS = cfg.modos, VISTAS = cfg.vistas;
 var MODO_KEY = PERFIL === "cdv" ? "conteudo10x.modoCal" : "conteudo10x." + PERFIL + ".modoCal";
 var VAZIO_TOTAL = cfg.importar ? "Ainda não há dados aqui. Use Importar da página antiga, no fim desta tela." : "Ainda não há dados aqui. Peça ao Claude para montar o calendário do feed.";
 var ASSET_RE = /^[a-f0-9]{16,64}$/;
-var db = null, dias = [], ideias = [], feed = [], sel = null, pendente = false, abertos = {}, abaDia = null, vista = "calendario";
+/* sel = dia escolhido (AAAA-MM-DD); postSel = id do post do feed mostrado no detalhe (pode ter sufixo). */
+var db = null, dias = [], ideias = [], feed = [], sel = null, postSel = null, pendente = false, abertos = {}, abaDia = null, vista = "calendario";
 var modoCal = (function(){ try { var m = localStorage.getItem(MODO_KEY); return MODOS.indexOf(m) >= 0 ? m : cfg.modoPadrao; } catch(e){ return cfg.modoPadrao; } })();
 
 function el(id){ return document.getElementById("c10-" + id); }
@@ -741,10 +750,23 @@ mostraVista("calendario");
 function feitos(d){ var f = d.feito || {}, n = 0; (d.stories||[]).forEach(function(_, i){ if (f[i+1]) n++; }); return n; }
 var ID_RE = /^\d{4}-\d{2}-\d{2}$/;
 function diaDe(id){ return dias.filter(function(x){ return x.id === id; })[0] || null; }
-function postDe(id){ return feed.filter(function(x){ return x.id === id; })[0] || null; }
+/* Posts do feed: o 1º do dia tem o id AAAA-MM-DD; os seguintes, AAAA-MM-DD-2 a AAAA-MM-DD-99. O id
+   completo identifica o documento; para data (prazo, hoje, semana) usar sempre diaPost(id). */
+var FEED_RE = /^(\d{4}-\d{2}-\d{2})(?:-([2-9]|[1-9]\d))?$/;
+function diaPost(id){ var m = FEED_RE.exec(String(id)); return m ? m[1] : ""; }
+function ordPost(id){ var m = FEED_RE.exec(String(id)); return m && m[2] ? +m[2] : 1; }
+function horaPost(p){ var t = String(p.horario || ""); return /^\d{2}:\d{2}$/.test(t) ? t : ""; }
+/* Data, depois horário (sem horário vai para o fim do dia), depois o número do post. */
+function comparaPosts(a, b){
+  var x = diaPost(a.id), y = diaPost(b.id), ha = horaPost(a) || "99:99", hb = horaPost(b) || "99:99";
+  if (x !== y) return x < y ? -1 : 1;
+  if (ha !== hb) return ha < hb ? -1 : 1;
+  return ordPost(a.id) - ordPost(b.id);
+}
+function postsDe(dia){ return feed.filter(function(x){ return !!dia && diaPost(x.id) === dia; }).sort(comparaPosts); }
 function maisDias(id, n){ var d = dt(id); d.setDate(d.getDate() + n); return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0"); }
 function diaDeFeed(id){ return DIAS_FEED.indexOf(dt(id).getDay()) >= 0; }
-function vago(id){ return diaDeFeed(id) && id >= hojeId() && !postDe(id); }
+function vago(id){ return diaDeFeed(id) && id >= hojeId() && !postsDe(id).length; }
 function seloFeed(p){ var c = p.formato === "Carrossel" ? "▦ " : "▶ ", n = pendAbertas(p); return c + (p.formato || "Post") + " · " + (p.status || "Roteirizado") + (n ? " · " + n + " pend." : ""); }
 function vazioTotal(){ return ["dias","feed","ideias"].every(function(c){ var s = colEstado(c); return s.carregada && !s.docs.length; }); }
 /* Dias que aparecem no calendário, conforme o filtro Stories / Feed / Ambos. */
@@ -752,10 +774,10 @@ function idsDoCalendario(){
   var vistos = {}, ids = [];
   function poe(id){ if (ID_RE.test(id) && !vistos[id]){ vistos[id] = true; ids.push(id); } }
   if (modoCal !== "feed") dias.forEach(function(d){ poe(d.id); });
-  if (modoCal !== "stories") feed.forEach(function(p){ poe(p.id); });
+  if (modoCal !== "stories") feed.forEach(function(p){ poe(diaPost(p.id)); });
   if (modoCal === "feed"){
     var semanas = {}, hoje = hojeId();
-    dias.concat(feed).forEach(function(x){ if (ID_RE.test(x.id)) semanas[segunda(x.id)] = true; });
+    dias.map(function(d){ return d.id; }).concat(feed.map(function(p){ return diaPost(p.id); })).forEach(function(id){ if (ID_RE.test(id)) semanas[segunda(id)] = true; });
     Object.keys(semanas).forEach(function(k){
       var seg = new Date(+k), base = seg.getFullYear() + "-" + String(seg.getMonth()+1).padStart(2,"0") + "-" + String(seg.getDate()).padStart(2,"0");
       DIAS_FEED.forEach(function(dw){ var id = maisDias(base, dw - 1); if (id >= hoje) poe(id); });
@@ -771,7 +793,7 @@ function escolheSel(){
 }
 function poeModo(m){
   modoCal = m; try { localStorage.setItem(MODO_KEY, m); } catch(e){}
-  abaDia = null; escolheSel(); renderSemanas(); renderDetalhe(true);
+  abaDia = null; postSel = null; escolheSel(); renderSemanas(); renderDetalhe(true);
 }
 document.querySelectorAll("#c10-raiz .filtro-cal button").forEach(function(b){ if (MODOS.indexOf(b.dataset.modo) < 0) b.remove(); else { b.setAttribute("aria-pressed", String(b.dataset.modo === modoCal)); b.addEventListener("click", function(){ poeModo(b.dataset.modo); }); } });
 if (MODOS.length < 2) raiz.querySelector(".filtro-cal").hidden = true;
@@ -791,6 +813,7 @@ function rolaParaSemana(){
   sem.scrollIntoView({behavior: reduz ? "auto" : "smooth", block: "start"});
 }
 function escolheDia(id){
+  postSel = null;
   if (id === sel && !fechado) fechado = true;
   else { sel = id; fechado = false; abertos = {}; abaDia = null; }
   renderSemanas(); renderDetalhe(true);
@@ -798,7 +821,7 @@ function escolheDia(id){
   if (!fechado) rolaParaSemana();
 }
 function fechaDetalhe(){
-  fechado = true; renderSemanas(); renderDetalhe(true);
+  fechado = true; postSel = null; renderSemanas(); renderDetalhe(true);
   var b = botaoDia(sel); if (b) b.focus({preventScroll: true});
 }
 function renderSemanas(){
@@ -816,17 +839,21 @@ function renderSemanas(){
     var sem = h("div",{class:"c10-sem" + (temSel && !fechado ? " c10-sem-aberta" : "")}, h("p",{class:"semana",text:"Semana de " + ddmm(g[0]) + " a " + ddmm(g[g.length-1])}));
     var row = h("div",{class:"dias","data-sem":String(k)});
     g.forEach(function(id){
-      var d = modoCal === "feed" ? null : diaDe(id), p = modoCal === "stories" ? null : postDe(id);
+      var d = modoCal === "feed" ? null : diaDe(id), ps = modoCal === "stories" ? [] : postsDe(id), p = ps[0] || null;
       var cor = COR[(d || p || {}).frente] || "var(--line)", aberto = id === sel && !fechado;
       var b = h("button",{type:"button",class:"dia" + (id===hoje?" hoje":""),"data-id":id,"aria-pressed":String(aberto),"aria-expanded":String(aberto),"aria-controls":"c10-detalhe",style:"--fr:" + cor,onclick:function(){ escolheDia(id); }},
         h("b",{text:DOW[dt(id).getDay()] + " " + ddmm(id)}),
-        h("span",{class:"c10-nm",text: d ? (d.nome||"") : (p ? (p.titulo||"") : "")}));
+        h("span",{class:"c10-nm",text: d ? (d.nome||"") : (p ? (p.titulo || (ps.length > 1 ? "Post sem título" : "")) : "")}));
       if (d){
         var n = (d.stories||[]).length, f = feitos(d), postado = d.status === "Postado";
         b.append(h("span",{class:"st" + (postado?" c10-ok":""),text:postado ? "Postado" : (d.status||"Roteirizado") + (f ? " · " + f + "/" + n : "")}));
       }
-      if (p) b.append(h("span",{class:"fd" + (p.status === "Postado" ? " c10-ok" : ""),text:seloFeed(p)}));
-      else if (modoCal !== "stories" && vago(id)) b.append(h("span",{class:"fd vago",text:"Feed vago"}));
+      /* Um selo por post. Com 2 ou mais, o selo começa pelo horário e, sem stories no cartão, cada um vem abaixo do seu título. */
+      ps.forEach(function(x, i){
+        if (i && !d) b.append(h("span",{class:"c10-nm",text:x.titulo || "Post sem título"}));
+        b.append(h("span",{class:"fd" + (x.status === "Postado" ? " c10-ok" : ""),text:(ps.length > 1 && horaPost(x) ? horaPost(x) + " · " : "") + seloFeed(x)}));
+      });
+      if (!ps.length && modoCal !== "stories" && vago(id)) b.append(h("span",{class:"fd vago",text:"Feed vago"}));
       row.append(b);
     });
     sem.append(row);
@@ -853,24 +880,40 @@ function renderDetalhe(forcar){
   var foco = focoDetalhe(box);
   pendente = false; box.textContent = "";
   if (fechado || !sel || !ID_RE.test(sel)) return;
-  var d = diaDe(sel), p = postDe(sel);
+  var d = diaDe(sel), ps = postsDe(sel), p = ps.filter(function(x){ return x.id === postSel; })[0] || ps[0] || null;
   if (!abaDia) abaDia = modoCal === "feed" ? "feed" : (d || !p ? "stories" : "feed");
   var temStories = MODOS.indexOf("stories") >= 0 || MODOS.indexOf("ambos") >= 0;
   if (!temStories) abaDia = "feed";
+  /* Fixa o post mostrado: se um refresh mudar a ordem do dia, a tela continua no mesmo post. */
+  if (abaDia === "feed") postSel = p ? p.id : null;
   var abas = h("div",{class:"abas-dia",role:"tablist","aria-label":"Conteúdo do dia"});
   [["stories","Stories"],["feed","Feed"]].filter(function(a){ return temStories || a[0] === "feed"; }).forEach(function(a){
-    abas.append(h("button",{type:"button",role:"tab",id:"c10-tab-" + a[0],"aria-selected":String(abaDia === a[0]),"aria-controls":"c10-d-" + a[0],onclick:function(){ abaDia = a[0]; renderDetalhe(true); }}, a[1]));
+    abas.append(h("button",{type:"button",role:"tab",id:"c10-tab-" + a[0],"aria-selected":String(abaDia === a[0]),"aria-controls":"c10-d-" + a[0],onclick:function(){ abaDia = a[0]; renderDetalhe(true); }}, a[1] + (a[0] === "feed" && ps.length > 1 ? " (" + ps.length + ")" : "")));
   });
   var corpo = h("div",{id:"c10-d-" + abaDia,role:"tabpanel","aria-labelledby":"c10-tab-" + abaDia});
   var fechar = h("button",{type:"button",class:"c10-btn",text:"Fechar",title:"Fechar o detalhe do dia",onclick:fechaDetalhe});
   box.append(h("div",{class:"c10-det-barra"}, abas, fechar), corpo);
-  if (abaDia === "feed") detalheFeed(corpo, p, sel);
+  if (abaDia === "feed"){ if (ps.length > 1) corpo.append(seletorPosts(ps, p)); detalheFeed(corpo, p, sel); }
   else if (d) detalheStories(corpo, d);
   else corpo.append(h("div",{class:"c10-vazio"}, h("b",{text:"Sem sequência de stories neste dia. "}), "Peça ao Claude para roteirizar este dia quando ele estiver chegando."));
   lazyImgs();
   restauraFoco(box, foco);
 }
-/* Campo com data-foco (pendências do post) volta a ter o foco e o cursor depois de um redesenho
+/* Seletor dos posts do dia (só com 2 ou mais). Os botões têm data-foco para não perder o foco num refresh. */
+function seletorPosts(ps, atual){
+  var box = h("div",{class:"c10-posts",role:"group","aria-label":"Posts do feed neste dia"});
+  ps.forEach(function(p, i){
+    box.append(h("button",{type:"button","aria-pressed":String(p === atual),"data-foco":"post:" + p.id,title:p.titulo || "Post sem título",onclick:function(){ escolhePost(p.id); }},
+      h("b",{text:["Post " + (i+1), horaPost(p), p.formato || "Post"].filter(Boolean).join(" · ")}),
+      h("span",{text:p.titulo || "Post sem título"})));
+  });
+  return box;
+}
+function escolhePost(id){
+  postSel = id; renderDetalhe(true);
+  restauraFoco(DET, {k: "post:" + id});
+}
+/* Campo com data-foco (pendências e seletor de posts) volta a ter o foco e o cursor depois de um redesenho
    forçado (ex.: atualizaDoc salvou outro item enquanto a pessoa digitava neste). */
 function focoDetalhe(box){
   var a = document.activeElement;
@@ -1010,7 +1053,8 @@ function listaFeed(p){
 function prazoDe(p){
   if (p.formato !== "Reels") return null;
   if (ID_RE.test(String(p.prazoGravacao||""))) return {id:String(p.prazoGravacao), derivado:false};
-  return ID_RE.test(p.id) ? {id:maisDias(p.id, -3), derivado:true} : null;
+  var dia = diaPost(p.id);
+  return dia ? {id:maisDias(dia, -3), derivado:true} : null;
 }
 function prazoVencido(p){ var pz = prazoDe(p); return !!(pz && (p.status || "Roteirizado") === "Roteirizado" && pz.id <= hojeId()); }
 function lista(itens){ var ul = h("ul"); itens.forEach(function(t){ if (t != null && String(t).trim()) ul.append(h("li",{text:String(t)})); }); return ul; }
@@ -1374,24 +1418,25 @@ function detalheFeed(box, p, id){
 
 /* ---------- produção do feed e registro de capas ---------- */
 function abreNoCalendario(id){ abreDiaNoCalendario(id, "feed"); }
-/* Abre o dia no calendário já na aba pedida (stories | feed). Se o filtro do calendário esconde esse
+/* Abre o dia no calendário já na aba pedida (stories | feed). id pode ser o de um post do feed (com
+   sufixo): abre o dia dele com esse post escolhido. Se o filtro do calendário esconde esse
    tipo, passa para Ambos (ou para o tipo, sem Ambos); se o dia ainda assim não aparece (feed vago só
    aparece no filtro Feed), passa para o filtro do tipo. */
 function abreDiaNoCalendario(id, aba){
-  var quer = aba === "stories" ? "stories" : "feed";
+  var quer = aba === "stories" ? "stories" : "feed", dia = quer === "feed" ? diaPost(id) : id;
   if (modoCal !== "ambos" && modoCal !== quer){
     if (MODOS.indexOf("ambos") >= 0) poeModo("ambos"); else if (MODOS.indexOf(quer) >= 0) poeModo(quer);
   }
-  if (idsDoCalendario().indexOf(id) < 0 && modoCal !== quer && MODOS.indexOf(quer) >= 0) poeModo(quer);
-  sel = id; abaDia = quer; abertos = {}; fechado = false;
+  if (idsDoCalendario().indexOf(dia) < 0 && modoCal !== quer && MODOS.indexOf(quer) >= 0) poeModo(quer);
+  sel = dia; postSel = quer === "feed" ? id : null; abaDia = quer; abertos = {}; fechado = false;
   mostraVista("calendario"); renderSemanas(); renderDetalhe(true);
   rolaParaSemana();
 }
 function renderCapas(){
   var box = el("capas"); box.textContent = "";
   box.append(h("h2",{text:"Registro de capas"}));
-  var lst = feed.filter(function(p){ return ID_RE.test(p.id) && (p.status === "Agendado" || p.status === "Postado") && p.capa && p.capa.codigo; })
-    .sort(function(a,b){ return a.id < b.id ? 1 : -1; });
+  var lst = feed.filter(function(p){ return diaPost(p.id) && (p.status === "Agendado" || p.status === "Postado") && p.capa && p.capa.codigo; })
+    .sort(function(a,b){ return comparaPosts(b, a); });
   if (!lst.length){ box.append(h("p",{class:"muted",style:"margin:0",text:"Nenhum post agendado ou postado com código de capa ainda."})); return; }
   var l = h("div",{class:"lista"});
   lst.slice(0,4).forEach(function(p){ l.append(h("div",{class:"cod",title:p.titulo||""}, h("b",{text:String(p.capa.codigo)}), ddmm(p.id))); });
@@ -1404,7 +1449,7 @@ function renderProducao(){
   renderCapas();
   var box = el("l-producao"); box.textContent = "";
   if (vazioTotal()){ box.append(h("p",{class:"c10-vazio",text:VAZIO_TOTAL})); return; }
-  var hoje = hojeId(), fut = feed.filter(function(p){ return ID_RE.test(p.id) && p.id >= hoje; }).sort(function(a,b){ return a.id < b.id ? -1 : 1; });
+  var hoje = hojeId(), fut = feed.filter(function(p){ return diaPost(p.id) >= hoje; }).sort(comparaPosts);
   if (!fut.length){ box.append(h("p",{class:"c10-vazio",text:"Nenhum post do feed daqui para a frente."})); return; }
   var atrasados = fut.filter(prazoVencido);
   if (atrasados.length) box.append(h("p",{class:"prod-aviso",text:(atrasados.length === 1 ? "1 Reels roteirizado" : atrasados.length + " Reels roteirizados") + " com o prazo de gravação vencido ou vencendo hoje."}));
@@ -1431,7 +1476,8 @@ function renderProducao(){
 
 /* ---------- quadro: em que etapa cada conteúdo está travado ---------- */
 /* A etapa é calculada do que já está gravado (status, roteiro, pendências, prints), sem campo novo.
-   item = {tipo: "stories" | "feed" | "vago", id: "AAAA-MM-DD", doc}. Devolve a chave da etapa ou null
+   item = {tipo: "stories" | "feed" | "vago", id, doc}, com id "AAAA-MM-DD"
+   (o feed aceita o sufixo dos posts seguintes do dia). Devolve a chave da etapa ou null
    (fora do quadro). Itens de hoje em diante entram todos; os passados só se não foram postados nem
    pulados e são dos últimos 14 dias (o quadro marca Atrasado); Postado só dos últimos 7 dias. */
 var ETAPAS = [["definir","Definir conteúdo"],["roteirizar","Roteirizar"],["imagens","Imagens e pendências"],["gravar","Gravar e editar"],["validar","Validar"],["agendar","Agendar"],["agendado","Agendado"],["postado","Postado"]];
@@ -1534,7 +1580,8 @@ function daviAparece(d){
 }
 function etapaDe(item, hoje, tc){
   hoje = hoje || hojeId();
-  var id = String(item && item.id || "");
+  var id = String(item && item.id || ""); /* daqui em diante, só a data */
+  if (item && item.tipo === "feed") id = diaPost(id);
   if (!ID_RE.test(id)) return null;
   if (item.tipo === "vago") return id >= hoje && id < maisDias(hoje, 21) ? "definir" : null;
   var x = objPuro(item.doc) ? item.doc : {}, st = String(x.status || "Roteirizado"), passado = id < hoje;
@@ -1579,20 +1626,20 @@ function itensDoQuadro(){
     feed.forEach(function(p){ itens.push({tipo:"feed", id:p.id, doc:p}); });
     for (i = 0; i < 21; i++){ id = maisDias(hoje, i); if (vago(id)) itens.push({tipo:"vago", id:id, doc:null}); }
   }
-  itens.forEach(function(it){ it.etapa = etapaDe(it, hoje); it.atrasado = !!it.etapa && it.etapa !== "postado" && it.id < hoje; });
+  itens.forEach(function(it){ it.dia = it.tipo === "feed" ? diaPost(it.id) : it.id; it.etapa = etapaDe(it, hoje); it.atrasado = !!it.etapa && it.etapa !== "postado" && it.dia < hoje; });
   return itens.filter(function(it){ return it.etapa; }).sort(function(a, b){
-    return (b.atrasado - a.atrasado) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0) || ((a.tipo === "stories" ? 0 : 1) - (b.tipo === "stories" ? 0 : 1));
+    return (b.atrasado - a.atrasado) || (a.dia < b.dia ? -1 : a.dia > b.dia ? 1 : 0) || ((a.tipo === "stories" ? 0 : 1) - (b.tipo === "stories" ? 0 : 1)) || (a.tipo === "feed" && b.tipo === "feed" ? comparaPosts(a.doc, b.doc) : 0);
   });
 }
 function cartaoQuadro(it, nomeEtapa){
-  var hoje = hojeId(), x = it.doc || {}, data = DOW[dt(it.id).getDay()] + " " + ddmm(it.id);
+  var hoje = hojeId(), x = it.doc || {}, data = DOW[dt(it.dia).getDay()] + " " + ddmm(it.dia);
   var selo = it.tipo === "stories" ? "Stories" : (it.tipo === "vago" ? "Feed" : (x.formato || "Post"));
   var titulo = it.tipo === "vago" ? "Feed vago" : (it.tipo === "stories" ? (x.nome || "Sequência sem nome") : (x.titulo || "Post sem título"));
   var info = h("p",{class:"c10-qd-info"}), partesInfo = [];
   function poe(t, alerta){ partesInfo.push(h("span",{class:alerta ? "c10-qd-alerta" : null,text:t})); }
   if (it.atrasado) poe("Atrasado", true);
-  else if (it.id === hoje) poe("Hoje");
-  else if (it.id === maisDias(hoje, 1)) poe("Amanhã");
+  else if (it.dia === hoje) poe("Hoje");
+  else if (it.dia === maisDias(hoje, 1)) poe("Amanhã");
   if (it.tipo === "feed" && it.etapa !== "postado"){
     var np = pendAbertas(x);
     if (np) poe(np === 1 ? "1 pendência aberta" : np + " pendências abertas");
@@ -3140,7 +3187,7 @@ function iniciar(){
   }, erro);
   db.collection("feed").onSnapshot(function(s){
     chegou(s);
-    feed = s.docs.map(function(d){ var o = Object.assign({}, d.data()); o.id = d.id; return o; }).sort(function(a,b){ return a.id < b.id ? -1 : 1; });
+    feed = s.docs.map(function(d){ var o = Object.assign({}, d.data()); o.id = d.id; return o; }).sort(function(a,b){ var x = diaPost(a.id) || a.id, y = diaPost(b.id) || b.id; return x === y ? ordPost(a.id) - ordPost(b.id) : (x < y ? -1 : 1); });
     escolheSel(); renderSemanas(); renderDetalhe(); listas();
   }, function(e){ clearTimeout(timerDemora); var lp = el("l-producao"); lp.textContent = ""; lp.append(h("p",{class:"c10-vazio",text:"Os posts do feed não carregaram."})); aviso("Não consegui carregar os posts do feed (" + (e && e.code || "erro") + "). Os stories continuam valendo; tento de novo a cada minuto."); });
   db.collection("ideias").onSnapshot(function(s){
