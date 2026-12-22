@@ -1,6 +1,6 @@
 // ── Direct Bot nos painéis (direct-bot.js) ───────────────────────────────────
 // O Direct Bot (repo davileles/direct-bot, serviço próprio no Railway) manda um direct para
-// quem comenta uma palavra no Instagram. Aqui o proxy só faz a ponte entre os painéis e a API
+// quem comenta uma palavra no Instagram ou responde um story com ela. Aqui o proxy só faz a ponte entre os painéis e a API
 // dele: confere a sessão do painel, escolhe a conta e repassa com a chave guardada no proxy.
 //
 // `painel` na query ou no corpo decide a conta (uma `conta` vinda do painel é ignorada):
@@ -23,13 +23,16 @@ const CONTAS = { cdv: 'davi', tica: 'tica' };   // painel → conta no bot
 const TIMEOUT_MS = 20 * 1000;
 const REPASSA = [400, 403, 404, 429];           // status do bot que sobem com a mensagem dele
 
+const LISTAS = { midias: 'posts', stories: 'stories' };
+
 // Rota do painel → campos aceitos; o resto do corpo é descartado.
 const ACOES = {
   segredo: ['valor'],
   conectar: ['token'],
   modo: ['modo'],
-  simular: ['texto', 'media_id'],
-  regras: ['id', 'palavra', 'variacoes', 'media_id', 'mensagem', 'botao', 'url', 'respostas', 'ativa'],
+  simular: ['texto', 'media_id', 'canal', 'story_id'],
+  regras: ['id', 'palavra', 'variacoes', 'media_id', 'media_rotulo', 'media_link', 'mensagem', 'botao', 'url', 'respostas', 'ativa',
+    'onde', 'exata', 'qualquer', 'sequencia', 'story_id', 'story_rotulo', 'story_em', 'vincular', 'armada_em'],
 };
 
 function registrar(app, { fetch, opAutorizado, tenantDaReq }) {
@@ -65,6 +68,7 @@ function registrar(app, { fetch, opAutorizado, tenantDaReq }) {
   }
 
   async function repassar(res, conta, metodo, caminho, corpo) {
+    const rota = caminho.split('?')[0];
     const base = String(process.env.DIRECT_BOT_URL || '').trim().replace(/\/+$/, '');
     const chave = String(process.env.DIRECT_BOT_KEY || '').trim();
     if (!base || !chave) return res.status(503).json({ ok: false, erro: 'O Direct Bot ainda não foi ligado ao proxy.' });
@@ -75,14 +79,17 @@ function registrar(app, { fetch, opAutorizado, tenantDaReq }) {
       r = await fetch(`${base}/api/${caminho}`, { method: metodo, headers, body: corpo ? JSON.stringify(corpo) : undefined, timeout: TIMEOUT_MS, redirect: 'error' });
       j = await r.json();
     } catch (e) {
-      console.error(`[direct-bot] ${metodo} ${caminho}:`, e.type || e.code || e.name, r ? `HTTP ${r.status}` : '');
+      console.error(`[direct-bot] ${metodo} ${rota}:`, e.type || e.code || e.name, r ? `HTTP ${r.status}` : '');
       return res.status(502).json({ ok: false, erro: 'O Direct Bot não respondeu. Tente de novo em instantes.' });
     }
     if (r.ok) return res.json(Object.assign({}, j, { ok: true }));
     // Nunca 401 para o painel: ele entenderia como sessão vencida e deslogaria.
     if (r.status === 401) return res.status(502).json({ ok: false, erro: 'A chave do Direct Bot no proxy está errada.' });
-    if (REPASSA.includes(r.status)) return res.status(r.status).json({ ok: false, erro: String((j && j.erro) || `HTTP ${r.status}`) });
-    console.error(`[direct-bot] ${metodo} ${caminho}: HTTP ${r.status}`);
+    // Bot ainda na versão anterior, sem a lista de posts ou de stories.
+    if (r.status === 404 && LISTAS[rota]) return res.status(404).json({ ok: false, erro: `O Direct Bot ainda não sabe listar os ${LISTAS[rota]}. Tente de novo em alguns minutos.` });
+    // 502 com mensagem é a Meta que não respondeu ao bot.
+    if (REPASSA.includes(r.status) || (r.status === 502 && j && typeof j.erro === 'string')) return res.status(r.status).json({ ok: false, erro: String((j && j.erro) || `HTTP ${r.status}`) });
+    console.error(`[direct-bot] ${metodo} ${rota}: HTTP ${r.status}`);
     return res.status(502).json({ ok: false, erro: `O Direct Bot respondeu com erro (HTTP ${r.status}).` });
   }
 
@@ -95,14 +102,30 @@ function registrar(app, { fetch, opAutorizado, tenantDaReq }) {
 
   app.get('/redes/direct/estado', async (req, res) => {
     const conta = await contaDaReq(req, res); if (!conta) return;
-    await repassar(res, conta, 'GET', 'estado');
+    const dias = req.query.dias;   // período das métricas; sem ele, tudo
+    if (dias !== undefined && !['7', '30', '90'].includes(dias)) return res.status(400).json({ ok: false, erro: 'dias invalido (use 7, 30 ou 90)' });
+    await repassar(res, conta, 'GET', 'estado' + (dias ? `?dias=${dias}` : ''));
+  });
+
+  // Posts publicados da conta, para escolher um na tela. `after` é o cursor da próxima página.
+  app.get('/redes/direct/midias', async (req, res) => {
+    const conta = await contaDaReq(req, res); if (!conta) return;
+    const after = req.query.after === undefined ? '' : req.query.after;
+    if (typeof after !== 'string' || !/^\S{0,600}$/.test(after)) return res.status(400).json({ ok: false, erro: 'after invalido' });
+    await repassar(res, conta, 'GET', 'midias' + (after ? `?after=${encodeURIComponent(after)}` : ''));
+  });
+
+  // Stories no ar agora (só existem por 24 h), para prender uma palavra a um deles.
+  app.get('/redes/direct/stories', async (req, res) => {
+    const conta = await contaDaReq(req, res); if (!conta) return;
+    await repassar(res, conta, 'GET', 'stories');
   });
 
   for (const [acao, campos] of Object.entries(ACOES)) {
     app.post(`/redes/direct/${acao}`, async (req, res) => {
       const conta = await contaDaReq(req, res); if (!conta) return;
       const b = corpoDe(req), limpo = {};
-      for (const c of campos) if (['string', 'number', 'boolean'].includes(typeof b[c])) limpo[c] = b[c];
+      for (const c of campos) if (['string', 'number', 'boolean'].includes(typeof b[c]) || (c === 'sequencia' && Array.isArray(b[c]))) limpo[c] = b[c];
       await repassar(res, conta, 'POST', acao, limpo);
     });
   }

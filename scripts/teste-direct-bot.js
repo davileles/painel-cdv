@@ -47,6 +47,26 @@ const url = (s) => `http://127.0.0.1:${s.address().port}`;
       assert.deepStrictEqual(pedidos.pop(), { rota: 'GET /api/estado', conta, auth: 'Bearer chave-de-teste', corpo: '' });
     }
 
+    // Posts para escolher: só o cursor segue, a conta vem da sessão.
+    r = await pede('GET', 'midias?painel=tica&conta=davi', TSP); assert.deepStrictEqual([r.status, r.j.ok], [200, true]);
+    assert.deepStrictEqual(pedidos.pop(), { rota: 'GET /api/midias', conta: 'tica', auth: 'Bearer chave-de-teste', corpo: '' });
+    await pede('GET', `midias?painel=cdv&after=${encodeURIComponent('QVF+/&x=1')}`, OP); assert.strictEqual(pedidos.pop().rota, 'GET /api/midias?after=QVF%2B%2F%26x%3D1');
+    for (const ruim of ['a%20b', 'x'.repeat(601), 'a&after=b']) assert.strictEqual((await pede('GET', `midias?painel=cdv&after=${ruim}`, OP)).status, 400);
+    assert.strictEqual((await pede('GET', 'midias?painel=tica')).status, 401); assert.strictEqual(pedidos.length, 0);
+    await pede('POST', 'regras', TSP, { painel: 'tica', media_id: '9', media_rotulo: 'Post [novo]', media_link: 'https://www.instagram.com/p/x/' });
+    assert.deepStrictEqual(pedidos.pop().corpo, { media_id: '9', media_rotulo: 'Post [novo]', media_link: 'https://www.instagram.com/p/x/' });
+
+    // Stories, período das métricas e campos novos da regra.
+    r = await pede('GET', 'stories?painel=tica&conta=davi', TSP); assert.strictEqual(r.status, 200);
+    assert.deepStrictEqual(pedidos.pop(), { rota: 'GET /api/stories', conta: 'tica', auth: 'Bearer chave-de-teste', corpo: '' });
+    assert.strictEqual((await pede('GET', 'stories?painel=tica')).status, 401);
+    await pede('GET', 'estado?painel=cdv&dias=30', OP); assert.strictEqual(pedidos.pop().rota, 'GET /api/estado?dias=30');
+    for (const ruim of ['', '8', '30&dias=7', '7%26x=1']) assert.strictEqual((await pede('GET', `estado?painel=cdv&dias=${ruim}`, OP)).status, 400);
+    assert.strictEqual(pedidos.length, 0);
+    const nova = { palavra: 'X', onde: 'story', exata: true, qualquer: false, sequencia: ['a', 'b'], story_id: '5', story_rotulo: 'Foto', story_em: 9, vincular: true, armada_em: 7 };
+    await pede('POST', 'regras?painel=tica', TSP, { ...nova, media_link: ['x'] }); assert.deepStrictEqual(pedidos.pop().corpo, nova);
+    await pede('POST', 'simular?painel=tica', TSP, { texto: 'x', canal: 'story', story_id: '5' }); assert.deepStrictEqual(pedidos.pop().corpo, { texto: 'x', canal: 'story', story_id: '5' });
+
     await pede('POST', 'regras', TSP, { painel: 'tica', conta: 'davi', id: 3, palavra: 'X', ativa: false, intruso: 1, url: { a: 1 } });
     assert.deepStrictEqual(pedidos.pop(), { rota: 'POST /api/regras', conta: 'tica', auth: 'Bearer chave-de-teste', corpo: { id: 3, palavra: 'X', ativa: false } });
     await pede('POST', 'regras/excluir?painel=cdv', OP, { id: 7 });
@@ -60,6 +80,9 @@ const url = (s) => `http://127.0.0.1:${s.address().port}`;
     for (const st of [400, 403, 404, 429]) { resposta = [st, { erro: 'motivo do bot' }]; r = await pede('GET', 'estado?painel=cdv', OP); assert.deepStrictEqual([r.status, r.j.erro], [st, 'motivo do bot']); }
     resposta = [401, { erro: 'Senha errada.' }]; r = await pede('GET', 'estado?painel=cdv', OP);
     assert.deepStrictEqual([r.status, r.j.erro], [502, 'A chave do Direct Bot no proxy está errada.']);
+    resposta = [404, { erro: 'não existe' }]; r = await pede('GET', 'midias?painel=cdv', OP); assert.strictEqual(r.status, 404); assert.match(r.j.erro, /ainda não sabe listar os posts/);
+    r = await pede('GET', 'stories?painel=cdv', OP); assert.strictEqual(r.status, 404); assert.match(r.j.erro, /ainda não sabe listar os stories/);
+    resposta = [502, { erro: 'A Meta não devolveu os posts agora.' }]; r = await pede('GET', 'midias?painel=cdv', OP); assert.deepStrictEqual([r.status, r.j.erro], [502, 'A Meta não devolveu os posts agora.']);
     resposta = [500, { erro: 'interno' }]; assert.strictEqual((await pede('GET', 'estado?painel=cdv', OP)).status, 502);
     resposta = [502, '<html>']; assert.strictEqual((await pede('POST', 'conectar?painel=cdv', OP, { token: 'segredinho' })).status, 502);
     await new Promise((ok) => bot.close(ok));
@@ -71,7 +94,7 @@ const url = (s) => `http://127.0.0.1:${s.address().port}`;
     // A ligação de verdade: é o redes-conteudo.js que registra as rotas, e nenhuma rota /redes/ as captura antes.
     const rotas = [], anota = (m) => (c) => rotas.push(`${m} ${c}`);
     require('../redes-conteudo').registrar({ get: anota('GET'), post: anota('POST') }, { fetch, ghHeaders: () => ({}), opAutorizado: () => true, tenantDaReq: async () => 'tsp' });
-    const direct = ['GET ui.js', 'GET estado', 'POST segredo', 'POST conectar', 'POST modo', 'POST simular', 'POST regras', 'POST regras/excluir'].map((x) => x.replace(' ', ' /redes/direct/'));
+    const direct = ['GET ui.js', 'GET estado', 'GET midias', 'GET stories', 'POST segredo', 'POST conectar', 'POST modo', 'POST simular', 'POST regras', 'POST regras/excluir'].map((x) => x.replace(' ', ' /redes/direct/'));
     assert.deepStrictEqual(rotas.filter((x) => x.includes('/redes/direct/')), direct);
     const outras = rotas.filter((x) => !x.includes('/redes/direct/')); assert.ok(outras.length > 5);
     for (const o of outras) {

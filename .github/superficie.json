@@ -467,6 +467,8 @@
       "obrigatorio": [
         "app.get('/redes/direct/ui.js'",
         "app.get('/redes/direct/estado'",
+        "app.get('/redes/direct/midias'",
+        "app.get('/redes/direct/stories'",
         "app.post(`/redes/direct/${acao}`",
         "app.post('/redes/direct/regras/excluir'",
         "async function contaDaReq("
@@ -477,7 +479,10 @@
       "obrigatorio": [
         "window.DirectBot = {abrir: abrir}",
         "function montar(raiz, cfg)",
-        "function trocarModo("
+        "function trocarModo(",
+        "function criarGrade(",
+        "function numeros(",
+        "function arrumar("
       ]
     }
   }
