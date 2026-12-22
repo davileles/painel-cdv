@@ -5,20 +5,32 @@
 //
 // Dados: `anuncios-meta.json` no repo PRIVADO de dados (ARQUIVOS_SENSIVEIS).
 // Não há coleta automática: o Claude lê o Gerenciador de Anúncios e grava o
-// arquivo. Este módulo nunca grava `anuncios-meta.json`: a única escrita dele é
-// a das marcas do plano de ação (`anuncios/plano-marcas.json`, também no repo
-// privado), feitas pelo Davi na tela.
+// arquivo. Este módulo nunca grava `anuncios-meta.json`: as escritas dele são
+// só as decisões do Davi na tela (marcas do plano, regras e fila), sempre no
+// repo privado. Nada aqui fala com a Meta.
 //
 //   GET /anuncios/ui.js            código da tela (público, sem nenhum dado)
 //   GET /anuncios?painel=cdv       X-CDV-Op (chave de operador)
 //   GET /anuncios?painel=tica      X-TSP-Token da operação principal ('tsp')
 //                                  Os dois devolvem também `marcas` (id -> marca
-//                                  do plano de ação, só do painel pedido).
+//                                  do plano de ação, só do painel pedido) e
+//                                  `operacao` {regras, rodada, fila, execucao,
+//                                  fichas} (decisões de verba, ver abaixo).
 //   POST /anuncios/plano           mesma autenticação do GET por painel. JSON
 //                                  {painel, id, status, nota}: status a-fazer,
 //                                  enviado, aplicado ou descartado; nota até 280
 //                                  caracteres. a-fazer sem nota remove a marca.
 //                                  Responde {ok, marcas} do painel.
+//   POST /anuncios/regras          mesma autenticação. JSON {painel, regras}:
+//                                  cortes e passos das sugestões de verba.
+//                                  Responde {ok, regras}.
+//   POST /anuncios/fila            mesma autenticação. JSON {painel, id,
+//                                  decisao: aprovar|recusar|desfazer, nota,
+//                                  revisao}. `revisao` = a versão da ficha que
+//                                  a tela mostrou (só ids "ficha:"; diferente
+//                                  da gravada = 409; desfazer não exige). A
+//                                  sugestão é lida no servidor: nenhum valor do
+//                                  cliente é usado. Responde {ok, fila}.
 //   GET /anuncios/diario?painel=tica&dias=90
 //                                  X-CDV-Op OU X-TSP-Token ('tsp'). Gasto e
 //                                  entradas por dia e por item (conjunto), o
@@ -47,6 +59,17 @@
 // grava só as marcas em anuncios/plano-marcas.json =
 // {paineis: {tica: {<id>: {status, em, nota}}, cdv: {}}}.
 //
+// Decisões de verba (desde 22/12/2026): cinco arquivos em `tsp/anuncios/` do
+// repo privado, um dono para cada. O prefixo é de propósito: o proxy manda tudo
+// o que começa com `tsp/` para o repo privado de dados, sem depender de lista de
+// arquivos sensíveis. Fora dele, um arquivo novo cairia no repo PÚBLICO; por isso
+// as rotas de regras e fila recusam gravar em qualquer outro caminho.
+//   regras.json, fila.json    só este módulo grava
+//   rodadas.json              dados/anuncios/rodada.py (Action, após cada leitura)
+//   execucao.json             dados/anuncios/executar.py (simulação)
+//   fichas.json               dados/anuncios/ficha.py (anúncio novo)
+// Aprovar só registra a decisão: não existe código que envie algo à Meta.
+//
 // Cada painel recebe só a parte dele: o outro nunca vai na resposta.
 
 const path = require('path');
@@ -59,6 +82,70 @@ const STATUS_PLANO = ['a-fazer', 'aplicado', 'descartado', 'enviado'];
 const RE_ID_PLANO = /^[a-z0-9:_-]{1,90}$/;
 const MAX_NOTA = 280;
 const TENTATIVAS_MARCAS = 4;
+
+// Decisões de verba: tudo em tsp/anuncios/ (repo privado), ver o cabeçalho.
+const PREFIXO_OPERACAO = 'tsp/anuncios/';
+const ARQUIVO_REGRAS = PREFIXO_OPERACAO + 'regras.json';
+const ARQUIVO_FILA = PREFIXO_OPERACAO + 'fila.json';
+const ARQUIVO_RODADAS = PREFIXO_OPERACAO + 'rodadas.json';
+const ARQUIVO_EXECUCAO = PREFIXO_OPERACAO + 'execucao.json';
+const ARQUIVO_FICHAS = PREFIXO_OPERACAO + 'fichas.json';
+const DECISOES = ['aprovar', 'desfazer', 'recusar'];
+const RE_ID_FILA = /^(verba|ficha):[a-z0-9:_-]{1,90}$/;
+const MAX_FILA = 500;
+
+// ESPELHO de dados/anuncios/regras.py (PADROES, LIMITES, ANULAVEIS e a ordem dos
+// cortes): mudou um, muda o outro. tica = custo por entrada; cdv = custo por
+// seguidor líquido.
+const REGRAS_PADRAO = {
+  tica: { meta: 0.70, escalarAte: 0.70, reduzirAcima: 0.80, pausarAcima: 1.00, tetoDiario: null,
+    passoPct: 20, diasEntreMudancas: 3, minGasto: 30, minResultados: 100 },
+  cdv: { meta: null, escalarAte: null, reduzirAcima: null, pausarAcima: null, tetoDiario: null,
+    passoPct: 20, diasEntreMudancas: 3, minGasto: 100, minResultados: 20 },
+};
+const REGRAS_ANULAVEIS = {
+  tica: ['tetoDiario'],
+  cdv: ['meta', 'escalarAte', 'reduzirAcima', 'pausarAcima', 'tetoDiario'],
+};
+const LIMITES_REGRAS = {
+  meta: [0.01, 1000, 'Meta de custo'], escalarAte: [0.01, 1000, 'Aumentar até'],
+  reduzirAcima: [0.01, 1000, 'Reduzir acima de'], pausarAcima: [0.01, 1000, 'Pausar acima de'],
+  tetoDiario: [1, 100000, 'Teto diário'], passoPct: [5, 50, 'Passo de cada mudança'],
+  diasEntreMudancas: [1, 14, 'Dias entre mudanças'], minGasto: [0, 10000, 'Gasto mínimo'],
+  minResultados: [0, 100000, 'Resultados mínimos'],
+};
+const REGRAS_INTEIRAS = ['diasEntreMudancas', 'minResultados'];
+
+function ehObjeto(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
+
+// Texto do problema de um conjunto completo de regras, ou ''.
+function erroRegras(painel, r) {
+  for (const campo of Object.keys(r)) {
+    if (!Object.prototype.hasOwnProperty.call(LIMITES_REGRAS, campo)) return 'Campo desconhecido nas regras.';
+  }
+  for (const [campo, [min, max, rotulo]] of Object.entries(LIMITES_REGRAS)) {
+    const v = r[campo];
+    if (v === null || v === undefined) {
+      if (!REGRAS_ANULAVEIS[painel].includes(campo)) return `Preencha: ${rotulo}.`;
+    } else if (typeof v !== 'number' || !Number.isFinite(v) || v < min || v > max) {
+      return `${rotulo}: use um valor de ${String(min).replace('.', ',')} a ${max}.`;
+    } else if (REGRAS_INTEIRAS.includes(campo) && !Number.isInteger(v)) {
+      return `${rotulo}: use um número inteiro.`;
+    }
+  }
+  const ordem = [r.escalarAte, r.reduzirAcima, r.pausarAcima].filter(v => v !== null && v !== undefined);
+  if (ordem.some((v, i) => i > 0 && v < ordem[i - 1])) {
+    return 'A ordem precisa ser: aumentar até, reduzir acima de, pausar acima de, do menor para o maior.';
+  }
+  return '';
+}
+// Regras que valem para o painel: as salvas sobre as padrão; inválidas = padrão.
+function regrasEfetivas(painel, data) {
+  const salvas = ehObjeto(data) && ehObjeto(data.paineis) ? data.paineis[painel] : null;
+  const r = { ...REGRAS_PADRAO[painel], ...(ehObjeto(salvas) ? salvas : {}) };
+  return erroRegras(painel, r) ? { ...REGRAS_PADRAO[painel] } : r;
+}
+
 const ARQUIVO_UI = path.join(__dirname, 'anuncios-ui.js');
 const PAINEIS = ['cdv', 'tica'];
 const LISTAS_CDV = ['ex-membros', 'grupos', 'membros'];
@@ -91,19 +178,19 @@ function registrar(app, { ghGetJson, ghPutJson, concNaFila, opAutorizado, tenant
   function conflito(e) {
     return e && (e.status === 409 || e.status === 422 || /409|422|sha|conflict|expected|does not match/i.test(String(e.message || '')));
   }
-  // Relê o arquivo a cada tentativa (SHA fresco) e aplica só a marca pedida:
-  // marca gravada por outra aba no meio do caminho não se perde.
-  async function gravarMarca(painel, id, marca) {
+  // Relê o arquivo a cada tentativa (SHA fresco) e aplica só a mudança pedida:
+  // o que outra aba gravou no meio do caminho não se perde. `mudar(data)` recebe
+  // o conteúdo atual (null = arquivo ausente) e devolve o novo.
+  // `estrito`: leitura com sha e sem conteúdo é falha, nunca arquivo vazio.
+  function gravarJson(arquivo, mudar, mensagem, estrito) {
     const tarefa = async () => {
       let ultimo;
       for (let t = 0; t < TENTATIVAS_MARCAS; t++) {
-        const { data, sha } = await ghGetJson(ARQUIVO_MARCAS, null);
-        const atual = marcasValidas(data);
-        if (marca) atual.paineis[painel][id] = marca;
-        else delete atual.paineis[painel][id];
+        const { data, sha } = await ghGetJson(arquivo, null);
+        if (estrito) conferirLeitura(arquivo, data, sha);
+        const atual = mudar(data);
         try {
-          await ghPutJson(ARQUIVO_MARCAS, atual, sha, `chore: plano de ação dos anúncios (${painel}) [skip ci]`);
-          cacheMarcas = { em: Date.now(), data: atual };
+          await ghPutJson(arquivo, atual, sha, mensagem);
           return atual;
         } catch (e) {
           ultimo = e;
@@ -116,8 +203,71 @@ function registrar(app, { ghGetJson, ghPutJson, concNaFila, opAutorizado, tenant
       }
       throw ultimo;
     };
+    return typeof concNaFila === 'function' ? concNaFila(arquivo, tarefa) : tarefa();
+  }
+  async function gravarMarca(painel, id, marca) {
     cacheMarcas = null;
-    return typeof concNaFila === 'function' ? concNaFila(ARQUIVO_MARCAS, tarefa) : tarefa();
+    const atual = await gravarJson(ARQUIVO_MARCAS, data => {
+      const m = marcasValidas(data);
+      if (marca) m.paineis[painel][id] = marca;
+      else delete m.paineis[painel][id];
+      return m;
+    }, `chore: plano de ação dos anúncios (${painel}) [skip ci]`);
+    cacheMarcas = { em: Date.now(), data: atual };
+    return atual;
+  }
+
+  // ── Decisões de verba (tsp/anuncios/) ──────────────────────────────────────
+  // Arquivo ausente (sem sha) = começa vazio. Com sha e sem conteúdo, ou um
+  // arquivo que este processo já viu e agora "sumiu", é falha de leitura: gravar
+  // em cima apagaria tudo. E, sem sha, o GitHub recusa trocar arquivo que existe.
+  const jaVistos = new Set();
+  function conferirLeitura(arquivo, data, sha) {
+    if (data) { jaVistos.add(arquivo); return; }
+    if (sha || jaVistos.has(arquivo)) throw new Error(`leitura de ${arquivo} falhou`);
+  }
+  async function lerOperacao(arquivo) {
+    const { data, sha } = await ghGetJson(arquivo, null);
+    conferirLeitura(arquivo, data, sha);
+    return data || null;
+  }
+  async function gravarOperacao(arquivo, mudar, mensagem) {
+    if (!arquivo.startsWith(PREFIXO_OPERACAO) || arquivo.includes('..')) throw new Error('caminho recusado: fora de ' + PREFIXO_OPERACAO);
+    delete cacheOperacao[arquivo];
+    const atual = await gravarJson(arquivo, mudar, mensagem, true);
+    jaVistos.add(arquivo);
+    cacheOperacao[arquivo] = { em: Date.now(), data: atual };
+    return atual;
+  }
+  const cacheOperacao = {};   // arquivo -> { em, data }
+  async function lerOperacaoCache(arquivo) {
+    const c = cacheOperacao[arquivo];
+    if (c && Date.now() - c.em < TTL_MS) return c.data;
+    const data = await lerOperacao(arquivo);
+    cacheOperacao[arquivo] = { em: Date.now(), data };
+    return data;
+  }
+  function itensDe(data, painel) {
+    const itens = ehObjeto(data) && Array.isArray(data.itens) ? data.itens : [];
+    return itens.filter(x => ehObjeto(x) && x.painel === painel);
+  }
+  function doPainel(data, painel) {
+    return ehObjeto(data) && ehObjeto(data.paineis) ? data.paineis[painel] : null;
+  }
+  // Extra da tela: a leitura que falhar vira null e o resto segue.
+  async function operacaoDoPainel(painel) {
+    const [regras, rodadas, fila, execucao, fichas] = await Promise.all(
+      [ARQUIVO_REGRAS, ARQUIVO_RODADAS, ARQUIVO_FILA, ARQUIVO_EXECUCAO, ARQUIVO_FICHAS].map(a =>
+        lerOperacaoCache(a).then(data => ({ data }), e => { console.error('[anuncios] operação:', e.message); return null; })));
+    const rodada = rodadas && doPainel(rodadas.data, painel);
+    const exec = execucao && doPainel(execucao.data, painel);
+    return {
+      regras: regras && regrasEfetivas(painel, regras.data),
+      rodada: ehObjeto(rodada) ? { atualizadoEm: rodadas.data.atualizadoEm || null, ...rodada } : null,
+      fila: fila && itensDe(fila.data, painel),
+      execucao: Array.isArray(exec) ? { modo: execucao.data.modo || null, em: execucao.data.em || null, itens: exec } : null,
+      fichas: fichas && itensDe(fichas.data, painel),
+    };
   }
 
   async function lerArquivo() {
@@ -175,7 +325,8 @@ function registrar(app, { ghGetJson, ghPutJson, concNaFila, opAutorizado, tenant
       let marcas = {};
       try { marcas = (await lerMarcas()).paineis[painel]; }
       catch (e) { console.error('[anuncios] marcas:', e.message); }
-      res.json({ ok: true, atualizadoEm: arq.atualizadoEm || null, fonte: arq.fonte || null, dados, marcas });
+      const operacao = await operacaoDoPainel(painel);
+      res.json({ ok: true, atualizadoEm: arq.atualizadoEm || null, fonte: arq.fonte || null, dados, marcas, operacao });
     } catch (e) {
       console.error('[anuncios]', e.message);
       res.status(503).json({ ok: false, erro: 'Os dados dos anúncios não estão disponíveis agora. Tente de novo em instantes.' });
@@ -209,6 +360,115 @@ function registrar(app, { ghGetJson, ghPutJson, concNaFila, opAutorizado, tenant
     } catch (e) {
       console.error('[anuncios/plano]', e.message);
       res.status(503).json({ ok: false, erro: 'Não consegui gravar a marcação agora. Tente de novo em instantes.' });
+    }
+  });
+
+  // Corpo, painel e sessão das rotas de decisão. Já respondeu = null.
+  async function entradaDecisao(req, res, rota) {
+    res.set('Cache-Control', 'private, no-store');
+    const b = ehObjeto(req.body) ? req.body : {};
+    const painel = typeof b.painel === 'string' ? b.painel : '';
+    if (!PAINEIS.includes(painel)) { res.status(400).json({ ok: false, erro: 'Painel inválido. Use cdv ou tica.' }); return null; }
+    try {
+      if (painel === 'cdv') { if (!opAutorizado(req, res)) return null; }
+      else if (!(await ticaAutorizado(req, res))) return null;
+    } catch (e) {
+      console.error(`[${rota}] autenticação:`, e.message);
+      res.status(503).json({ ok: false, erro: 'Não consegui conferir a sessão agora. Tente de novo em instantes.' });
+      return null;
+    }
+    return { b, painel };
+  }
+  // Erro com resposta própria (status e texto para a tela).
+  function recusa(status, erro) { return Object.assign(new Error(erro), { resposta: { status, erro } }); }
+  function responderFalha(res, rota, e, texto) {
+    if (e.resposta) return res.status(e.resposta.status).json({ ok: false, erro: e.resposta.erro });
+    console.error(`[${rota}]`, e.message);
+    res.status(503).json({ ok: false, erro: texto });
+  }
+
+  app.post('/anuncios/regras', async (req, res) => {
+    const ent = await entradaDecisao(req, res, 'anuncios/regras');
+    if (!ent) return;
+    const { b, painel } = ent;
+    if (!ehObjeto(b.regras) || !Object.keys(b.regras).length) return res.status(400).json({ ok: false, erro: 'Envie as regras.' });
+    try {
+      const atual = await gravarOperacao(ARQUIVO_REGRAS, data => {
+        const novas = { ...regrasEfetivas(painel, data), ...b.regras };
+        const erro = erroRegras(painel, novas);
+        if (erro) throw recusa(400, erro);
+        const base = ehObjeto(data) ? data : {};
+        return { ...base, paineis: { ...(ehObjeto(base.paineis) ? base.paineis : {}), [painel]: novas } };
+      }, `chore: regras dos anúncios (${painel}) [skip ci]`);
+      console.log(`[anuncios/regras] ${painel} gravadas`);
+      res.json({ ok: true, regras: regrasEfetivas(painel, atual) });
+    } catch (e) {
+      responderFalha(res, 'anuncios/regras', e, 'Não consegui gravar as regras agora. Tente de novo em instantes.');
+    }
+  });
+
+  // Sugestão ou ficha como está gravada no repo (sem cache). null = não existe mais.
+  async function lerProposta(painel, id) {
+    if (id.startsWith('ficha:')) {
+      const f = itensDe(await lerOperacao(ARQUIVO_FICHAS), painel).find(x => x.id === id);
+      return f ? { tipo: 'ficha', dados: f } : null;
+    }
+    const rodada = doPainel(await lerOperacao(ARQUIVO_RODADAS), painel);
+    const s = ehObjeto(rodada) && Array.isArray(rodada.sugestoes) ? rodada.sugestoes.find(x => ehObjeto(x) && x.id === id) : null;
+    return s ? { tipo: s.acao === 'Pausar' ? 'pausar' : 'verba', dados: s } : null;
+  }
+
+  app.post('/anuncios/fila', async (req, res) => {
+    const ent = await entradaDecisao(req, res, 'anuncios/fila');
+    if (!ent) return;
+    const { b, painel } = ent;
+    const id = typeof b.id === 'string' ? b.id : '';
+    if (!RE_ID_FILA.test(id)) return res.status(400).json({ ok: false, erro: 'Sugestão inválida.' });
+    const decisao = typeof b.decisao === 'string' ? b.decisao : '';
+    if (!DECISOES.includes(decisao)) return res.status(400).json({ ok: false, erro: 'Decisão inválida. Use aprovar, recusar ou desfazer.' });
+    if (b.nota != null && typeof b.nota !== 'string') return res.status(400).json({ ok: false, erro: 'A nota precisa ser um texto.' });
+    const nota = String(b.nota || '').trim();
+    if (nota.length > MAX_NOTA) return res.status(400).json({ ok: false, erro: `A nota pode ter no máximo ${MAX_NOTA} caracteres.` });
+    try {
+      let novo = null;
+      if (decisao !== 'desfazer') {
+        const p = await lerProposta(painel, id);
+        if (!p) throw recusa(409, 'Esta sugestão mudou. Atualize a tela.');
+        // A decisão vale para a versão que ele viu.
+        if (p.tipo === 'ficha' && (!Number.isInteger(b.revisao) || b.revisao !== p.dados.revisao)) {
+          throw recusa(409, 'Esta ficha mudou. Atualize a tela.');
+        }
+        // Sem a lista de pendências conferida, a ficha também não passa.
+        if (p.tipo === 'ficha' && decisao === 'aprovar' && !(Array.isArray(p.dados.pendencias) && !p.dados.pendencias.length)) {
+          throw recusa(409, 'Esta ficha tem pendências. Resolva antes de aprovar.');
+        }
+        novo = { id, painel, tipo: p.tipo, status: decisao === 'aprovar' ? 'aprovado' : 'recusado', em: agoraSP(), nota, dados: p.dados };
+      }
+      const conj = novo && novo.tipo !== 'ficha' ? String(novo.dados.conjuntoId || '') : '';
+      const atual = await gravarOperacao(ARQUIVO_FILA, data => {
+        const itens = (ehObjeto(data) && Array.isArray(data.itens) ? data.itens : []).filter(x => {
+          if (!ehObjeto(x)) return false;
+          if (x.painel !== painel) return true;
+          if (x.id === id) return false;
+          // Um só aprovado por conjunto: a decisão nova troca a anterior.
+          return !(novo && novo.status === 'aprovado' && conj && x.status === 'aprovado' && x.tipo !== 'ficha' &&
+            ehObjeto(x.dados) && String(x.dados.conjuntoId) === conj);
+        });
+        if (novo) itens.push(novo);
+        while (itens.length > MAX_FILA) {
+          let velho = -1;
+          itens.forEach((x, i) => {
+            if (x.status === 'recusado' && x !== novo && (velho < 0 || String(x.em) < String(itens[velho].em))) velho = i;
+          });
+          if (velho < 0) throw recusa(409, 'A fila está cheia. Desfaça decisões antigas antes de aprovar outra.');
+          itens.splice(velho, 1);
+        }
+        return { ...(ehObjeto(data) ? data : {}), itens };
+      }, `chore: decisão de anúncio (${painel}) [skip ci]`);
+      console.log(`[anuncios/fila] ${painel} ${id} -> ${decisao}`);
+      res.json({ ok: true, fila: itensDe(atual, painel) });
+    } catch (e) {
+      responderFalha(res, 'anuncios/fila', e, 'Não consegui gravar a decisão agora. Tente de novo em instantes.');
     }
   });
 

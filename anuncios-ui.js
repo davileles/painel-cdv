@@ -10,10 +10,15 @@
 // listas da seção "Sugestões da semana" (GET /grupos/membros/publicos). No CDV
 // as listas vêm do proxy (GET /anuncios/publico).
 //
+// Seção "Decisões de verba" (desde 22/12/2026, nos dois painéis): sugestões da
+// rodada, fila de aprovados e recusados, simulação, regras e fichas de anúncio
+// novo, tudo de `operacao` do GET /anuncios. Grava por POST /anuncios/fila e
+// /anuncios/regras. Aprovar só registra a decisão: nada vai para a Meta.
+//
 // Arquivo público: só código, nenhum número nem nome de anúncio. Todo texto que
 // vem dos dados entra por textContent. A chave/token é posta pelo wrapper de
-// window.fetch de cada painel; no POST do plano de ação do Gestor CDV, cujo
-// wrapper não conhece a rota, a tela põe X-CDV-Op com window.cdvOpChave.
+// window.fetch de cada painel; nos POSTs do Gestor CDV, cujo wrapper não conhece
+// estas rotas, a tela põe X-CDV-Op com window.cdvOpChave (ver enviar()).
 (function () {
   'use strict';
 
@@ -177,6 +182,18 @@
     '.anm-conc-sum:hover{border-color:var(--accent)}.anm-conc-sum:focus-visible{outline:2px solid var(--accent);outline-offset:2px}',
     '.anm-conc-num{font-size:12.5px;font-weight:400;color:var(--muted);margin-left:8px}',
     '.anm-conc-filtro{display:flex;justify-content:flex-end;margin:12px 0}',
+    '.anm-dv-fixo{font-size:13.5px;font-weight:700;margin:0 0 12px;padding:12px 16px;background:var(--anm-card);border:1px solid var(--border);border-radius:12px}',
+    '.anm-dv-bloco{margin:12px 0 0}.anm-dv-bloco>.anm-pa,.anm-dv-bloco>.anm-pa-vazio,.anm-dv-bloco>.anm-dv-form{margin-top:10px}',
+    '.anm-dv-muda{margin:3px 0 0;font-size:13.5px;font-weight:700}',
+    '.anm-dv-peca{margin:8px 0;font-size:13.5px;max-width:80ch;white-space:pre-line}.anm-dv-peca b{display:block;font-size:12px;font-weight:600;color:var(--muted)}',
+    '.anm-dv-lista{margin:10px 0 0;padding:0 0 0 18px;font-size:13px;list-style:disc}.anm-dv-lista li{margin:0 0 5px}',
+    '.anm-dv-form{background:var(--anm-card);border:1px solid var(--border);border-radius:12px;padding:16px}',
+    '.anm-dv-campos{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr));gap:14px;align-items:start}',
+    '.anm-dv-campo{display:block;margin:0;font-size:12.5px;font-weight:600;color:var(--text);text-transform:none;letter-spacing:0}',
+    '.anm-dv-campo input{display:block;width:100%;margin:5px 0 4px;background:var(--surface);border:1px solid var(--border);border-radius:8px;color:var(--text);font:inherit;font-size:14px;padding:8px 10px}',
+    '.anm-dv-campo input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}',
+    '.anm-dv-campo span{display:block;font-size:12px;font-weight:400;color:var(--muted);line-height:1.4}',
+    '.anm-dv-salvar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:16px 0 0}.anm-dv-msg{margin:0;font-size:12.5px;font-weight:600}',
     '@media(max-width:900px){.anm-resumo{grid-template-columns:repeat(2,minmax(0,1fr))}}',
     '@media(max-width:600px){.anm-item{padding:14px;column-gap:12px}.anm-item>.anm-mini{grid-row:auto}.anm-corpo{grid-column:1/-1}.anm-pers{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}.anm-kpi{padding:12px}.anm-kpi-val{font-size:18px}.anm-titulo{font-size:19px}.anm-caixa{padding:14px}.anm-resumo{gap:10px}}'
   ].join('\n');
@@ -360,6 +377,23 @@
     return por(topo, txt, b);
   }
 
+  // POST de uma decisão ao proxy. Gestor CDV: o wrapper de fetch da página só põe a chave nas rotas POST que ele
+  // conhece; aqui ela vai junto.
+  function enviar(op, rota, corpo, oQue, aoOk, falha) {
+    var cab = { 'Content-Type': 'application/json' };
+    if (op.painel === 'cdv' && typeof window.cdvOpChave === 'function') {
+      var k = window.cdvOpChave(false);
+      if (k) cab['X-CDV-Op'] = k;
+    }
+    window.fetch(op.proxy + rota, { method: 'POST', cache: 'no-store', headers: cab, body: JSON.stringify(corpo) }).then(function (r) {
+      return r.json().catch(function () { return null; }).then(function (j) {
+        if (r.status === 401) return falha('Sessão expirada. Entre de novo.');
+        if (!r.ok || !j || !j.ok) return falha((j && j.erro) || oQue + ' (HTTP ' + r.status + ').');
+        aoOk(j);
+      });
+    }, function () { falha('Não consegui falar com o servidor.'); });
+  }
+
   // ── 2. Resumo ──────────────────────────────────────────────────────────────
   function cartao(rotulo, valor, detalhe, tom) {
     var c = el('div', 'anm-kpi');
@@ -408,6 +442,280 @@
     var bloco = por(el('div'), caixa);
     if (r.explica) bloco.appendChild(el('p', 'anm-explica', r.explica));
     return bloco;
+  }
+
+  // ── 2z. Decisões de verba (desde 22/12/2026) ───────────────────────────────
+  // resp.operacao = {regras, rodada, fila, execucao, fichas} do painel (arquivos de tsp/anuncios/, repo privado; o
+  // cabeçalho do anuncios.js do proxy diz quem grava cada um). Parte que não pôde ser lida vem null.
+  var SITUACAO_EXEC = { bloqueado: { rot: 'Bloqueado', tom: 'vermelho' }, pronto: { rot: 'Pronto na simulação', tom: 'verde' }, vencido: { rot: 'Aprovação vencida', tom: 'ambar' } };
+  var FORMATOS_FICHA = { carrossel: 'Carrossel', imagem: 'Imagem', video: 'Vídeo' };
+  var DIAS_RECUSADAS = 7;
+  var APROVACAO_MS = 72 * 3600 * 1000;   // espelho de HORAS_APROVACAO (dados/anuncios/rodada.py)
+
+  function camposRegras(painel) {
+    var porQ = painel === 'cdv' ? 'custo por seguidor' : 'custo por entrada', res = painel === 'cdv' ? 'Seguidores' : 'Entradas';
+    var per = painel === 'cdv' ? '14 dias' : '7 dias', nulo = painel === 'cdv';
+    return [
+      { id: 'meta', rot: 'Meta (R$)', dica: 'Quanto você quer pagar: ' + porQ + '.', nulo: nulo },
+      { id: 'escalarAte', rot: 'Aumentar até (R$)', dica: 'Sugere aumentar com ' + porQ + ' até este valor.', nulo: nulo },
+      { id: 'reduzirAcima', rot: 'Reduzir acima de (R$)', dica: 'Sugere reduzir com ' + porQ + ' acima deste valor e piorando.', nulo: nulo },
+      { id: 'pausarAcima', rot: 'Pausar acima de (R$)', dica: 'Sugere pausar com ' + porQ + ' acima deste valor.', nulo: nulo },
+      { id: 'tetoDiario', rot: 'Teto por dia (R$, opcional)', dica: 'Sem teto, o total não passa da verba atual.', nulo: true },
+      { id: 'passoPct', rot: 'Passo de cada mudança (%)', dica: 'Quanto a verba sobe ou desce por vez. De 5 a 50.' },
+      { id: 'diasEntreMudancas', rot: 'Dias entre mudanças', dica: 'Espera depois de mudar a verba ou recusar. De 1 a 14.' },
+      { id: 'minGasto', rot: 'Gasto mínimo (R$)', dica: 'Gasto em ' + per + ' para a regra decidir.' },
+      { id: 'minResultados', rot: res + ' no mínimo', dica: 'Em ' + per + ', para sugerir aumento.' }
+    ];
+  }
+  // "1.234,56", "0,70" e "0.70" → número; vazio → null; o resto → NaN.
+  function lerNumero(txt) {
+    var s = String(txt == null ? '' : txt).replace(/R\$|%|\s/g, '');
+    if (!s) return null;
+    if (s.indexOf(',') >= 0) s = s.replace(/\./g, '').replace(',', '.');
+    return /^\d+(\.\d+)?$/.test(s) ? Number(s) : NaN;
+  }
+  function escreverNumero(v) {
+    return ehNum(v) ? v.toLocaleString('pt-BR', { useGrouping: false, maximumFractionDigits: 2, minimumFractionDigits: v % 1 ? 2 : 0 }) : '';
+  }
+  function diaHora(iso) {
+    var t = dataHora(iso);
+    return t ? t.replace('Dados de ', '') : '';
+  }
+
+  function decisoesVerba(resp, estado, op) {
+    if (!resp.operacao || typeof resp.operacao !== 'object') return null;
+    var dv = estado.dv, painel = op.painel === 'cdv' ? 'cdv' : 'tica';
+    var o = resp.operacao, rodada = o.rodada && typeof o.rodada === 'object' ? o.rodada : null;
+    var s = secao('Decisões de verba', 'Sugestões calculadas depois de cada leitura da Meta, pelas suas regras.');
+    var corpo = el('div');
+    por(s, el('p', 'anm-dv-fixo', 'Aprovar só registra a sua decisão. Nada é enviado para a Meta.'), corpo);
+
+    // Lista fechada que lembra se estava aberta ao recarregar.
+    function dobra(chave, titulo) {
+      var det = el('details', 'anm-dv-bloco');
+      det.appendChild(el('summary', 'anm-conc-sum', titulo));
+      det.open = dv.abertos[chave] === true;
+      det.addEventListener('toggle', function () { if (det.isConnected) dv.abertos[chave] = det.open; });
+      return det;
+    }
+    function decidir(id, decisao, nota, controles, erro, revisao) {
+      controles.forEach(function (c) { c.disabled = true; });
+      erro.textContent = '';
+      var pedido = { painel: op.painel, id: id, decisao: decisao, nota: String(nota || '').trim().slice(0, 280) };
+      if (revisao !== undefined) pedido.revisao = revisao;   // ficha: a versão que está na tela
+      enviar(op, '/anuncios/fila', pedido,
+        'Não consegui gravar a decisão', function (j) {
+          o.fila = lista(j.fila);
+          delete dv.notas[id];
+          pintar();
+        }, function (msg) {
+          controles.forEach(function (c) { c.disabled = false; });
+          erro.textContent = msg;
+        });
+    }
+    // Botões de uma proposta (sugestão ou ficha), com nota opcional. travado: motivo para não aprovar.
+    function botoes(id, nome, travado, revisao) {
+      var caixa = el('div', 'anm-pa-acoes'), erro = el('p', 'anm-pa-erro'), nota = el('input', 'anm-pa-nota');
+      var ap = el('button', 'anm-pa-b', 'Aprovar'), re = el('button', 'anm-pa-b', 'Recusar');
+      erro.setAttribute('role', 'status');
+      ap.type = re.type = 'button';
+      ap.setAttribute('aria-label', 'Aprovar: ' + nome); re.setAttribute('aria-label', 'Recusar: ' + nome);
+      nota.type = 'text'; nota.maxLength = 280; nota.placeholder = 'Nota (opcional)';
+      nota.setAttribute('aria-label', 'Nota para ' + nome);
+      nota.value = dv.notas[id] || '';
+      nota.addEventListener('input', function () { dv.notas[id] = nota.value; });
+      if (travado) { ap.disabled = true; ap.title = travado; }
+      var ctl = travado ? [re, nota] : [ap, re, nota];
+      ap.addEventListener('click', function () { decidir(id, 'aprovar', nota.value, ctl, erro, revisao); });
+      re.addEventListener('click', function () { decidir(id, 'recusar', nota.value, ctl, erro, revisao); });
+      return por(caixa, ap, re, nota, erro);
+    }
+    function mudanca(x) {
+      return x.acao === 'Pausar' ? 'Pausar, hoje com ' + dinheiro(x.de) + ' por dia' : 'De ' + dinheiro(x.de) + ' para ' + dinheiro(x.para) + ' por dia';
+    }
+    function nomeDe(x) { return String((x && (x.nome || x.conjunto)) || 'Sem nome'); }
+    // A decisão vale para a proposta atual: ficha com revisão nova e sugestão refeita depois da
+    // recusa ou da aprovação vencida pedem outra.
+    function decidida(id, dados, ficha) {
+      return lista(o.fila).some(function (f) {
+        if (f.id !== id) return false;
+        if (ficha) return !!f.dados && f.dados.revisao === dados.revisao;
+        var em = Date.parse(f.em) || 0;
+        return (f.status === 'aprovado' && Date.now() - em <= APROVACAO_MS) || em >= (Date.parse(dados.criadoEm) || 0);
+      });
+    }
+
+    function linhaFila(f) {
+      var li = el('li'), x = f.dados && typeof f.dados === 'object' ? f.dados : {}, ficha = f.tipo === 'ficha', aprovado = f.status === 'aprovado';
+      li.appendChild(el('span', 'anm-pa-tipo', ficha ? 'Anúncio novo' : 'Verba'));
+      li.appendChild(por(el('p', 'anm-pa-tit'), el('b', '', nomeDe(x)),
+        ficha ? null : el('span', ('anm-etq ' + classeTom(tomAcao(x.acao))).trim(), String(x.acao || ''))));
+      if (!ficha) li.appendChild(el('p', 'anm-dv-muda', mudanca(x)));
+      if (aprovado) {
+        var ex = o.execucao, sim = ex && (Date.parse(ex.em) || 0) >= (Date.parse(f.em) || 0)
+          ? lista(ex.itens).filter(function (e) { return e && e.id === f.id; })[0] : null;
+        if (sim) {
+          var st = SITUACAO_EXEC[sim.situacao] || { rot: String(sim.situacao || ''), tom: '' };
+          li.appendChild(por(el('p', 'anm-pa-det'), 'Simulação: ' + String(sim.texto || ''), el('span', ('anm-etq ' + classeTom(st.tom)).trim(), st.rot)));
+          if (sim.motivo) li.appendChild(el('p', 'anm-pa-lin', String(sim.motivo)));
+        } else li.appendChild(el('p', 'anm-pa-det', 'Será conferido na próxima leitura.'));
+      }
+      var quando = diaHora(f.em);
+      li.appendChild(el('p', 'anm-pa-lin', (aprovado ? 'Aprovado' : 'Recusado') + (quando ? ' em ' + quando : '') + '.' + (f.nota ? ' Nota: ' + String(f.nota) : '')));
+      var acoes = el('div', 'anm-pa-acoes'), b = el('button', 'anm-pa-b', 'Desfazer'), erro = el('p', 'anm-pa-erro');
+      b.type = 'button'; b.setAttribute('aria-label', 'Desfazer: ' + nomeDe(x));
+      erro.setAttribute('role', 'status');
+      b.addEventListener('click', function () { decidir(f.id, 'desfazer', '', [b], erro); });
+      li.appendChild(por(acoes, b, erro));
+      return li;
+    }
+    function ulDe(itens, linha) {
+      var ul = el('ul', 'anm-pa');
+      itens.forEach(function (x) { ul.appendChild(linha(x)); });
+      return ul;
+    }
+    function porData(a, b) { return (Date.parse(b.em) || 0) - (Date.parse(a.em) || 0); }
+
+    function numeros() {
+      if (!rodada) { corpo.appendChild(el('p', 'anm-pa-vazio', 'Ainda sem análise. Ela sai depois da próxima leitura da Meta.')); return; }
+      var ate = /^\d{4}-\d{2}-\d{2}$/.test(String(rodada.ate || '')) ? ', com dados até ' + diaCurto(numDia(rodada.ate)) : '';
+      corpo.appendChild(el('p', 'anm-qual-base', 'Análise de ' + (diaHora(rodada.atualizadoEm) || 'data desconhecida') + ate + '.'));
+      var h = rodada.hoje, caixa = el('div', 'anm-resumo');
+      function v(x) { return ehNum(x) ? dinheiro(x) : '—'; }
+      por(caixa, cartao('Verba atual por dia', v(rodada.verbaAtual)), cartao('Verba proposta por dia', v(rodada.verbaProposta)),
+        cartao('Limite por dia', v(rodada.limite), rodada.regras && ehNum(rodada.regras.tetoDiario) ? 'Seu teto diário' : 'Igual à verba atual, sem teto'),
+        cartao('Gasto de hoje', h ? v(h.gasto) : '—', h ? 'Até ' + (diaHora(h.em).split(' às ')[1] || 'agora') : 'Sem leitura parcial'));
+      corpo.appendChild(caixa);
+    }
+
+    function pintar() {
+      corpo.textContent = '';
+      numeros();
+      var semFila = !Array.isArray(o.fila), fila = lista(o.fila).filter(Boolean);
+      if (semFila) corpo.appendChild(el('p', 'anm-pa-vazio anm-ambar', 'Não consegui ler as suas decisões. Atualize a tela antes de decidir.'));
+
+      var av = rodada ? lista(rodada.avisos) : [];
+      var novas = rodada && !semFila ? lista(rodada.sugestoes).filter(function (x) { return x && x.id && !decidida(x.id, x, false); }) : [];
+      corpo.appendChild(el('h3', 'anm-h3s', 'Sugestões' + (novas.length ? ' (' + novas.length + ')' : '')));
+      if (novas.length) {
+        corpo.appendChild(ulDe(novas, function (x) {
+          var li = el('li');
+          por(li, por(el('p', 'anm-pa-tit'), el('b', '', nomeDe(x)), el('span', ('anm-etq ' + classeTom(tomAcao(x.acao))).trim(), String(x.acao || ''))),
+            el('p', 'anm-dv-muda', mudanca(x)), x.motivo ? el('p', 'anm-pa-det', String(x.motivo)) : null, botoes(x.id, nomeDe(x), ''));
+          return li;
+        }));
+      } else if (rodada && !semFila) corpo.appendChild(el('p', 'anm-pa-vazio', lista(rodada.sugestoes).length ? 'Você já decidiu todas as sugestões desta análise.' : 'Nenhuma mudança de verba sugerida agora.'));
+
+      var apr = fila.filter(function (f) { return f.status === 'aprovado'; }).sort(porData);
+      if (apr.length) {
+        corpo.appendChild(el('h3', 'anm-h3s', 'Aprovadas (' + apr.length + ')'));
+        corpo.appendChild(ulDe(apr, linhaFila));
+      }
+      var corte = Date.now() - DIAS_RECUSADAS * 864e5;
+      var rec = fila.filter(function (f) { return f.status === 'recusado' && (Date.parse(f.em) || 0) >= corte; }).sort(porData);
+      if (rec.length) {
+        corpo.appendChild(por(dobra('recusadas', 'Recusadas nos últimos ' + DIAS_RECUSADAS + ' dias (' + rec.length + ')'), ulDe(rec, linhaFila)));
+      }
+      var parados = rodada ? lista(rodada.semMudanca).filter(Boolean) : [];
+      if (av.length || parados.length) {
+        var det = dobra('avisos', 'Avisos (' + av.length + ') e sem mudança (' + parados.length + ')');
+        if (av.length) {
+          var ulA = el('ul', 'anm-dv-lista');
+          av.forEach(function (t) { ulA.appendChild(el('li', '', t)); });
+          det.appendChild(ulA);
+        }
+        if (parados.length) {
+          det.appendChild(ulDe(parados, function (x) { return por(el('li'), por(el('p', 'anm-pa-tit'), el('b', '', nomeDe(x))), el('p', 'anm-pa-lin', String(x.motivo || ''))); }));
+        }
+        corpo.appendChild(det);
+      }
+      corpo.appendChild(formRegras());
+      fichas(semFila);
+    }
+
+    function formRegras() {
+      var det = dobra('regras', 'Regras');
+      if (!o.regras || typeof o.regras !== 'object') { det.appendChild(el('p', 'anm-pa-vazio', 'Não consegui ler as regras. Atualize a tela.')); return det; }
+      var f = el('form', 'anm-dv-form'), grade = el('div', 'anm-dv-campos'), campos = camposRegras(painel), entradas = {};
+      f.noValidate = true;
+      f.appendChild(el('p', 'anm-qual-base', painel === 'cdv'
+        ? 'Os custos são por seguidor a mais, em 14 dias. Preencha os quatro para receber sugestões.' : 'Os custos são por entrada nos grupos, em 7 dias.'));
+      campos.forEach(function (c) {
+        var rot = el('label', 'anm-dv-campo', c.rot), i = el('input');
+        i.type = 'text'; i.inputMode = 'decimal'; i.autocomplete = 'off'; i.name = c.id;
+        i.value = dv.rascunho && c.id in dv.rascunho ? dv.rascunho[c.id] : escreverNumero(o.regras[c.id]);
+        i.addEventListener('input', function () { (dv.rascunho = dv.rascunho || {})[c.id] = i.value; msg.textContent = ''; dv.msgRegras = ''; });
+        entradas[c.id] = i;
+        grade.appendChild(por(rot, i, el('span', '', c.dica)));
+      });
+      var b = el('button', 'anm-btn', 'Salvar'), msg = el('p', 'anm-dv-msg anm-verde', dv.msgRegras || '');
+      b.type = 'submit';
+      msg.setAttribute('role', 'status');
+      function falha(t, campo) {
+        b.disabled = false; msg.className = 'anm-dv-msg anm-vermelho'; msg.textContent = t;
+        if (campo) campo.focus();
+      }
+      f.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var regras = {};
+        for (var n = 0; n < campos.length; n++) {
+          var c = campos[n], v = lerNumero(entradas[c.id].value);
+          if (v === null && !c.nulo) return falha('Preencha: ' + c.rot + '.', entradas[c.id]);
+          if (v !== null && !ehNum(v)) return falha('Número inválido em: ' + c.rot + '.', entradas[c.id]);
+          regras[c.id] = v;
+        }
+        b.disabled = true; msg.textContent = '';
+        enviar(op, '/anuncios/regras', { painel: op.painel, regras: regras }, 'Não consegui gravar as regras', function (j) {
+          o.regras = j.regras; dv.rascunho = null; dv.msgRegras = 'Regras salvas. Vale a partir da próxima análise.';
+          var novo = formRegras();
+          det.parentNode.replaceChild(novo, det);
+          dv.msgRegras = '';
+        }, falha);
+      });
+      det.appendChild(por(f, grade, por(el('div', 'anm-dv-salvar'), b, msg)));
+      return det;
+    }
+
+    // "a.mp4 (vídeo, 1080 x 1920, 15 s)"
+    function descreverMidia(m) {
+      var det = [m.tipo === 'video' ? 'vídeo' : m.tipo, ehNum(m.largura) && ehNum(m.altura) ? m.largura + ' x ' + m.altura : '',
+        ehNum(m.duracao) ? m.duracao.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' s' : ''].filter(Boolean).join(', ');
+      return String(m.arquivo || 'Arquivo sem nome') + (det ? ' (' + det + ')' : '');
+    }
+    function fichas(semFila) {
+      corpo.appendChild(el('h3', 'anm-h3s', 'Anúncios novos'));
+      if (!Array.isArray(o.fichas)) { corpo.appendChild(el('p', 'anm-pa-vazio', 'Não consegui ler as fichas. Atualize a tela.')); return; }
+      var fs = o.fichas.filter(function (x) { return x && x.id && (semFila || !decidida(x.id, x, true)); });
+      if (!fs.length) {
+        corpo.appendChild(el('p', 'anm-pa-vazio', o.fichas.length ? 'Você já decidiu todas as fichas.'
+          : 'Nenhuma ficha. Envie a peça pronta na conversa do Claude e a ficha aparece aqui.'));
+        return;
+      }
+      corpo.appendChild(ulDe(fs, function (x) {
+        var li = el('li'), cj = x.conjuntoDestino || {}, pend = lista(x.pendencias), conferida = Array.isArray(x.pendencias);
+        li.appendChild(por(el('p', 'anm-pa-tit'), el('b', '', nomeDe(x)), el('span', ('anm-etq ' + (pend.length || !conferida ? 'anm-ambar' : 'anm-verde')),
+          pend.length ? pend.length + (pend.length === 1 ? ' pendência' : ' pendências') : conferida ? 'Conferida' : 'Sem conferência')));
+        [['Título', x.titulo], ['Texto principal', x.textoPrincipal], ['Descrição', x.descricao], ['Botão', x.botao],
+          [lista(x.midia).length > 1 ? 'Arquivos' : 'Arquivo', lista(x.midia).filter(Boolean).map(descreverMidia).join('\n')]].forEach(function (p) {
+          if (p[1]) li.appendChild(por(el('p', 'anm-dv-peca'), el('b', '', p[0]), String(p[1])));
+        });
+        [['Formato', FORMATOS_FICHA[x.formato] || x.formato], ['Público', x.publico], ['Destino', x.destino],
+          ['Conjunto', cj.nome ? cj.nome + (cj.tipo === 'novo' ? ' (novo)' : '') : ''],
+          ['Verba', ehNum(x.verbaDia) ? dinheiro(x.verbaDia) + ' por dia' : cj.tipo === 'existente' ? 'A do conjunto' : ''], ['Observação', x.observacao]].forEach(function (p) {
+          if (p[1]) li.appendChild(el('p', 'anm-pa-det', p[0] + ': ' + String(p[1])));
+        });
+        if (pend.length) {
+          var ul = el('ul', 'anm-dv-lista');
+          pend.forEach(function (t) { ul.appendChild(el('li', '', t)); });
+          li.appendChild(ul);
+        }
+        if (!semFila) li.appendChild(botoes(x.id, nomeDe(x), pend.length || !conferida ? 'Resolva as pendências antes de aprovar' : '', x.revisao));
+        return li;
+      }));
+    }
+
+    pintar();
+    return s;
   }
 
   // ── 2a. Plano de ação (desde 16/12/2026) ───────────────────────────────────
@@ -593,23 +901,11 @@
         nota.disabled = false;
         erro.textContent = msg;
       }
-      var cab = { 'Content-Type': 'application/json' };
-      // Gestor CDV: o wrapper de fetch da página só põe a chave nas rotas POST que ele conhece; aqui ela vai junto.
-      if (op.painel === 'cdv' && typeof window.cdvOpChave === 'function') {
-        var k = window.cdvOpChave(false);
-        if (k) cab['X-CDV-Op'] = k;
-      }
-      window.fetch(op.proxy + '/anuncios/plano', {
-        method: 'POST', cache: 'no-store', headers: cab,
-        body: JSON.stringify({ painel: op.painel, id: id, status: status, nota: String(notaTxt || '').trim().slice(0, 280) })
-      }).then(function (r) {
-        return r.json().catch(function () { return null; }).then(function (j) {
-          if (r.status === 401) return falha('Sessão expirada. Entre de novo.');
-          if (!r.ok || !j || !j.ok) return falha((j && j.erro) || 'Não consegui gravar a marcação (HTTP ' + r.status + ').');
+      enviar(op, '/anuncios/plano', { painel: op.painel, id: id, status: status, nota: String(notaTxt || '').trim().slice(0, 280) },
+        'Não consegui gravar a marcação', function (j) {
           estado.marcas = j.marcas && typeof j.marcas === 'object' ? j.marcas : {};
           pintar();
-        });
-      }, function () { falha('Não consegui falar com o servidor.'); });
+        }, falha);
     }
 
     pintar();
@@ -1280,7 +1576,7 @@
     soltar(estado);
     var d = resp.dados, raiz = novaRaiz(alvo);
     estado.marcas = resp.marcas && typeof resp.marcas === 'object' && !Array.isArray(resp.marcas) ? resp.marcas : {};
-    por(raiz, cabecalho(resp, recarregar), resumo(d), planoAcao(d, estado, op || {}), prioridades(d), indicadoresNichos(d), sugestoes(d, op || {}), configuracao(d), anuncios(d, estado), seguidores(d, estado),
+    por(raiz, cabecalho(resp, recarregar), resumo(d), decisoesVerba(resp, estado, op || {}), planoAcao(d, estado, op || {}), prioridades(d), indicadoresNichos(d), sugestoes(d, op || {}), configuracao(d), anuncios(d, estado), seguidores(d, estado),
       paginas(d), posicoes(d), historico(d), semEntrega(d));
     if (estado.desenhar) {
       estado.desenhar();
@@ -1306,7 +1602,7 @@
   function abrir(alvo, opcoes) {
     if (!alvo) return;
     injetarCss();
-    var op = opcoes || {}, estado = alvo._anm || (alvo._anm = { filtro: '', ordem: 'plano', planoFiltro: '', concluidasFiltro: '', concluidasAberto: false, marcas: {}, vez: 0, pronto: false });
+    var op = opcoes || {}, estado = alvo._anm || (alvo._anm = { filtro: '', ordem: 'plano', planoFiltro: '', concluidasFiltro: '', concluidasAberto: false, marcas: {}, dv: { abertos: {}, notas: {}, rascunho: null, msgRegras: '' }, vez: 0, pronto: false });
     var vez = ++estado.vez;
     function recarregar() { abrir(alvo, op); }
 
