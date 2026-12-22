@@ -478,7 +478,7 @@
     if (!d.plano || typeof d.plano !== 'object' || !Array.isArray(d.plano.itens)) return null;
     var s = secao('Plano de ação', 'As ações sugeridas que ainda estão em aberto. Marque cada ação conforme ela avança. ' +
       'Ao marcar como aplicada ou descartada, ela vai para Ações concluídas. ' +
-      'Mudança de verba, conjunto desligado e configuração corrigida são conferidos na Meta automaticamente.');
+      'Mudança de verba, conjunto desligado, configuração corrigida e listas de público são conferidos na Meta automaticamente.');
     var corpo = el('div'), bloco = el('div');
     s.appendChild(corpo);
     bloco.appendChild(s);
@@ -557,6 +557,9 @@
       if (x.aplicado && typeof x.aplicado === 'object') {
         var dm = diaMes(x.aplicado.em);
         li.appendChild(el('p', 'anm-pa-lin', 'Conferido na Meta' + (dm ? ' em ' + dm : '') + ': ' + String(x.aplicado.texto || '')));
+      } else if (ABERTOS_PLANO.indexOf(st) >= 0 && x.conferencia && typeof x.conferencia.texto === 'string' && x.conferencia.texto) {
+        var dc = diaMes(x.conferencia.em);
+        li.appendChild(el('p', 'anm-pa-lin', 'Última conferência na Meta' + (dc ? ' em ' + dc : '') + ': ' + x.conferencia.texto));
       }
       if (marca) {
         var dmm = diaMes(marca.em);
