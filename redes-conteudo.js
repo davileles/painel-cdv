@@ -9,9 +9,10 @@
 //
 // Armazenamento (repo CONTEUDO_REPO, padrão davileles/dados, branch main):
 //   conteudo/<col>/<id>.json   um documento por arquivo (JSON com 2 espaços + "\n")
-//                              col ∈ dias | ideias | feed
+//                              col ∈ dias | ideias | feed | anuncios
 //                              feed aceita mais de um post por dia: o 1º tem o id AAAA-MM-DD; os
 //                              seguintes, AAAA-MM-DD-2, AAAA-MM-DD-3… (até 99). dias: um por dia.
+//                              anuncios (desde 22/12/2026): peças só para anúncio, fora do feed; id por slug.
 //   conteudo/img/<id>.<ext>    imagens (id = 16 a 64 hex; png|jpg|webp|gif)
 //   conteudo/arte/<id>.json    arte editável (editor de artes, desde 18/12/2026): formato, px, base,
 //                              css (id), html, realce, origem; id = 32 hex do sha256 do JSON canônico
@@ -42,7 +43,7 @@ const path = require('path');
 
 const ARQUIVO_UI = path.join(__dirname, 'conteudo-ui.js');
 
-const COLECOES = ['dias', 'feed', 'ideias'];
+const COLECOES = ['anuncios', 'dias', 'feed', 'ideias'];
 const RE_ID = /^[A-Za-z0-9_.-]{1,80}$/;
 const RE_IMG_ID = /^[a-f0-9]{16,64}$/;
 const TIPOS_IMG = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };

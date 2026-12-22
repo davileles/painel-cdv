@@ -12,7 +12,8 @@
      frentes     lista das frentes (ordem alfabética); cores {frente: cor}; frentePadrao
      diasFeed    dias da semana do feed (0 = domingo)
      modos       visões do calendário (stories | feed | ambos); modoPadrao
-     vistas      seções da tela (calendario | quadro | producao | ideias | direct | dispositivos)
+     vistas      seções da tela (calendario | quadro | producao | anuncios | ideias | direct |
+                 dispositivos); anuncios = peças só para anúncio, que não entram no feed
      direct      a aba Direct (respostas automáticas, direct-ui.js) aparece sempre, mesmo fora de
                  `vistas`; false esconde
      importar    mostra o cartão "Importar da página antiga do Claude"
@@ -370,6 +371,37 @@ body[data-tema="light"] #c10-raiz,[data-theme="light"] #c10-raiz{--ok:#1f8a5b;--
 #c10-raiz .c10-qd-info{font-size:12px;font-weight:700;color:var(--muted)}
 #c10-raiz .c10-qd-info .c10-qd-alerta{color:var(--coral)}
 @media (max-width:600px){#c10-raiz .c10-qd{grid-auto-columns:80%}}
+/* Anúncios: peças só para anúncio. Grade por status; o detalhe abre dentro da grade, na linha
+   seguinte à do cartão (o fluxo denso completa a linha com os cartões que vêm depois). */
+#c10-raiz .c10-an-leg{margin:0 0 4px;color:var(--muted)}
+#c10-raiz .c10-an-gr{margin:0 0 22px}
+#c10-raiz .c10-an-gr h3{font-size:14px;margin:0 0 10px;display:flex;gap:8px;align-items:baseline}
+#c10-raiz .c10-an-gr h3 span{font-family:var(--body);font-weight:700;color:var(--muted)}
+#c10-raiz .c10-an-lista{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));grid-auto-flow:row dense;gap:10px}
+#c10-raiz .c10-an-lista>li{min-width:0}
+#c10-raiz .c10-an-card{width:100%;height:100%;text-align:left;background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--fr,var(--line));border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:6px;color:var(--ink)}
+#c10-raiz .c10-an-card[aria-expanded="true"]{box-shadow:0 0 0 2px var(--coral)}
+#c10-raiz .c10-an-mini{display:flex;align-items:center;justify-content:center;width:100%;aspect-ratio:9/16;border-radius:6px;overflow:hidden;background:var(--bg);font-size:13px;font-weight:700;color:var(--muted)}
+#c10-raiz .c10-an-mini [data-redes-img],#c10-raiz .c10-an-grande [data-redes-img]{object-fit:contain}
+#c10-raiz .c10-an-nm{font-size:13.5px;font-weight:700;line-height:1.3;overflow-wrap:anywhere}
+#c10-raiz .c10-an-tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:auto}
+#c10-raiz .c10-an-tags .pill{font-size:11px}
+#c10-raiz .c10-an-tags .fr{border-color:var(--fr,var(--line))}
+#c10-raiz .c10-an-lista>.c10-an-det{grid-column:1/-1;padding:14px 16px 16px;background:color-mix(in srgb,var(--coral) 4%,var(--bg));border:1px solid var(--line);border-top:3px solid var(--coral);border-radius:12px}
+#c10-raiz .c10-an-det .c10-topo{justify-content:space-between}
+#c10-raiz .c10-an-det h2{font-size:20px;min-width:0;overflow-wrap:anywhere}
+#c10-raiz .c10-an-corpo{display:grid;grid-template-columns:260px minmax(0,1fr);gap:14px 18px;align-items:start}
+#c10-raiz .c10-an-corpo.c10-so-txt{grid-template-columns:minmax(0,1fr)}
+#c10-raiz .c10-an-grande{display:block;width:100%;max-width:320px;aspect-ratio:9/16;padding:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--bg);cursor:zoom-in}
+#c10-raiz .c10-an-dir{min-width:0;display:flex;flex-direction:column;gap:10px}
+#c10-raiz .c10-an-dir .txt{overflow-wrap:anywhere}
+#c10-raiz .c10-an-dir a{color:inherit;text-decoration:underline;text-underline-offset:3px}
+#c10-raiz .c10-an-acoes{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+#c10-raiz .c10-an-acoes a.c10-btn{text-decoration:none}
+#c10-raiz .c10-an-st{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px;font-weight:600}
+#c10-raiz .c10-an-st select{padding:6px 28px 6px 8px;border:1px solid var(--line);border-radius:6px;background-color:var(--bg);font-size:14px}
+#c10-raiz .c10-an-st .c10-erro{color:var(--coral)}
+@media (max-width:640px){#c10-raiz .c10-an-corpo{grid-template-columns:minmax(0,1fr)}#c10-raiz .c10-an-lista>.c10-an-det{padding:10px}}
 /* Chips das seções: as mesmas regras do .dash-chip/.as-visoes do gestor, repetidas aqui para a tela
    ficar igual em qualquer painel. */
 #c10-raiz .as-visoes{display:flex;gap:6px;flex-wrap:wrap}
@@ -383,6 +415,7 @@ var HTML = `  <div class="c10-cab">
       <button type="button" class="dash-chip" data-c10-view="calendario">Calendário</button>
       <button type="button" class="dash-chip" data-c10-view="quadro">Quadro</button>
       <button type="button" class="dash-chip" data-c10-view="producao">Produção do feed</button>
+      <button type="button" class="dash-chip" data-c10-view="anuncios">Anúncios</button>
       <button type="button" class="dash-chip" data-c10-view="ideias">Banco de ideias</button>
       <button type="button" class="dash-chip" data-c10-view="direct">Direct</button>
       <button type="button" class="dash-chip" data-c10-view="dispositivos">Dispositivos</button>
@@ -429,6 +462,16 @@ var HTML = `  <div class="c10-cab">
   <section id="c10-v-producao" hidden>
     <div class="capas" id="c10-capas"></div>
     <div id="c10-l-producao"><p class="c10-vazio">Carregando o feed…</p></div>
+  </section>
+
+  <section id="c10-v-anuncios" hidden>
+    <p class="c10-an-leg">Peças só para anúncio. Não entram no feed.</p>
+    <div class="filtros">
+      <label class="muted" for="c10-an-frente">Frente</label><select id="c10-an-frente"></select>
+      <label class="muted" for="c10-an-status">Status</label><select id="c10-an-status"></select>
+      <span id="c10-an-n" class="muted"></span>
+    </div>
+    <div id="c10-l-anuncios"><p class="c10-vazio">Carregando os anúncios…</p></div>
   </section>
 
   <section id="c10-v-direct" hidden>
@@ -547,7 +590,7 @@ var PADRAO = {
   diasFeed: [1,3,5],
   modos: ["stories","feed","ambos"],
   modoPadrao: "ambos",
-  vistas: ["calendario","quadro","producao","ideias","direct","dispositivos"],
+  vistas: ["calendario","quadro","producao","anuncios","ideias","direct","dispositivos"],
   importar: true,
   pedirChave: null,
   cabecalhos: null,
@@ -564,7 +607,7 @@ function configura(o){
   c.modos = (Array.isArray(c.modos) ? c.modos : PADRAO.modos).filter(function(m){ return ["stories","feed","ambos"].indexOf(m) >= 0; });
   if (!c.modos.length) c.modos = ["feed"];
   if (c.modos.indexOf(c.modoPadrao) < 0) c.modoPadrao = c.modos[c.modos.length - 1];
-  c.vistas = (Array.isArray(c.vistas) ? c.vistas : PADRAO.vistas).filter(function(v){ return ["calendario","quadro","producao","ideias","direct","dispositivos"].indexOf(v) >= 0; });
+  c.vistas = (Array.isArray(c.vistas) ? c.vistas : PADRAO.vistas).filter(function(v){ return ["calendario","quadro","producao","anuncios","ideias","direct","dispositivos"].indexOf(v) >= 0; });
   if (c.vistas.indexOf("calendario") < 0) c.vistas.unshift("calendario");
   if (c.direct === false) c.vistas = c.vistas.filter(function(v){ return v !== "direct"; });
   else if (c.vistas.indexOf("direct") < 0) c.vistas.push("direct");
@@ -636,7 +679,7 @@ var MODO_KEY = PERFIL === "cdv" ? "conteudo10x.modoCal" : "conteudo10x." + PERFI
 var VAZIO_TOTAL = cfg.importar ? "Ainda não há dados aqui. Use Importar da página antiga, no fim desta tela." : "Ainda não há dados aqui. Peça ao Claude para montar o calendário do feed.";
 var ASSET_RE = /^[a-f0-9]{16,64}$/;
 /* sel = dia escolhido (AAAA-MM-DD); postSel = id do post do feed mostrado no detalhe (pode ter sufixo). */
-var db = null, dias = [], ideias = [], feed = [], sel = null, postSel = null, pendente = false, abertos = {}, abaDia = null, vista = "calendario";
+var db = null, dias = [], ideias = [], feed = [], anuncios = [], sel = null, postSel = null, pendente = false, abertos = {}, abaDia = null, vista = "calendario";
 var modoCal = (function(){ try { var m = localStorage.getItem(MODO_KEY); return MODOS.indexOf(m) >= 0 ? m : cfg.modoPadrao; } catch(e){ return cfg.modoPadrao; } })();
 
 function el(id){ return document.getElementById("c10-" + id); }
@@ -703,7 +746,7 @@ function carregar(col){
     st.fns.forEach(function(f){ if (f[1]) try { f[1](e); } catch(x){ console.error("[conteudo10x]", x); } });
   });
 }
-function recarregarTudo(){ return Promise.all(["dias","feed","ideias"].map(carregar)); }
+function recarregarTudo(){ return Promise.all(["dias","feed","ideias"].concat(VISTAS.indexOf("anuncios") >= 0 ? ["anuncios"] : []).map(carregar)); }
 function recarregarLogo(col){ carregar(col); }
 function docAtual(col, id){ var d = colEstado(col).docs.filter(function(x){ return String(x.id) === String(id); })[0]; return d ? d.data : null; }
 function objPuro(v){ return v && typeof v === "object" && !Array.isArray(v); }
@@ -763,7 +806,7 @@ function lazyImgs(){
 function mostraVista(v){
   if (VISTAS.indexOf(v) < 0) v = "calendario";
   vista = v;
-  ["calendario","quadro","producao","ideias","direct","dispositivos"].forEach(function(n){ el("v-" + n).hidden = n !== v; });
+  ["calendario","quadro","producao","anuncios","ideias","direct","dispositivos"].forEach(function(n){ el("v-" + n).hidden = n !== v; });
   document.querySelectorAll("#c10-raiz [data-c10-view]").forEach(function(b){ var on = b.getAttribute("data-c10-view") === v; b.classList.toggle("on", on); if (on) b.setAttribute("aria-current","page"); else b.removeAttribute("aria-current"); });
   if (v === "quadro") renderQuadro();
   if (v === "direct") abreDirect();
@@ -3058,6 +3101,86 @@ function aeGuardaTextos(meu, caixas){
   return comTentativas(function(){ return atualizaDoc(alvo.col, alvo.id, {videoTextos: vt}); });
 }
 
+/* ---------- anúncios: peças só para anúncio (coleção anuncios), fora do feed ---------- */
+/* Grupos na ordem do fluxo; nos seletores, ordem alfabética. Nada daqui entra no calendário, no
+   quadro, na produção nem no banco de ideias. Falha ao carregar a coleção fica só nesta vista. */
+var ST_AN = ["Em preparação","Pronto","No ar","Pausado"], anSel = null, pendAn = false;
+function alfabetica(l){ return l.slice().sort(function(a,b){ return a.localeCompare(b,"pt-BR"); }); }
+var anF = el("an-frente"), anS = el("an-status");
+opts(anF, alfabetica(FRENTES), null, "Todas"); opts(anS, alfabetica(ST_AN), null, "Todos");
+[anF, anS].forEach(function(s){ s.addEventListener("change", function(){ renderAnuncios(true); }); });
+function txtAn(v){ return typeof v === "string" || typeof v === "number" ? String(v).trim() : ""; }
+function statusAn(x){ return txtAn(x.status) || ST_AN[0]; }
+function nomeAn(x){ return txtAn(x.nome) || "Anúncio sem nome"; }
+function capaAn(x){ var id = objPuro(x.capa) ? String(x.capa.img || "") : ""; return ASSET_RE.test(id) ? id : ""; }
+function corAn(x){ var c = COR[txtAn(x.frente)]; return typeof c === "string" ? "--fr:" + c : null; }
+function linkAn(url, rotulo, cls){ return h("a",{href:url,target:"_blank",rel:"noopener",class:cls,text:rotulo}); }
+function focaCartaoAn(id){ Array.prototype.some.call(el("l-anuncios").querySelectorAll(".c10-an-card"), function(b){ if (b.getAttribute("data-id") !== id) return false; b.focus({preventScroll:true}); return true; }); }
+function escolheAn(id){ anSel = anSel === id ? null : id; renderAnuncios(true); focaCartaoAn(id); }
+function cartaoAn(x){
+  var img = capaAn(x), fmt = txtAn(x.formato) || "Anúncio", fr = txtAn(x.frente);
+  return h("button",{type:"button",class:"c10-an-card","data-id":x.id,"aria-expanded":String(anSel === x.id),style:corAn(x),onclick:function(){ escolheAn(x.id); }},
+    h("span",{class:"c10-an-mini"}, img ? imgEl(img) : fmt),
+    h("span",{class:"c10-an-nm",text:nomeAn(x)}),
+    h("span",{class:"c10-an-tags"}, h("span",{class:"pill",text:fmt}), fr ? h("span",{class:"pill fr",text:fr}) : null, h("span",{class:"pill",text:statusAn(x)})));
+}
+function mudaStatusAn(x, s, msg){
+  var antes = statusAn(x), novo = s.value;
+  s.disabled = true; msg.className = "muted"; msg.textContent = "Salvando…";
+  gravar(db.doc("anuncios/" + x.id).update({status:novo})).then(function(j){
+    if (!j){ /* gravar() já mostrou o aviso no topo */
+      s.value = antes; s.disabled = false; msg.className = "c10-erro"; msg.textContent = "Não consegui salvar. O status voltou para " + antes + ".";
+      return;
+    }
+    aviso("");
+    [docAtual("anuncios", x.id)].concat(anuncios.filter(function(a){ return a.id === x.id; })).forEach(function(o){ if (o) o.status = novo; });
+    renderAnuncios(true);
+  });
+}
+function detalheAn(x){
+  var img = capaAn(x), dir = h("div",{class:"c10-an-dir"}), tp = txtAn(x.textoPrincipal), tt = txtAn(x.titulo), drive = txtAn(x.drive), fr = txtAn(x.frente);
+  var lista = ST_AN.indexOf(statusAn(x)) < 0 ? ST_AN.concat(statusAn(x)) : ST_AN;
+  var s = h("select",{"aria-label":"Status do anúncio"}), msg = h("span",{class:"muted",role:"status"});
+  opts(s, alfabetica(lista), statusAn(x));
+  s.addEventListener("change", function(){ mudaStatusAn(x, s, msg); });
+  dir.append(h("div",{class:"c10-an-st"}, "Status", s, msg));
+  var ac = h("div",{class:"c10-an-acoes"});
+  if (tp) ac.append(botaoCopiar("Copiar texto", tp));
+  if (tt) ac.append(botaoCopiar("Copiar título", tt));
+  if (drive.indexOf("https://drive.google.com/") === 0) ac.append(linkAn(drive, "Abrir no Drive", "c10-btn"));
+  if (ac.childNodes.length) dir.append(ac);
+  [["Texto principal",tp],["Título",tt],["Botão",txtAn(x.botao)],["Destino",txtAn(x.destino)],["Público",txtAn(x.publico)],["Observação",txtAn(x.observacao)]].forEach(function(c){
+    if (!c[1]) return;
+    dir.append(bloco(c[0], h("p",{class:"txt"}, c[0] === "Destino" && c[1].indexOf("https://") === 0 ? linkAn(c[1], c[1]) : c[1])));
+  });
+  return h("li",{class:"c10-an-det",role:"region","aria-label":"Detalhe do anúncio"},
+    h("div",{class:"c10-topo"}, h("h2",{text:nomeAn(x)}), h("button",{type:"button",class:"c10-btn",text:"Fechar",onclick:function(){ escolheAn(x.id); }})),
+    h("div",{class:"meta"}, h("span",{class:"pill",text:txtAn(x.formato) || "Anúncio"}), fr ? h("span",{class:"pill" + (corAn(x) ? " fr" : ""),style:corAn(x),text:fr}) : null),
+    h("div",{class:"c10-an-corpo" + (img ? "" : " c10-so-txt")}, img ? imgAsset(img, "c10-an-grande", "Ampliar a imagem do anúncio") : null, dir));
+}
+function renderAnuncios(forcar){
+  var box = el("l-anuncios"), at = document.activeElement;
+  /* Seletor de status aberto: a atualização de cada minuto espera ele perder o foco. */
+  if (!forcar && at && at.tagName === "SELECT" && box.contains(at)){ pendAn = true; return; }
+  pendAn = false;
+  if (!colEstado("anuncios").carregada) return;
+  box.textContent = "";
+  var lst = anuncios.filter(function(x){ return (!anF.value || txtAn(x.frente) === anF.value) && (!anS.value || statusAn(x) === anS.value); });
+  if (anSel && !lst.some(function(x){ return x.id === anSel; })) anSel = null;
+  el("an-n").textContent = anuncios.length ? lst.length + " de " + anuncios.length : "";
+  if (!lst.length){ box.append(h("p",{class:"c10-vazio",text:anuncios.length ? "Nenhum anúncio com esse filtro." : "Nenhum anúncio por aqui ainda."})); return; }
+  var ordem = ST_AN.slice();
+  lst.forEach(function(x){ if (ordem.indexOf(statusAn(x)) < 0) ordem.push(statusAn(x)); });
+  ordem.forEach(function(st){
+    var g = lst.filter(function(x){ return statusAn(x) === st; }), ul = h("ul",{class:"c10-an-lista"});
+    if (!g.length) return;
+    g.forEach(function(x){ ul.append(h("li",null, cartaoAn(x))); if (x.id === anSel) ul.append(detalheAn(x)); });
+    box.append(h("div",{class:"c10-an-gr"}, h("h3",null, st, h("span",{text:String(g.length)})), ul));
+  });
+  lazyImgs();
+}
+el("l-anuncios").addEventListener("focusout", function(){ setTimeout(function(){ if (pendAn && !destruida) renderAnuncios(); }, 0); });
+
 /* ---------- banco de ideias ---------- */
 var flF = el("fl-frente"), flS = el("fl-status"), flFm = el("fl-formato");
 opts(el("i-frente"), FRENTES, cfg.frentePadrao);
@@ -3220,6 +3343,7 @@ function semChave(){
   if (!colEstado("dias").carregada && !colEstado("feed").carregada){ DET.textContent = ""; limpaSemanas().insertBefore(h("p",{class:"c10-vazio",text:t}), DET); }
   if (!colEstado("ideias").carregada){ el("l-ideias").textContent = ""; el("l-ideias").append(h("li",{class:"c10-vazio",text:t})); }
   if (!colEstado("feed").carregada){ el("l-producao").textContent = ""; el("l-producao").append(h("p",{class:"c10-vazio",text:t})); }
+  if (!colEstado("anuncios").carregada){ el("l-anuncios").textContent = ""; el("l-anuncios").append(h("p",{class:"c10-vazio",text:t})); }
 }
 function iniciar(){
   db = dbApi;
@@ -3243,6 +3367,15 @@ function iniciar(){
     ideias = s.docs.map(function(d){ var o = Object.assign({}, d.data()); o.id = d.id; return o; }).sort(function(a,b){ return ((b.origem==="Davi") - (a.origem==="Davi")) || String(b.criada||"").localeCompare(String(a.criada||"")) || String(a.ideia||"").localeCompare(String(b.ideia||""),"pt-BR"); });
     renderIdeias(); if (dias.length + feed.length === 0) renderSemanas(); listas();
   }, erro);
+  /* Anúncios: falha aqui (ex.: proxy antigo, que não conhece a coleção) não mexe no aviso geral nem nas outras vistas. */
+  db.collection("anuncios").onSnapshot(function(s){
+    anuncios = s.docs.map(function(d){ var o = Object.assign({}, d.data()); o.id = d.id; return o; }).sort(function(a,b){ return txtAn(b.criadoEm).localeCompare(txtAn(a.criadoEm)) || nomeAn(a).localeCompare(nomeAn(b),"pt-BR"); });
+    renderAnuncios();
+  }, function(e){
+    if (colEstado("anuncios").carregada) return;
+    var la = el("l-anuncios"); la.textContent = "";
+    la.append(h("p",{class:"c10-vazio",text:"Os anúncios não carregaram (" + (e && e.code || "erro") + "). Tento de novo a cada minuto."}));
+  });
   recarregarTudo();
 }
 function painelVisivel(){ return raiz.isConnected && raiz.getClientRects().length > 0; }
