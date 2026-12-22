@@ -69,7 +69,7 @@ body[data-tema="light"] #db-raiz,[data-theme="light"] #db-raiz{--ok:#176b45;--wa
 #db-raiz textarea{min-height:84px;resize:vertical}
 #db-raiz ::placeholder{color:var(--cinza);opacity:.85}
 #db-raiz label.db-chk{flex-direction:row;align-items:center;gap:10px;min-height:40px;font-size:14px;color:var(--ink);cursor:pointer}
-#db-raiz label.db-chk input{width:20px;height:20px;margin:0;accent-color:var(--cheio);flex:none}
+#db-raiz label.db-chk input{width:20px;height:20px;margin:0;padding:0;border:0;background:none;appearance:auto;-webkit-appearance:auto;accent-color:var(--cheio);flex:none}
 #db-raiz fieldset{border:0;margin:0;padding:0;min-width:0;display:flex;flex-direction:column}
 #db-raiz legend{padding:0;margin:0;font-size:13px;font-weight:600;color:var(--cinza);text-transform:none;letter-spacing:0}
 #db-posts,#db-stories{display:flex;flex-direction:column;gap:10px;padding-top:4px}
