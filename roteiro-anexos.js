@@ -5,15 +5,17 @@
 //
 //  Os vouchers, bilhetes e apólices anexados às reservas do concierge ficam em
 //  davileles/dados/concierge/arquivos/<RES-id>_<n>.json (privado). A pasta de
-//  documentos da página do roteiro lê davileles/roteiros/<_slug>/docs-meta.json
-//  e os arquivos de <_slug>/docs/ (público). Este módulo copia os anexos das
+//  documentos da página do roteiro lê davileles/dados/roteiros/<_slug>/docs-meta.json
+//  e os arquivos de roteiros/<_slug>/docs/ (mesmo repo privado). Este módulo copia os anexos das
 //  reservas ligadas à viagem (atividades[].reservaId) para a pasta do roteiro
 //  (viagens[].slugRoteiro), cada um no cartão do tipo dele:
 //    hotel → Hospedagem · voo → Cartão de embarque/Passagens · trem, transfer,
 //    ônibus, ferry → Transporte · locação → Locação/Transporte · passeio →
 //    Ingressos · seguro → Seguro · pacote (aéreo + hospedagem) → Pacote. Sem cartão do tipo, cria um cartão extra
 //    (_extraCards), como o "+ Adicionar documento" da página.
-//  Os arquivos ficam PÚBLICOS (repo roteiros, como os que o cliente anexa).
+//  Desde 21/12/2026 os arquivos ficam no repo PRIVADO de dados e saem pelo proxy
+//  (GET /roteiros/doc, sem login: quem tem o endereço da página abre). O repo
+//  davileles/roteiros é público: dele só se LÊ a página, nunca se grava anexo.
 //
 //  Nunca copia duas vezes: cada anexo copiado entra em docs-meta._importados
 //  (<RES-id>_<n>:<sha>). Arquivo removido na página não volta; cartão removido
@@ -30,7 +32,8 @@
 
 const roteiroReservas = require('./roteiro-reservas');
 
-const ROTEIROS_REPO = 'davileles/roteiros';
+const ROTEIROS_REPO = 'davileles/roteiros'; // público: só leitura da página
+const DOCS_PASTA = 'roteiros/';             // dentro do repo privado de dados
 const GH = 'https://api.github.com';
 const INTERVALO_MIN = 30;
 const MAX_MB = 25;
@@ -152,7 +155,7 @@ function registrar(app, { fetch, GITHUB_TOKEN, getConciergeFile, CONCIERGE_DADOS
   }
 
   async function lerMeta(slug) {
-    const r = await fetch(`${GH}/repos/${ROTEIROS_REPO}/contents/${encodeURI(slug)}/docs-meta.json`, { headers: { ...H(), 'Cache-Control': 'no-cache' } });
+    const r = await fetch(`${GH}/repos/${CONCIERGE_DADOS_REPO}/contents/${DOCS_PASTA}${encodeURI(slug)}/docs-meta.json`, { headers: { ...H(), 'Cache-Control': 'no-cache' } });
     if (r.status === 404) return { meta: {}, sha: null };
     if (!r.ok) throw new Error(`docs-meta de ${slug} (${r.status})`);
     const d = await r.json();
@@ -161,14 +164,27 @@ function registrar(app, { fetch, GITHUB_TOKEN, getConciergeFile, CONCIERGE_DADOS
     return { meta, sha: d.sha };
   }
 
-  async function putRoteiros(caminho, conteudoB64, mensagem, sha) {
-    const r = await fetch(`${GH}/repos/${ROTEIROS_REPO}/contents/${encodeURI(caminho)}`, {
+  // Grava em davileles/dados/roteiros/<caminho>.
+  async function putDocs(caminho, conteudoB64, mensagem, sha) {
+    const r = await fetch(`${GH}/repos/${CONCIERGE_DADOS_REPO}/contents/${DOCS_PASTA}${encodeURI(caminho)}`, {
       method: 'PUT',
       headers: { ...H(), 'Content-Type': 'application/json' },
       body: JSON.stringify({ message: mensagem, content: conteudoB64, ...(sha ? { sha } : {}) }),
     });
     if (!r.ok) { const e = new Error(`GitHub PUT ${caminho} falhou (${r.status}) ${(await r.text()).slice(0, 160)}`); e.status = r.status; throw e; }
     return r.json();
+  }
+
+  // Arquivo novo (nome único, sem SHA). O repo de dados recebe commits o tempo todo:
+  // em 409 tenta de novo, até 5 vezes ao todo.
+  async function gravarArquivo(caminho, conteudoB64, mensagem) {
+    for (let t = 0; ; t++) {
+      try { return await putDocs(caminho, conteudoB64, mensagem); }
+      catch (e) {
+        if (e.status !== 409 || t >= 4) throw e;
+        await new Promise(r => setTimeout(r, 400 * (t + 1) + Math.floor(Math.random() * 300)));
+      }
+    }
   }
 
   // Anexos de todas as reservas: { 'RES-x': [{idx, path, sha}] }
@@ -266,7 +282,7 @@ function registrar(app, { fetch, GITHUB_TOKEN, getConciergeFile, CONCIERGE_DADOS
       const ext = extensaoDe(arq.nome, arq.mediaType);
       const nome = String(arq.nome || '').trim() || (nomeDescritivo(it.reserva) + '.' + ext);
       const fileName = `${card.docId}_${Date.now() + (n++)}.${ext}`;
-      await putRoteiros(`${docsSlug}/docs/${fileName}`, b64, `doc (reserva ${it.reserva.id}): ${docsSlug}/${fileName}`);
+      await gravarArquivo(`${docsSlug}/docs/${fileName}`, b64, `doc (reserva ${it.reserva.id}): ${docsSlug}/${fileName}`);
       novosMeta[fileName] = {
         nome, tipo: ext, mediaType: arq.mediaType || 'application/octet-stream',
         uploadEm: new Date().toISOString(), origem: 'reserva', reservaId: it.reserva.id, idx: it.idx,
@@ -284,7 +300,7 @@ function registrar(app, { fetch, GITHUB_TOKEN, getConciergeFile, CONCIERGE_DADOS
         for (const ex of novosExtras) if (!extras.some(e => e && e.docId === ex.docId)) extras.push(ex);
         if (extras.length) atual._extraCards = extras;
         try {
-          await putRoteiros(`${docsSlug}/docs-meta.json`, Buffer.from(JSON.stringify(atual, null, 2)).toString('base64'), `doc-meta (reservas): ${docsSlug}`, sha);
+          await putDocs(`${docsSlug}/docs-meta.json`, Buffer.from(JSON.stringify(atual, null, 2)).toString('base64'), `doc-meta (reservas): ${docsSlug}`, sha);
           break;
         } catch (e) {
           if ((e.status === 409 || e.status === 422) && t < 3) { await new Promise(r => setTimeout(r, 800 * (t + 1))); continue; }

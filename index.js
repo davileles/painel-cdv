@@ -9615,8 +9615,8 @@ require('./teste-android').registrar(app, {
 });
 
 // ── Anexos das reservas → pasta de documentos do roteiro (roteiro-anexos.js, desde 23/11/2026) ──
-// Vouchers/bilhetes das reservas ligadas à viagem vão para <_slug>/docs do repo roteiros
-// (público). Rodada a cada 30 min + POST /concierge/roteiro/anexos + depois de /roteiros/publicar.
+// Vouchers/bilhetes das reservas ligadas à viagem vão para roteiros/<_slug>/docs do repo
+// privado de dados (servidos por GET /roteiros/doc). Rodada a cada 30 min + POST /concierge/roteiro/anexos + depois de /roteiros/publicar.
 const roteiroAnexos = require('./roteiro-anexos').registrar(app, {
   fetch, GITHUB_TOKEN, getConciergeFile, CONCIERGE_DADOS_REPO, CONCIERGE_PASTA,
 });
@@ -11346,11 +11346,18 @@ app.get('/roteiros/dados', async (req, res) => {
 
 
 // ══════════════════════════════════════════════════════════════
-//  Pasta de documentos dos roteiros (páginas públicas no repo de roteiros)
+//  Pasta de documentos dos roteiros
 //  POST   /roteiros/doc-upload  { slug, docId, nome, tipo, base64, mediaType }
 //  DELETE /roteiros/doc-upload  { slug, docId }
 //  GET    /roteiros/doc-upload?slug=xxx  → docs-meta.json
+//  GET    /roteiros/doc?slug=xxx&arquivo=yyy  → o arquivo em si
 //  POST   /roteiros/doc-meta    { slug, meta }  (só _deletedCards/_extraCards)
+//
+//  Desde 21/12/2026 os anexos (passaportes, bilhetes) e o docs-meta.json moram
+//  no repo PRIVADO davileles/dados, em roteiros/<slug>/docs/ e
+//  roteiros/<slug>/docs-meta.json. O repo davileles/roteiros é público e só tem
+//  página e capa: NUNCA voltar a gravar anexo nele. As rotas seguem sem login:
+//  quem tem o endereço da página abre os anexos.
 //
 //  Desde 24/11/2026 toda gravação de um mesmo roteiro passa por uma fila
 //  (uma por vez) e o docs-meta.json é relido e regravado com nova tentativa
@@ -11358,7 +11365,9 @@ app.get('/roteiros/dados', async (req, res) => {
 //  gravações do docs-meta brigarem pelo SHA: o arquivo sumia, mas só uma
 //  remoção chegava ao docs-meta e as outras "voltavam" ao recarregar.
 // ══════════════════════════════════════════════════════════════
-const ROTEIROS_DOCS_REPO = 'davileles/roteiros';
+const ROTEIROS_DOCS_REPO  = CONCIERGE_DADOS_REPO; // privado
+const ROTEIROS_DOCS_PASTA = 'roteiros/';
+const ROTEIROS_DOC_URL    = 'https://cdv-proxy-production.up.railway.app/roteiros/doc';
 const _filaDocsRoteiro = new Map(); // slug → Promise
 
 function _ghRoteirosHeaders(extra) {
@@ -11387,7 +11396,7 @@ function _naFilaDocs(slug, fn) {
 const _esperaMs = ms => new Promise(r => setTimeout(r, ms));
 
 async function _lerDocsMeta(slug) {
-  const r = await fetch(`https://api.github.com/repos/${ROTEIROS_DOCS_REPO}/contents/${slug}/docs-meta.json?ref=main&_=${Date.now()}`,
+  const r = await fetch(`https://api.github.com/repos/${ROTEIROS_DOCS_REPO}/contents/${ROTEIROS_DOCS_PASTA}${slug}/docs-meta.json?ref=main&_=${Date.now()}`,
     { headers: _ghRoteirosHeaders({ 'Cache-Control': 'no-cache' }) });
   if (r.status === 404) return { meta: {}, sha: null };
   if (!r.ok) { const e = new Error(`leitura do docs-meta (${r.status})`); e.status = r.status; throw e; }
@@ -11403,7 +11412,7 @@ async function _alterarDocsMeta(slug, alterar, mensagem) {
   for (let t = 0; t < 6; t++) {
     const { meta, sha } = await _lerDocsMeta(slug);
     const novo = alterar(meta) || meta;
-    const r = await fetch(`https://api.github.com/repos/${ROTEIROS_DOCS_REPO}/contents/${slug}/docs-meta.json`, {
+    const r = await fetch(`https://api.github.com/repos/${ROTEIROS_DOCS_REPO}/contents/${ROTEIROS_DOCS_PASTA}${slug}/docs-meta.json`, {
       method: 'PUT', headers: _ghRoteirosHeaders(),
       body: JSON.stringify({ message: mensagem || `doc-meta: ${slug}`, content: Buffer.from(JSON.stringify(novo, null, 2)).toString('base64'), ...(sha ? { sha } : {}) })
     });
@@ -11417,7 +11426,7 @@ async function _alterarDocsMeta(slug, alterar, mensagem) {
 
 // PUT/DELETE de um arquivo com SHA fresco e nova tentativa em conflito.
 async function _gravarArquivoRoteiro(caminho, { base64, apagar }, mensagem) {
-  const url = `https://api.github.com/repos/${ROTEIROS_DOCS_REPO}/contents/${caminho}`;
+  const url = `https://api.github.com/repos/${ROTEIROS_DOCS_REPO}/contents/${ROTEIROS_DOCS_PASTA}${caminho}`;
   let ultimoErro;
   for (let t = 0; t < 5; t++) {
     let sha;
@@ -11450,7 +11459,8 @@ app.post('/roteiros/doc-upload', async (req, res) => {
         return meta;
       }, `doc-meta: ${slug}`);
     });
-    res.json({ ok: true, rawUrl: `https://raw.githubusercontent.com/${ROTEIROS_DOCS_REPO}/main/${filePath}`, docId });
+    // `arquivo` tem de ser o último parâmetro: as páginas tiram a extensão do fim da URL.
+    res.json({ ok: true, rawUrl: `${ROTEIROS_DOC_URL}?slug=${encodeURIComponent(slug)}&arquivo=${encodeURIComponent(docId)}`, docId });
   } catch (e) {
     console.error('[roteiros/doc-upload]', e.message);
     res.status(500).json({ ok: false, erro: e.message });
@@ -11483,6 +11493,40 @@ app.get('/roteiros/doc-upload', async (req, res) => {
     res.json({ ok: true, docs: meta });
   } catch (e) {
     res.status(500).json({ ok: false, erro: e.message });
+  }
+});
+
+// Serve um anexo do repo privado. O upload é aberto, então o Content-Type sai desta
+// lista fechada: HTML vira texto e o que não está nela (SVG etc.) só baixa.
+const ROTEIROS_DOC_TIPOS = {
+  pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png',
+  webp: 'image/webp', heic: 'image/heic', gif: 'image/gif',
+  html: 'text/plain; charset=utf-8', htm: 'text/plain; charset=utf-8', txt: 'text/plain; charset=utf-8',
+};
+app.get('/roteiros/doc', async (req, res) => {
+  const { slug, arquivo } = req.query;
+  if (!_slugDocsValido(slug) || typeof arquivo !== 'string' || !/^[\w.\-]{1,160}$/.test(arquivo) || arquivo === '.' || arquivo.includes('..')) {
+    return res.status(400).json({ ok: false, erro: 'Parâmetros inválidos' });
+  }
+  try {
+    // Accept:raw cobre arquivos >1MB (Contents API normal devolve encoding:none)
+    const r = await fetch(`https://api.github.com/repos/${ROTEIROS_DOCS_REPO}/contents/${ROTEIROS_DOCS_PASTA}${slug}/docs/${arquivo}?ref=main`,
+      { headers: _ghRoteirosHeaders({ 'Accept': 'application/vnd.github.raw' }) });
+    if (r.status === 404) return res.status(404).json({ ok: false, erro: 'Arquivo não encontrado' });
+    if (!r.ok) throw new Error(`GitHub GET falhou (${r.status})`);
+    const bytes = Buffer.from(await r.arrayBuffer());
+    const ext = arquivo.includes('.') ? arquivo.split('.').pop().toLowerCase() : '';
+    const tipo = Object.prototype.hasOwnProperty.call(ROTEIROS_DOC_TIPOS, ext) ? ROTEIROS_DOC_TIPOS[ext] : null;
+    res.setHeader('Content-Type', tipo || 'application/octet-stream');
+    res.setHeader('Content-Disposition', `${tipo ? 'inline' : 'attachment'}; filename="${arquivo}"`);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, max-age=300');
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.end(bytes);
+  } catch (e) {
+    console.error('[roteiros/doc]', e.message);
+    res.status(502).json({ ok: false, erro: 'Falha ao ler o arquivo. Tente de novo em instantes.' });
   }
 });
 
