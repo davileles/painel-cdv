@@ -15,6 +15,8 @@
 // pelo próprio fetch em tudo que é /redes/*.
 // Tela: GET /redes/direct/ui.js (pública, só código) serve direct-ui.js, a aba Direct do Conteúdo 10x
 // (window.DirectBot.abrir), a mesma nos dois painéis. Mudou lá, muda nos dois.
+// Palavra de post aprovado no calendário não passa pela tela: direct-palavras.js grava sozinho,
+// usando chamarBot() daqui.
 
 const path = require('path');
 
@@ -35,6 +37,29 @@ const ACOES = {
     'onde', 'exata', 'qualquer', 'sequencia', 'story_id', 'story_rotulo', 'story_em', 'vincular', 'armada_em'],
   'palavras/livre': ['palavras', 'id'],   // está livre? id = regra em edição
 };
+
+const credenciais = () => ({
+  base: String(process.env.DIRECT_BOT_URL || '').trim().replace(/\/+$/, ''),
+  chave: String(process.env.DIRECT_BOT_KEY || '').trim(),
+});
+
+const botConfigurado = () => { const { base, chave } = credenciais(); return !!(base && chave); };
+
+// Chamada direta à API do bot, para uso interno do proxy (direct-palavras.js). Nunca lança:
+// status 0 = falha de rede ou tempo esgotado; corpo null = resposta que não é JSON.
+async function chamarBot(fetch, conta, metodo, caminho, corpo) {
+  const { base, chave } = credenciais();
+  if (!base || !chave) return { configurado: false, status: 0, ok: false, corpo: null };
+  const headers = { Authorization: `Bearer ${chave}`, 'x-direct-conta': conta };
+  if (corpo) headers['Content-Type'] = 'application/json';
+  let r;
+  try {
+    r = await fetch(`${base}/api/${caminho}`, { method: metodo, headers, body: corpo ? JSON.stringify(corpo) : undefined, timeout: TIMEOUT_MS, redirect: 'error' });
+  } catch (_) { return { configurado: true, status: 0, ok: false, corpo: null }; }
+  let j = null;
+  try { j = await r.json(); } catch (_) { j = null; }
+  return { configurado: true, status: r.status, ok: r.ok, corpo: j };
+}
 
 function registrar(app, { fetch, opAutorizado, tenantDaReq }) {
   const corpoDe = (req) => (req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {});
@@ -70,8 +95,7 @@ function registrar(app, { fetch, opAutorizado, tenantDaReq }) {
 
   async function repassar(res, conta, metodo, caminho, corpo) {
     const rota = caminho.split('?')[0];
-    const base = String(process.env.DIRECT_BOT_URL || '').trim().replace(/\/+$/, '');
-    const chave = String(process.env.DIRECT_BOT_KEY || '').trim();
+    const { base, chave } = credenciais();
     if (!base || !chave) return res.status(503).json({ ok: false, erro: 'O Direct Bot ainda não foi ligado ao proxy.' });
     let r, j;
     try {
@@ -149,4 +173,4 @@ function registrar(app, { fetch, opAutorizado, tenantDaReq }) {
   });
 }
 
-module.exports = { registrar };
+module.exports = { registrar, chamarBot, botConfigurado, CONTAS };

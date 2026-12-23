@@ -434,7 +434,7 @@
         "app.post('/redes/doc/novo'",
         "app.post('/redes/doc/excluir'",
         "app.get('/redes/img/:id'",
-        "app.post('/redes/img'", "app.get('/redes/arte/:id'", "app.post('/redes/arte'", "app.post('/redes/arte/aplicar'", "function extrairAssets(", "function reidratarAssets(", "app.get('/redes/ui.js'", "async function lojaDaReq(", "require('./direct-bot').registrar(app"
+        "app.post('/redes/img'", "app.get('/redes/arte/:id'", "app.post('/redes/arte'", "app.post('/redes/arte/aplicar'", "function extrairAssets(", "function reidratarAssets(", "app.get('/redes/ui.js'", "async function lojaDaReq(", "require('./direct-bot').registrar(app", "require('./direct-palavras').registrar(app"
       ]
     },
     "anuncios.js": {
@@ -473,7 +473,17 @@
         "app.get('/redes/direct/palavras'",
         "app.post(`/redes/direct/${acao}`",
         "app.post('/redes/direct/regras/excluir'",
-        "async function contaDaReq("
+        "async function contaDaReq(",
+        "async function chamarBot("
+      ]
+    },
+    "direct-palavras.js": {
+      "minLinhas": 150,
+      "obrigatorio": [
+        "app.post('/redes/direct/palavras/sincronizar'",
+        "app.get('/redes/direct/palavras/situacao'",
+        "async function sincronizarPalavras(",
+        "function validar("
       ]
     },
     "direct-ui.js": {

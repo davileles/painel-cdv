@@ -685,6 +685,8 @@ function registrar(app, { fetch, ghHeaders, opAutorizado, tenantDaReq }) {
 
   // Aba Direct do Conteúdo 10x: rotas /redes/direct/* (ponte para o serviço direct-bot).
   require('./direct-bot').registrar(app, { fetch, opAutorizado, tenantDaReq });
+  // Palavras dos posts aprovados (campo `direct` do feed) gravadas no bot a cada 5 minutos.
+  require('./direct-palavras').registrar(app, { fetch, lojas, opAutorizado });
 
   return { lerColecao: lojas.cdv.lerColecao, lerDoc: lojas.cdv.lerDoc, lojas, COLECOES, canonico };
 }
