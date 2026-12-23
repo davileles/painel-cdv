@@ -67,6 +67,15 @@ const url = (s) => `http://127.0.0.1:${s.address().port}`;
     await pede('POST', 'regras?painel=tica', TSP, { ...nova, media_link: ['x'] }); assert.deepStrictEqual(pedidos.pop().corpo, nova);
     await pede('POST', 'simular?painel=tica', TSP, { texto: 'x', canal: 'story', story_id: '5' }); assert.deepStrictEqual(pedidos.pop().corpo, { texto: 'x', canal: 'story', story_id: '5' });
 
+    // Palavras usadas: lista, conferência e a sugestão que volta no erro.
+    r = await pede('GET', 'palavras?painel=tica&conta=davi', TSP); assert.strictEqual(r.status, 200);
+    assert.deepStrictEqual(pedidos.pop(), { rota: 'GET /api/palavras', conta: 'tica', auth: 'Bearer chave-de-teste', corpo: '' });
+    assert.strictEqual((await pede('GET', 'palavras?painel=tica')).status, 401); assert.strictEqual((await pede('POST', 'palavras/livre', {}, { painel: 'cdv', palavras: ['A'] })).status, 401); assert.strictEqual(pedidos.length, 0);
+    await pede('POST', 'palavras/livre', TSP, { painel: 'tica', conta: 'davi', palavras: ['A', 'B'], id: 3 });
+    assert.deepStrictEqual(pedidos.pop(), { rota: 'POST /api/palavras/livre', conta: 'tica', auth: 'Bearer chave-de-teste', corpo: { palavras: ['A', 'B'], id: 3 } });
+    resposta = [400, { erro: 'já foi usada', sugestao: 'LISTA2', palavra: 'LISTA', intruso: 1 }]; r = await pede('POST', 'regras?painel=tica', TSP, { palavra: 'LISTA' });
+    assert.deepStrictEqual([r.status, r.j], [400, { ok: false, erro: 'já foi usada', sugestao: 'LISTA2', palavra: 'LISTA' }]); pedidos.pop(); resposta = [200, {}];
+
     await pede('POST', 'regras', TSP, { painel: 'tica', conta: 'davi', id: 3, palavra: 'X', ativa: false, intruso: 1, url: { a: 1 } });
     assert.deepStrictEqual(pedidos.pop(), { rota: 'POST /api/regras', conta: 'tica', auth: 'Bearer chave-de-teste', corpo: { id: 3, palavra: 'X', ativa: false } });
     await pede('POST', 'regras/excluir?painel=cdv', OP, { id: 7 });
@@ -94,13 +103,20 @@ const url = (s) => `http://127.0.0.1:${s.address().port}`;
     // A ligação de verdade: é o redes-conteudo.js que registra as rotas, e nenhuma rota /redes/ as captura antes.
     const rotas = [], anota = (m) => (c) => rotas.push(`${m} ${c}`);
     require('../redes-conteudo').registrar({ get: anota('GET'), post: anota('POST') }, { fetch, ghHeaders: () => ({}), opAutorizado: () => true, tenantDaReq: async () => 'tsp' });
-    const direct = ['GET ui.js', 'GET estado', 'GET midias', 'GET stories', 'POST segredo', 'POST conectar', 'POST modo', 'POST simular', 'POST regras', 'POST regras/excluir'].map((x) => x.replace(' ', ' /redes/direct/'));
+    const direct = ['GET ui.js', 'GET estado', 'GET midias', 'GET stories', 'GET palavras', 'POST segredo', 'POST conectar', 'POST modo', 'POST simular', 'POST regras', 'POST palavras/livre', 'POST regras/excluir'].map((x) => x.replace(' ', ' /redes/direct/'));
     assert.deepStrictEqual(rotas.filter((x) => x.includes('/redes/direct/')), direct);
     const outras = rotas.filter((x) => !x.includes('/redes/direct/')); assert.ok(outras.length > 5);
     for (const o of outras) {
       const [m, c] = o.split(' '), re = new RegExp('^' + c.replace(/[.]/g, '\\.').replace(/:[a-z]+/gi, '[^/]+') + '$');
       for (const d of direct) assert.ok(!(d.startsWith(m + ' ') && re.test(d.split(' ')[1])), `${o} captura ${d}`);
     }
+
+    // Calendário: a palavra que a legenda pede, lida pela tela (conteudo-ui.js).
+    const janela = {}; require('vm').runInNewContext(require('fs').readFileSync(require.resolve('../conteudo-ui.js'), 'utf8'), { window: janela });
+    const le = janela.Conteudo10x.palavraDaLegenda;
+    for (const [l, p] of [['Comenta FAXINA que eu te mando o link', 'FAXINA'], ['💬 comente a palavra MARÇO', 'MARÇO'], ['Comenta: “PARIS”', 'PARIS'], ['Pode comentar aqui embaixo a palavra ROMA', 'ROMA'], ['Comenta aqui LISTA2!', 'LISTA2'], ['Comenta SOFÁ', 'SOFÁ'], ['comenta PÓDIO', 'PÓDIO'], ['Comenta CAMPEÃ'.normalize('NFD'), 'CAMPEÃ'],
+      ['Texto.\n\nCOMENTA LISTA\n#BEBE', 'LISTA'], ['Comenta o que achou. PARIS te espera', ''], ['comenta #PROMO', ''], ['comenta um dois tres quatro cinco ROMA', ''], ['comenta EU quero', ''], ['comenta 2027', ''], ['Comenta faxina', ''], ['PARIS é linda', ''], ['', ''], [null, ''], [undefined, '']])
+      assert.strictEqual(le(l), p, String(l));
     console.log('ok: teste-direct-bot');
   } finally { console.error = erroOriginal; proxy.close(); if (bot.listening) bot.close(); }
 })().catch((e) => { console.error(e); process.exit(1); });

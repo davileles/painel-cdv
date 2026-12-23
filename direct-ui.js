@@ -96,6 +96,7 @@ body[data-tema="light"] #db-raiz,[data-theme="light"] #db-raiz{--ok:#176b45;--wa
 #db-form .db-balao p{padding:11px 14px;white-space:pre-wrap}
 #db-form .db-balao b{display:block;border-top:1px solid var(--line);padding:11px 14px;text-align:center;font-weight:700}
 #db-raiz .db-pub{white-space:pre-wrap}
+#db-raiz .db-uso{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin-top:-4px}
 #db-raiz .db-lado{display:flex;flex-wrap:wrap;gap:0 20px}
 #db-extras{display:flex;flex-direction:column;gap:12px}
 #db-extras:empty{display:none}
@@ -162,11 +163,13 @@ var HTML = `<div class="db-cab"><h1>Direct <span>Bot</span></h1><b id="db-conta"
           <label class="db-chk" id="db-c-qualquer"><input type="checkbox" name="qualquer"> Responder a qualquer mensagem neste story</label></div>
         <input type="hidden" name="story_id" hidden><input type="hidden" name="story_rotulo" hidden><input type="hidden" name="story_em" hidden></fieldset>
       <label><span id="db-r-palavra"></span><input name="palavra" maxlength="40" autocomplete="off"></label>
+      <p id="db-uso-palavra" class="db-erro db-uso" role="status" hidden></p>
       <label id="db-c-variacoes">Também aceita (separadas por vírgula)<input name="variacoes" maxlength="200" autocomplete="off"></label>
+      <p id="db-uso-variacoes" class="db-erro db-uso" role="status" hidden></p>
       <fieldset id="db-c-exata"><legend>A palavra pode aparecer</legend><div class="db-lado">
         <label class="db-chk"><input type="radio" name="exata" value="0" checked> No meio da frase</label>
         <label class="db-chk"><input type="radio" name="exata" value="1"> <span id="db-r-exata"></span></label></div>
-        <p class="db-cinza">Só ela: evita responder quem só citou a palavra numa frase.</p></fieldset>
+        <p class="db-cinza">Só ela: evita responder quem só citou a palavra numa frase.<span id="db-exata-post" hidden> Vale até o post sair; depois, a palavra pode vir no meio da frase.</span></p></fieldset>
       <label><span id="db-r-mensagem"></span><textarea name="mensagem" rows="3" maxlength="900"></textarea></label>
       <label>Texto do botão (até 20 letras)<input name="botao" maxlength="20" autocomplete="off"></label>
       <label>Link<input name="url" type="url" inputmode="url" maxlength="500" placeholder="https://" autocomplete="off"></label>
@@ -271,7 +274,7 @@ function chamar(acao, corpo, query){
   return fetch(BASE + "/redes/direct/" + acao + "?painel=" + cfg.painel + (query ? "&" + new URLSearchParams(query) : ""), op).catch(function(){ throw new Error("Sem conexão. Confira a internet e tente de novo."); }).then(function(r){
     return r.json().catch(function(){ return null; }).then(function(j){
       if (r.status === 401){ perdeuSessao(); throw new Error(typeof cfg.pedirChave === "function" ? "Informe a chave de operador para continuar." : "Sua sessão venceu. Entre de novo no painel."); }
-      if (!r.ok || !j || j.ok === false) throw new Error(j && j.erro || "Não deu certo (HTTP " + r.status + ").");
+      if (!r.ok || !j || j.ok === false) throw Object.assign(new Error(j && j.erro || "Não deu certo (HTTP " + r.status + ")."), {sugestao: j && j.sugestao, palavra: j && j.palavra});
       return j;
     });
   });
@@ -415,6 +418,7 @@ function desenharRegras(){
         extras(r).length ? h("span",{class:"db-selo",text:(extras(r).length + 1) + " mensagens"}) : null,
         expirado(r) ? h("span",{class:"db-selo warn",text:"Story expirado"}) : null),
       r.variacoes ? h("span",{class:"db-cinza",text:"Também aceita: " + r.variacoes}) : null,
+      r.vincular && r.exata ? h("span",{class:"db-cinza",text:"Vale até o post sair; depois, a palavra pode vir no meio da frase."}) : null,
       h("span",{class:"db-cinza"}, linkSeguro(r.url)),
       r.media_id ? h("span",{class:"db-cinza"}, "Só no post: ", nomeDoPost(r)) : null,
       r.vinculada_em ? h("span",{class:"db-cinza",text:"Vinculada sozinha em " + quando(r.vinculada_em)}) : null,
@@ -492,17 +496,46 @@ function abrirForm(r){
   numerar();
   gPosts.zerar(r); gStories.zerar(r);
   original = JSON.stringify(lerForm());
-  diz("f-msg", ""); diz("pal-msg", ""); F.hidden = false; desenharResultados(); arrumar();
+  diz("f-msg", ""); diz("pal-msg", ""); limparUso(); F.hidden = false; desenharResultados(); arrumar();
   F.scrollIntoView({block:"start"}); (r ? CAMPO.palavra : F.querySelector('[name="onde"]:checked')).focus({preventScroll:true});
 }
-function fecharForm(){ F.hidden = true; editando = armada = null; gPosts.zerar(null); gStories.zerar(null); }
+function fecharForm(){ F.hidden = true; limparUso(); editando = armada = null; gPosts.zerar(null); gStories.zerar(null); }
+
+/* ---- cada palavra é de um post só: avisa ao sair do campo se ela já foi usada ---- */
+var usoPedido = {palavra:0, variacoes:0};
+function limparUso(campo){ (campo ? [campo] : ["palavra","variacoes"]).forEach(function(c){ usoPedido[c]++; diz("uso-" + c, ""); }); }
+function chavePalavra(s){ return semAcento(s).replace(/[^a-z0-9]+/g, " ").trim(); }
+/* Botão que troca a palavra ocupada pela livre, no campo em que ela está. */
+function botaoUsar(palavra, sugestao){
+  return h("button",{type:"button",class:"db-btn",text:"Usar " + sugestao,onclick:function(){
+    var ocupada = chavePalavra(palavra), campo = chavePalavra(CAMPO.palavra.value) === ocupada ? "palavra" : "variacoes";
+    CAMPO[campo].value = campo === "palavra" ? sugestao : CAMPO.variacoes.value.split(",").map(function(v){ return chavePalavra(v) === ocupada ? sugestao : v.trim(); }).filter(Boolean).join(", ");
+    diz("f-msg", ""); previa(); conferirUso(campo); CAMPO[campo].focus();
+  }});
+}
+function conferirUso(campo){
+  limparUso(campo);
+  var n = usoPedido[campo], lista = aTudo() ? [] : (campo === "palavra" ? [CAMPO.palavra.value] : CAMPO.variacoes.value.split(",")).filter(chavePalavra).slice(0, 100);
+  if (!lista.length) return;
+  chamar("palavras/livre", Object.assign({palavras:lista}, editando ? {id:editando} : null)).then(function(j){
+    var r = (j.resultado || []).filter(function(x){ return !x.livre; })[0];
+    if (morta || n !== usoPedido[campo] || !r) return;
+    diz("uso-" + campo, r.motivo, true); el("uso-" + campo).classList.add("db-uso");
+    if (r.sugestao) el("uso-" + campo).append(botaoUsar(r.palavra, r.sugestao));
+  }).catch(function(){}); /* sem resposta, quem decide é o Salvar */
+}
+["palavra","variacoes"].forEach(function(c){
+  CAMPO[c].addEventListener("change", function(){ conferirUso(c); });
+  CAMPO[c].addEventListener("input", function(){ limparUso(c); });
+});
 
 /* Mostra só os campos que valem para a escolha atual. */
 function arrumar(){
   var onde = marcado("onde"), post = noPost(), story = noStory(), tudo = aTudo(), temExtras = caixas().length > 0;
   el("c-post").hidden = !post; el("c-story").hidden = !story; el("c-respostas").hidden = !post;
   el("c-qualquer").hidden = onde !== "story";
-  el("c-variacoes").hidden = el("c-exata").hidden = tudo;
+  el("c-variacoes").hidden = el("c-exata").hidden = tudo; if (tudo) limparUso();
+  el("exata-post").hidden = !(post && marcado("alcance") === "proximo");
   el("r-palavra").textContent = tudo ? "Nome desta resposta (só para você)" : "Palavra que a pessoa " + ({comentario:"comenta", story:"manda no story", ambos:"escreve"})[onde];
   el("r-exata").textContent = "Só ela " + ({comentario:"no comentário", story:"na resposta", ambos:"no comentário ou na resposta"})[onde];
   el("nota-seq").hidden = !(post && temExtras);
@@ -641,7 +674,10 @@ F.addEventListener("submit", function(ev){
   diz("f-msg", "");
   comBotao(F.querySelector('[type="submit"]'), function(){ return chamar("regras", x); })
     .then(function(){ fecharForm(); diz("pal-msg", x.palavra + " salva."); return atualizar(); })
-    .catch(function(e){ diz("f-msg", e.message, true); });
+    .catch(function(e){
+      diz("f-msg", e.message, true);
+      if (e.sugestao){ limparUso(); el("f-msg").classList.add("db-uso"); el("f-msg").append(botaoUsar(e.palavra, e.sugestao)); }
+    });
 });
 
 /* ---------- simular ---------- */

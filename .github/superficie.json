@@ -459,7 +459,8 @@
         "function aeNovoTexto(",
         "function etapaDe(",
         "function renderAnuncios(",
-        "function abreDirect("
+        "function abreDirect(",
+        "function palavraDaLegenda("
       ]
     },
     "direct-bot.js": {
@@ -469,6 +470,7 @@
         "app.get('/redes/direct/estado'",
         "app.get('/redes/direct/midias'",
         "app.get('/redes/direct/stories'",
+        "app.get('/redes/direct/palavras'",
         "app.post(`/redes/direct/${acao}`",
         "app.post('/redes/direct/regras/excluir'",
         "async function contaDaReq("
@@ -482,7 +484,8 @@
         "function trocarModo(",
         "function criarGrade(",
         "function numeros(",
-        "function arrumar("
+        "function arrumar(",
+        "function conferirUso("
       ]
     }
   }

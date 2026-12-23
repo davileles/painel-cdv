@@ -16,6 +16,7 @@
                  dispositivos); anuncios = peças só para anúncio, que não entram no feed
      direct      a aba Direct (respostas automáticas, direct-ui.js) aparece sempre, mesmo fora de
                  `vistas`; false esconde
+     palavrasLivres  palavras do direct que podem se repetir em vários posts sem aviso (padrão ["CONCIERGE","PARIS"])
      importar    mostra o cartão "Importar da página antiga do Claude"
      pedirChave  função que pede a chave de operador quando o proxy responde 401 (só no gestor)
      libImagem   endereço da biblioteca modern-screenshot do editor de artes (cada painel hospeda
@@ -119,6 +120,13 @@ body[data-tema="light"] #c10-raiz,[data-theme="light"] #c10-raiz{--ok:#1f8a5b;--
 #c10-raiz .abas-dia button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--coral)}
 /* Dia com mais de um post do feed: títulos no cartão do dia e o seletor de posts no detalhe */
 #c10-raiz .dia .fd+.c10-nm{margin-top:8px}
+/* Palavra do direct */
+#c10-raiz .dia .fd.c10-rep{background:none;padding:0 6px;color:var(--warn);font-weight:600}
+#c10-raiz .dia[aria-pressed="true"] .fd.c10-rep{color:inherit}
+#c10-raiz .c10-pal{max-width:720px;margin:0 0 12px;font-size:14px;line-height:1.45}
+#c10-raiz .c10-pal p{margin:0;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
+#c10-raiz .c10-pal .pill{color:var(--warn);border-color:currentColor}
+#c10-raiz .c10-pal .c10-pal-rep{margin-top:6px;padding:9px 12px;border:1px solid var(--line);border-left:4px solid var(--coral);border-radius:8px;background:var(--surface);font-weight:600}
 #c10-raiz .c10-posts{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px;max-width:880px}
 #c10-raiz .c10-posts button{flex:0 1 280px;min-width:0;min-height:48px;text-align:left;display:flex;flex-direction:column;justify-content:center;gap:1px;padding:7px 12px;background:var(--surface);border:1px solid var(--line);border-radius:10px;color:var(--ink)}
 #c10-raiz .c10-posts button[aria-pressed="true"]{border-color:var(--coral);box-shadow:inset 0 0 0 1px var(--coral);background:color-mix(in srgb,var(--coral) 10%,var(--surface))}
@@ -591,6 +599,7 @@ var PADRAO = {
   modos: ["stories","feed","ambos"],
   modoPadrao: "ambos",
   vistas: ["calendario","quadro","producao","anuncios","ideias","direct","dispositivos"],
+  palavrasLivres: ["CONCIERGE","PARIS"],
   importar: true,
   pedirChave: null,
   cabecalhos: null,
@@ -604,6 +613,7 @@ function configura(o){
   if (!c.cores || typeof c.cores !== "object") c.cores = {};
   if (c.frentes.indexOf(c.frentePadrao) < 0) c.frentePadrao = c.frentes[0];
   if (!Array.isArray(c.diasFeed)) c.diasFeed = PADRAO.diasFeed;
+  if (!Array.isArray(c.palavrasLivres)) c.palavrasLivres = PADRAO.palavrasLivres;
   c.modos = (Array.isArray(c.modos) ? c.modos : PADRAO.modos).filter(function(m){ return ["stories","feed","ambos"].indexOf(m) >= 0; });
   if (!c.modos.length) c.modos = ["feed"];
   if (c.modos.indexOf(c.modoPadrao) < 0) c.modoPadrao = c.modos[c.modos.length - 1];
@@ -614,6 +624,21 @@ function configura(o){
   return c;
 }
 function escHtml(s){ return String(s).replace(/[&<>"']/g, function(ch){ return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[ch]; }); }
+/* A palavra que a legenda pede no comentário: a 1ª toda em maiúsculas, com 3+ letras ou números, perto de "comenta"
+   no mesmo trecho. Mesma leitura do pedePalavra do direct-bot (src/regras.js), que prende a palavra ao post. */
+function palavraDaLegenda(legenda){
+  var trechos = String(legenda || "").normalize("NFC").replace(/#[\p{L}\p{N}\p{M}_]+/gu, " ")
+    .replace(/\b(coment(?:a|e|ar|em))(["'“”‘’*_\s]*):/gi, "$1 ").split(/[\n\r.!?;:…]+/);
+  for (var i = 0; i < trechos.length; i++){
+    var t = trechos[i].match(/[\p{L}\p{N}]+/gu) || [];
+    for (var v = 0; v < t.length; v++) if (/^coment(a|e|ar|em)$/i.test(t[v])){
+      var p = t.slice(v + 1, v + 6).filter(function(x){ return x.length >= 3 && x === x.toUpperCase() && x !== x.toLowerCase(); })[0];
+      if (p) return p;
+    }
+  }
+  return "";
+}
+function chavePalavra(p){ return String(p || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase(); }
 function poeEstilo(){
   if (document.getElementById("c10-estilo")) return;
   var st = document.createElement("style"); st.id = "c10-estilo"; st.textContent = CSS;
@@ -640,6 +665,7 @@ function abrir(container, opcoes){
   return api;
 }
 window.Conteudo10x = {abrir: abrir};
+window.Conteudo10x.palavraDaLegenda = palavraDaLegenda; /* para o teste */
 
 /* Código da aba Direct (direct-ui.js), carregado uma vez por página, na 1ª abertura da aba. */
 var DIRECT_LIB = null;
@@ -836,6 +862,31 @@ function maisDias(id, n){ var d = dt(id); d.setDate(d.getDate() + n); return d.g
 function diaDeFeed(id){ return DIAS_FEED.indexOf(dt(id).getDay()) >= 0; }
 function vago(id){ return diaDeFeed(id) && id >= hojeId() && !postsDe(id).length; }
 function seloFeed(p){ var c = p.formato === "Carrossel" ? "▦ " : "▶ ", n = pendAbertas(p); return c + (p.formato || "Post") + " · " + (p.status || "Roteirizado") + (n ? " · " + n + " pend." : ""); }
+/* ---- palavra do direct: cada post precisa de uma só dele ---- */
+var PALAVRA = {}, LIVRES = cfg.palavrasLivres.map(chavePalavra), noBot = null; /* PALAVRA: id do post -> palavra; noBot: palavras com regra no Direct (null = não sei) */
+function lerPalavras(){ PALAVRA = {}; feed.forEach(function(p){ var w = palavraDaLegenda(p.legenda); if (w && diaPost(p.id)) PALAVRA[p.id] = w; }); }
+/* Dias dos outros posts que pedem a mesma palavra. Post pulado não vai ao ar, então não conta. */
+function outrosComPalavra(p){
+  var k = chavePalavra(PALAVRA[p.id]);
+  if (!k || p.status === "Pulado" || LIVRES.indexOf(k) >= 0) return [];
+  return feed.filter(function(x){ return x.id !== p.id && x.status !== "Pulado" && chavePalavra(PALAVRA[x.id]) === k; }).map(function(x){ return ddmm(diaPost(x.id)); });
+}
+function repetida(p){ return p.status !== "Postado" && outrosComPalavra(p).length > 0; }
+function linhaPalavra(p){
+  var w = PALAVRA[p.id]; if (!w) return null;
+  var k = chavePalavra(w), outros = outrosComPalavra(p), falta = noBot && ["Postado","Pulado"].indexOf(p.status) < 0 && LIVRES.indexOf(k) < 0 && noBot.indexOf(k) < 0;
+  return h("div",{class:"c10-pal"}, h("p",null, "Palavra do direct: ", h("b",{text:w}), falta ? h("span",{class:"pill",text:"Falta criar no Direct"}) : null),
+    outros.length ? h("p",{class:"c10-pal-rep",text:"Também está " + (outros.length > 1 ? "nos posts de " + outros.slice(0, -1).join(", ") + " e " + outros[outros.length - 1] : "no post de " + outros[0]) + ". Cada post precisa de uma palavra só dele."}) : null);
+}
+/* Uma vez por abertura da tela. Se falhar (bot antigo, sem conexão), só não aparece o "Falta criar". */
+function carregarPalavras(){
+  if (VISTAS.indexOf("direct") < 0) return;
+  pedir("GET", "/redes/direct/palavras?painel=" + PERFIL).then(function(j){
+    if (destruida || !Array.isArray(j.palavras)) return;
+    noBot = j.palavras.filter(function(x){ return x.regra_id != null; }).map(function(x){ return chavePalavra(x.palavra); });
+    renderDetalhe();
+  }).catch(function(){});
+}
 function vazioTotal(){ return ["dias","feed","ideias"].every(function(c){ var s = colEstado(c); return s.carregada && !s.docs.length; }); }
 /* Dias que aparecem no calendário, conforme o filtro Stories / Feed / Ambos. */
 function idsDoCalendario(){
@@ -920,6 +971,7 @@ function renderSemanas(){
       ps.forEach(function(x, i){
         if (i && !d) b.append(h("span",{class:"c10-nm",text:x.titulo || "Post sem título"}));
         b.append(h("span",{class:"fd" + (x.status === "Postado" ? " c10-ok" : ""),text:(ps.length > 1 && horaPost(x) ? horaPost(x) + " · " : "") + seloFeed(x)}));
+        if (repetida(x)) b.append(h("span",{class:"fd c10-rep",text:"Palavra repetida"}));
       });
       if (!ps.length && modoCal !== "stories" && vago(id)) b.append(h("span",{class:"fd vago",text:"Feed vago"}));
       row.append(b);
@@ -1439,6 +1491,7 @@ function detalheFeed(box, p, id){
     painel.append(h("label",null,"Gravar até", h("span",{class:"prazo" + (venc ? " atraso" : ""),text:DOW[dt(pz.id).getDay()] + " " + ddmm(pz.id) + (pz.derivado ? " (D-3)" : "") + (venc ? (pz.id === hojeId() ? " · é hoje" : " · passou") : "")})));
   }
   box.append(painel);
+  var pal = linhaPalavra(p); if (pal) box.append(pal);
   var post = h("div",{class:"post c10-post"});
   if (p.formato === "Reels"){
     var reels = h("div",{class:"post"});
@@ -1711,6 +1764,7 @@ function cartaoQuadro(it, nomeEtapa){
   if (it.tipo === "feed" && it.etapa !== "postado"){
     var np = pendAbertas(x);
     if (np) poe(np === 1 ? "1 pendência aberta" : np + " pendências abertas");
+    if (repetida(x)) poe("Palavra repetida");
     var pz = prazoDe(x);
     if (pz && x.formato === "Reels" && (x.status || "Roteirizado") === "Roteirizado" && it.etapa === "gravar") poe("Gravar até " + DOW[dt(pz.id).getDay()] + " " + ddmm(pz.id), prazoVencido(x));
   }
@@ -3335,7 +3389,7 @@ function semChave(){
     h("button",{type:"button",class:"c10-btn cheio",text:"Informar a chave",onclick:function(){
       if (!cfg.pedirChave()) return;
       semChaveAtiva = false; box.hidden = true; aviso("");
-      recarregarTudo();
+      recarregarTudo(); carregarPalavras();
       if (vista === "direct") abreDirect();
     }}));
   else box.append(h("span",null, h("b",{text:"Sessão sem acesso. "}), "Entre de novo no painel para carregar o Conteúdo 10x."));
@@ -3360,7 +3414,7 @@ function iniciar(){
   db.collection("feed").onSnapshot(function(s){
     chegou(s);
     feed = s.docs.map(function(d){ var o = Object.assign({}, d.data()); o.id = d.id; return o; }).sort(function(a,b){ var x = diaPost(a.id) || a.id, y = diaPost(b.id) || b.id; return x === y ? ordPost(a.id) - ordPost(b.id) : (x < y ? -1 : 1); });
-    escolheSel(); renderSemanas(); renderDetalhe(); listas();
+    lerPalavras(); escolheSel(); renderSemanas(); renderDetalhe(); listas();
   }, function(e){ clearTimeout(timerDemora); var lp = el("l-producao"); lp.textContent = ""; lp.append(h("p",{class:"c10-vazio",text:"Os posts do feed não carregaram."})); aviso("Não consegui carregar os posts do feed (" + (e && e.code || "erro") + "). Os stories continuam valendo; tento de novo a cada minuto."); });
   db.collection("ideias").onSnapshot(function(s){
     chegou(s);
@@ -3381,6 +3435,7 @@ function iniciar(){
 function painelVisivel(){ return raiz.isConnected && raiz.getClientRects().length > 0; }
 /* Chamado pelo painel a cada abertura da aba: carrega na 1ª vez; depois só atualiza. */
 function atualizar(){
+  if (!semChaveAtiva) carregarPalavras();
   if (!iniciado){ iniciado = true; iniciar(); return; }
   if (!semChaveAtiva) recarregarTudo();
   if (vista === "direct") abreDirect();

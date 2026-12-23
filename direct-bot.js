@@ -33,6 +33,7 @@ const ACOES = {
   simular: ['texto', 'media_id', 'canal', 'story_id'],
   regras: ['id', 'palavra', 'variacoes', 'media_id', 'media_rotulo', 'media_link', 'mensagem', 'botao', 'url', 'respostas', 'ativa',
     'onde', 'exata', 'qualquer', 'sequencia', 'story_id', 'story_rotulo', 'story_em', 'vincular', 'armada_em'],
+  'palavras/livre': ['palavras', 'id'],   // está livre? id = regra em edição
 };
 
 function registrar(app, { fetch, opAutorizado, tenantDaReq }) {
@@ -88,7 +89,11 @@ function registrar(app, { fetch, opAutorizado, tenantDaReq }) {
     // Bot ainda na versão anterior, sem a lista de posts ou de stories.
     if (r.status === 404 && LISTAS[rota]) return res.status(404).json({ ok: false, erro: `O Direct Bot ainda não sabe listar os ${LISTAS[rota]}. Tente de novo em alguns minutos.` });
     // 502 com mensagem é a Meta que não respondeu ao bot.
-    if (REPASSA.includes(r.status) || (r.status === 502 && j && typeof j.erro === 'string')) return res.status(r.status).json({ ok: false, erro: String((j && j.erro) || `HTTP ${r.status}`) });
+    if (REPASSA.includes(r.status) || (r.status === 502 && j && typeof j.erro === 'string')) {
+      // Palavra repetida (400): vai junto a sugestão de uma livre.
+      const extra = r.status === 400 && j && typeof j.sugestao === 'string' ? { sugestao: j.sugestao, palavra: j.palavra } : {};
+      return res.status(r.status).json(Object.assign({ ok: false, erro: String((j && j.erro) || `HTTP ${r.status}`) }, extra));
+    }
     console.error(`[direct-bot] ${metodo} ${rota}: HTTP ${r.status}`);
     return res.status(502).json({ ok: false, erro: `O Direct Bot respondeu com erro (HTTP ${r.status}).` });
   }
@@ -121,11 +126,17 @@ function registrar(app, { fetch, opAutorizado, tenantDaReq }) {
     await repassar(res, conta, 'GET', 'stories');
   });
 
+  // Palavras já usadas na conta, inclusive as de regras que acabaram: nenhuma se repete.
+  app.get('/redes/direct/palavras', async (req, res) => {
+    const conta = await contaDaReq(req, res); if (!conta) return;
+    await repassar(res, conta, 'GET', 'palavras');
+  });
+
   for (const [acao, campos] of Object.entries(ACOES)) {
     app.post(`/redes/direct/${acao}`, async (req, res) => {
       const conta = await contaDaReq(req, res); if (!conta) return;
       const b = corpoDe(req), limpo = {};
-      for (const c of campos) if (['string', 'number', 'boolean'].includes(typeof b[c]) || (c === 'sequencia' && Array.isArray(b[c]))) limpo[c] = b[c];
+      for (const c of campos) if (['string', 'number', 'boolean'].includes(typeof b[c]) || (['sequencia', 'palavras'].includes(c) && Array.isArray(b[c]))) limpo[c] = b[c];
       await repassar(res, conta, 'POST', acao, limpo);
     });
   }
