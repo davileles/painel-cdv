@@ -105,6 +105,10 @@ body[data-tema="light"] #db-raiz,[data-theme="light"] #db-raiz{--ok:#176b45;--wa
 #db-raiz .db-num{font-size:14px;color:var(--cinza);display:flex;flex-wrap:wrap;gap:0 14px;align-items:baseline;font-variant-numeric:tabular-nums}
 #db-raiz .db-num b{color:var(--ink);font-size:15px}
 #db-raiz .db-num .db-ctr b{font-size:18px;font-weight:900}
+#db-raiz .db-canais{display:flex;flex-direction:column;gap:4px}
+#db-raiz .db-canais .db-linha{gap:0 8px}
+#db-raiz .db-canais .db-linha>b{min-width:72px;font-size:14px}
+#db-raiz .db-canais .db-num b{font-size:14px}
 #db-raiz .db-filtro{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;justify-content:space-between}
 #db-raiz .db-filtro .db-seg{flex:0 1 340px}
 #db-res{grid-column:1/-1;display:flex;flex-direction:column;gap:10px;border-bottom:1px solid var(--line);padding-bottom:14px;min-width:0}
@@ -125,7 +129,7 @@ body[data-tema="light"] #db-raiz,[data-theme="light"] #db-raiz{--ok:#176b45;--wa
 #db-raiz .db-copia{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;border-top:1px solid var(--line);padding-top:12px}
 #db-raiz .db-copia div{flex:1 1 280px;min-width:0}
 #db-raiz .db-copia code{display:block;font:500 14px/1.4 ui-monospace,Menlo,Consolas,monospace;color:var(--ink);background:none;padding:0;overflow-wrap:anywhere}
-@media (max-width:760px){#db-form{grid-template-columns:minmax(0,1fr)}#db-raiz .db-bloco{padding:14px}}
+@media (max-width:760px){#db-raiz .db-canais .db-linha>b{flex:1 1 100%}#db-form{grid-template-columns:minmax(0,1fr)}#db-raiz .db-bloco{padding:14px}}
 @media (prefers-reduced-motion:reduce){#db-raiz *{animation:none!important;transition:none!important}}
 `;
 
@@ -153,6 +157,7 @@ var HTML = `<div class="db-cab"><h1>Direct <span>Bot</span></h1><b id="db-conta"
         <div id="db-posts" hidden><div class="db-grade" id="db-posts-grade" role="radiogroup" aria-label="Posts publicados"></div>
           <div class="db-linha"><p id="db-posts-msg" class="db-cinza" role="status" hidden></p><button type="button" class="db-btn" id="db-posts-mais" hidden></button></div></div>
         <label class="db-chk"><input type="radio" name="alcance" value="todos"> Em todos os posts</label>
+        <p class="db-cinza" id="db-nota-anuncio" hidden></p>
         <input type="hidden" name="media_id" hidden><input type="hidden" name="media_rotulo" hidden><input type="hidden" name="media_link" hidden></fieldset>
       <fieldset id="db-c-story" hidden><legend>Em quais stories</legend>
         <label class="db-chk"><input type="radio" name="alcance_story" value="todos" checked> Em todos os stories</label>
@@ -395,9 +400,14 @@ function desenharResultados(){
   box.append(h("h3",{text:"Resultados: " + PERIODOS.filter(function(p){ return p[0] === periodo; })[0][1].toLowerCase()}), dl);
   if (!mede) box.append(h("p",{class:"db-cinza",text:"Sem link para medir."}));
   else if (m.rastreados < m.enviados) box.append(h("p",{class:"db-cinza",text:conta1(m.enviados - m.rastreados, "envio saiu", "envios saíram") + " sem link medido e não " + (m.enviados - m.rastreados === 1 ? "entra" : "entram") + " no CTR."}));
-  if (r.onde === "ambos") [["Comentários","comentario"],["Stories","story"]].forEach(function(k){
-    box.append(h("div",{class:"db-linha"}, h("b",{text:k[0]}), numeros(m.canais[k[1]], !!r.url)));
-  });
+  porCanal(r).forEach(function(l){ box.append(l); });
+}
+/* Números por canal: post e anúncio só se separam quando houve resposta em anúncio. */
+function temAnuncio(r){ var a = r.metricas && r.metricas.canais && r.metricas.canais.anuncio; return !!a && !!(a.enviados || a.falhas); }
+function porCanal(r){
+  var c = temAnuncio(r) ? [["Posts","post"],["Anúncios","anuncio"]] : r.onde === "ambos" ? [["Comentários","comentario"]] : [];
+  if (r.onde === "ambos") c.push(["Stories","story"]);
+  return c.map(function(k){ return h("div",{class:"db-linha"}, h("b",{text:k[0]}), numeros(r.metricas.canais[k[1]], !!r.url)); });
 }
 
 /* ---------- palavras ---------- */
@@ -420,11 +430,12 @@ function desenharRegras(){
       r.variacoes ? h("span",{class:"db-cinza",text:"Também aceita: " + r.variacoes}) : null,
       r.vincular && r.exata ? h("span",{class:"db-cinza",text:"Vale até o post sair; depois, a palavra pode vir no meio da frase."}) : null,
       h("span",{class:"db-cinza"}, linkSeguro(r.url)),
-      r.media_id ? h("span",{class:"db-cinza"}, "Só no post: ", nomeDoPost(r)) : null,
+      r.media_id ? h("span",{class:"db-cinza"}, E.anuncios ? "No post e nos anúncios que pedirem a palavra: " : "Só no post: ", nomeDoPost(r)) : null,
       r.vinculada_em ? h("span",{class:"db-cinza",text:"Vinculada sozinha em " + quando(r.vinculada_em)}) : null,
       r.vinculo_erro ? h("span",{class:"db-erro",text:r.vinculo_erro}) : null,
       r.story_id ? h("span",{class:"db-cinza",text:"Só no story: " + (r.story_em ? (expirado(r) ? quando(r.story_em) : hora(r.story_em)) : "ID " + r.story_id)}) : null,
       r.metricas ? numeros(r.metricas, !!r.url) : h("span",{class:"db-cinza",text:conta1(t.enviado || 0, "enviado", "enviados") + ", " + conta1(t.falhou || 0, "falha", "falhas")}));
+    if (temAnuncio(r)) info.append(h("div",{class:"db-canais"}, ...porCanal(r)));
     ul.append(h("li",{"data-id":r.id}, info, h("div",{class:"db-linha"},
       h("button",{type:"button",class:"db-btn",text:r.ativa ? "Desligar" : "Ativar","aria-label":(r.ativa ? "Desligar " : "Ativar ") + r.palavra,onclick:function(ev){ alternar(ev.currentTarget, r); }}),
       h("button",{type:"button",class:"db-btn",text:"Editar","aria-label":"Editar " + r.palavra,onclick:function(){ abrirForm(r); }}),
@@ -657,7 +668,9 @@ function previa(){
   if (x.sequencia.length) resto.append(h("p",{class:"db-cinza",text:({comentario:"Quando a pessoa responder:", story:"Em seguida:", ambos:"Em seguida, no story. No comentário, quando a pessoa responder:"})[x.onde]}));
   x.sequencia.forEach(function(t){ resto.append(h("div",{class:"db-balao"}, h("p",{text:t}))); });
   el("prox").hidden = !x.vincular;
-  el("prox").textContent = "Fica ativa em todos os posts até o post sair. Quando ele for publicado com “comenta " + (x.palavra || "PALAVRA") + "” na legenda, o bot prende a palavra nele.";
+  el("prox").textContent = "Fica ativa em todos os posts até o post sair. Quando ele for publicado com “comenta " + (x.palavra || "PALAVRA") + "” na legenda, os outros posts deixam de responder.";
+  el("nota-anuncio").hidden = !(E.anuncios && noPost());
+  el("nota-anuncio").textContent = "Também responde nos anúncios que pedirem esta palavra, antes e depois do post. No texto do anúncio, escreva “comenta " + (x.palavra || "PALAVRA") + "”.";
 }
 F.addEventListener("input", previa);
 el("nova").addEventListener("click", function(){ abrirForm(null); });
@@ -708,7 +721,7 @@ function desenharEnvios(){
   E.envios.forEach(function(e){
     var s = SITUACAO[e.situacao] || [e.situacao, ""];
     ul.append(h("li",null, h("div",{class:"db-info"},
-      h("div",{class:"db-linha"}, h("b",{text:e.palavra}), h("span",{class:"db-selo " + s[1],text:s[0]}), e.canal ? h("span",{class:"db-selo",text:e.canal === "story" ? "Story" : "Comentário"}) : null, h("span",{class:"db-cinza",text:quando(e.criado_em)})),
+      h("div",{class:"db-linha"}, h("b",{text:e.palavra}), h("span",{class:"db-selo " + s[1],text:s[0]}), e.canal ? h("span",{class:"db-selo",text:e.canal === "story" ? "Story" : e.anuncio ? "Anúncio" : "Comentário"}) : null, h("span",{class:"db-cinza",text:quando(e.criado_em)})),
       h("span",{text:(e.usuario ? "@" + e.usuario : "Pessoa não identificada") + (e.texto ? ": " + e.texto : "")}),
       andamento(e) ? h("span",{class:e.seq === "falhou" ? "db-erro" : "db-cinza",text:andamento(e)}) : null,
       e.erro ? h("span",{class:e.situacao === "falhou" || e.seq === "falhou" ? "db-erro" : "db-cinza",text:"Motivo: " + e.erro}) : null,
