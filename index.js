@@ -3473,6 +3473,8 @@ app.post('/ofertas/rejeitar-todas', async (req, res) => {
 // ── Enfileirar oferta no baileys-server para envio via WhatsApp ───────────────
 // Proxy para /radar/enviar do baileys-server, mantendo o gerador desacoplado.
 const BAILEYS_URL = process.env.BAILEYS_URL || 'https://baileys-server-production-ebfe.up.railway.app';
+// Desde 23/12/2026 o baileys exige credencial em /grupos-gestao/*.
+const BAILEYS_OP = { 'X-CDV-Op': process.env.CAMPANHAS_KEY || '' };
 
 // ── Alerta operacional para o grupo interno do operador ───────────────────────
 // Avisos de infraestrutura (coleta degradada, parser quebrado) — NAO sao ofertas
@@ -5540,14 +5542,14 @@ async function coletarGruposCdv(forcar) {
   if (!forcar && _gruposBrutos && Date.now() - _gruposBrutos.em < 10 * 60 * 1000) return _gruposBrutos;
   if (_gruposBrutosEmVoo) return _gruposBrutosEmVoo;
   _gruposBrutosEmVoo = (async () => {
-    const rg = await fetch(`${BAILEYS_URL}/grupos-gestao/grupos?operacao=cdv`, { timeout: 60000 });
+    const rg = await fetch(`${BAILEYS_URL}/grupos-gestao/grupos?operacao=cdv`, { timeout: 60000, headers: BAILEYS_OP });
     const dg = await rg.json().catch(() => ({}));
     if (!rg.ok || !dg.ok) throw new Error('baileys-server: ' + (dg.erro || ('HTTP ' + rg.status)));
     const grupos = [];
     await carregarGruposClube();
     for (const g of (dg.grupos || [])) {
       if (grupoAposentado(g.jid)) continue; // banido/trocado: fora da conferência e da remoção
-      const r = await fetch(`${BAILEYS_URL}/grupos-gestao/membros?jid=${encodeURIComponent(g.jid)}`, { timeout: 60000 });
+      const r = await fetch(`${BAILEYS_URL}/grupos-gestao/membros?jid=${encodeURIComponent(g.jid)}`, { timeout: 60000, headers: BAILEYS_OP });
       const d = await r.json().catch(() => ({}));
       grupos.push({ jid: g.jid, nome: g.nome, membros: d.ok ? (d.membros || []) : [], executores: g.executores || [] });
       await new Promise(res => setTimeout(res, 600));
@@ -5582,7 +5584,7 @@ async function _listaGruposCdvBruta() {
   if (_gruposBrutos) return _gruposBrutos.grupos.map(g => ({ jid: g.jid, nome: g.nome }));
   if (_gruposListaCache && Date.now() - _gruposListaCache.em < 10 * 60 * 1000) return _gruposListaCache.lista;
   try {
-    const rg = await fetch(`${BAILEYS_URL}/grupos-gestao/grupos?operacao=cdv`, { timeout: 30000 });
+    const rg = await fetch(`${BAILEYS_URL}/grupos-gestao/grupos?operacao=cdv`, { timeout: 30000, headers: BAILEYS_OP });
     const dg = await rg.json().catch(() => ({}));
     if (!rg.ok || !dg.ok) return (_gruposListaCache && _gruposListaCache.lista) || [];
     const lista = (dg.grupos || []).map(g => ({ jid: g.jid, nome: g.nome || g.jid }));
@@ -5651,7 +5653,7 @@ async function membrosGruposConcierge(jids, { rapido = false } = {}) {
       const n = String(nomes.get(jid) || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
       if (!/^(consultoria|travel concierge)/.test(n)) continue; // nunca o Grupo Operador nem grupo do CDV
       try {
-        const r = await fetch(`${BAILEYS_URL}/grupos-gestao/membros?jid=${encodeURIComponent(jid)}`, { timeout: 60000 });
+        const r = await fetch(`${BAILEYS_URL}/grupos-gestao/membros?jid=${encodeURIComponent(jid)}`, { timeout: 60000, headers: BAILEYS_OP });
         const d = await r.json().catch(() => ({}));
         if (d.ok) porJid.set(jid, d.membros || []);
       } catch (e) { console.warn('[concierge] acompanhantes', jid, e.message); }
@@ -6283,7 +6285,7 @@ async function executarRemocaoTico({ alvo, grupos, invasor = false, total = 1, g
   {
     const telefone = String(alvo.telefone).replace(/\D/g, '');
     const rp = await fetch(`${BAILEYS_URL}/grupos-gestao/participante`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, timeout: 30000,
+      method: 'POST', headers: { 'Content-Type': 'application/json', ...BAILEYS_OP }, timeout: 30000,
       body: JSON.stringify({ acao: 'remove', telefone, jids: grupos.map(g => g.jid), soTico: true, origem: manual ? 'retirada-manual' : 'assinatura-invalida', operacao: 'cdv' }),
     });
     const dp = await rp.json().catch(() => ({}));
@@ -6294,7 +6296,7 @@ async function executarRemocaoTico({ alvo, grupos, invasor = false, total = 1, g
       const ate = Date.now() + 20 * 60 * 1000;
       while (Date.now() < ate) {
         await new Promise(r => setTimeout(r, 10000));
-        const rt = await fetch(`${BAILEYS_URL}/grupos-gestao/tarefa/${encodeURIComponent(dp.jobId)}`, { timeout: 15000 }).catch(() => null);
+        const rt = await fetch(`${BAILEYS_URL}/grupos-gestao/tarefa/${encodeURIComponent(dp.jobId)}`, { timeout: 15000, headers: BAILEYS_OP }).catch(() => null);
         const dt = rt ? await rt.json().catch(() => ({})) : {};
         if (dt.ok && dt.tarefa && dt.tarefa.estado !== 'rodando') { tarefa = dt.tarefa; break; }
         if (rt && rt.status === 404) { erro = 'o baileys-server reiniciou no meio da tarefa'; break; }
