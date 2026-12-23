@@ -67,6 +67,8 @@ const url = (s) => `http://127.0.0.1:${s.address().port}`;
     await pede('POST', 'regras?painel=tica', TSP, { ...nova, media_link: ['x'] }); assert.deepStrictEqual(pedidos.pop().corpo, nova);
     await pede('POST', 'simular?painel=tica', TSP, { texto: 'x', canal: 'story', story_id: '5' }); assert.deepStrictEqual(pedidos.pop().corpo, { texto: 'x', canal: 'story', story_id: '5' });
 
+    resposta = [200, { regra: null, motivo: 'citou' }]; r = await pede('POST', 'simular?painel=tica', TSP, { texto: 'meu carro' }); assert.deepStrictEqual([r.status, r.j.regra, r.j.motivo], [200, null, 'citou']); pedidos.pop(); resposta = [200, {}];
+
     // Palavras usadas: lista, conferência e a sugestão que volta no erro.
     r = await pede('GET', 'palavras?painel=tica&conta=davi', TSP); assert.strictEqual(r.status, 200);
     assert.deepStrictEqual(pedidos.pop(), { rota: 'GET /api/palavras', conta: 'tica', auth: 'Bearer chave-de-teste', corpo: '' });

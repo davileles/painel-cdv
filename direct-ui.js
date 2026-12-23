@@ -151,7 +151,7 @@ var HTML = `<div class="db-cab"><h1>Direct <span>Bot</span></h1><b id="db-conta"
         <label class="db-chk"><input type="radio" name="onde" value="story"> Stories</label>
         <label class="db-chk"><input type="radio" name="onde" value="ambos"> Os dois</label></div></fieldset>
       <fieldset id="db-c-post"><legend>Em quais posts</legend>
-        <label class="db-chk"><input type="radio" name="alcance" value="proximo"> Só no próximo post que pedir esta palavra</label>
+        <label class="db-chk"><input type="radio" name="alcance" value="proximo"> <span id="db-r-proximo"></span></label>
         <p class="db-cinza" id="db-prox" hidden></p>
         <label class="db-chk"><input type="radio" name="alcance" value="um"> Só em um post que já saiu</label>
         <div id="db-posts" hidden><div class="db-grade" id="db-posts-grade" role="radiogroup" aria-label="Posts publicados"></div>
@@ -171,10 +171,10 @@ var HTML = `<div class="db-cab"><h1>Direct <span>Bot</span></h1><b id="db-conta"
       <p id="db-uso-palavra" class="db-erro db-uso" role="status" hidden></p>
       <label id="db-c-variacoes">Também aceita (separadas por vírgula)<input name="variacoes" maxlength="200" autocomplete="off"></label>
       <p id="db-uso-variacoes" class="db-erro db-uso" role="status" hidden></p>
-      <fieldset id="db-c-exata"><legend>A palavra pode aparecer</legend><div class="db-lado">
-        <label class="db-chk"><input type="radio" name="exata" value="0" checked> No meio da frase</label>
+      <fieldset id="db-c-exata"><legend id="db-r-quando"></legend><div class="db-lado">
+        <label class="db-chk"><input type="radio" name="exata" value="0" checked> <span id="db-r-frase"></span></label>
         <label class="db-chk"><input type="radio" name="exata" value="1"> <span id="db-r-exata"></span></label></div>
-        <p class="db-cinza">Só ela: evita responder quem só citou a palavra numa frase.<span id="db-exata-post" hidden> Vale até o post sair; depois, a palavra pode vir no meio da frase.</span></p></fieldset>
+        <p class="db-cinza"><span id="db-exata-ajuda"></span><span id="db-exata-post" hidden></span></p></fieldset>
       <label><span id="db-r-mensagem"></span><textarea name="mensagem" rows="3" maxlength="900"></textarea></label>
       <label>Texto do botão (até 20 letras)<input name="botao" maxlength="20" autocomplete="off"></label>
       <label>Link<input name="url" type="url" inputmode="url" maxlength="500" placeholder="https://" autocomplete="off"></label>
@@ -424,14 +424,14 @@ function desenharRegras(){
       h("div",{class:"db-linha"}, h("b",{text:r.palavra}), h("span",{class:"db-selo" + (r.ativa ? " ok" : ""),text:r.ativa ? "Ativa" : "Desligada"}),
         r.onde ? h("span",{class:"db-selo",text:CANAL[r.onde]}) : null,
         r.vincular ? h("span",{class:"db-selo warn",text:"Esperando o post sair"}) : null,
-        r.qualquer ? h("span",{class:"db-selo",text:"Qualquer mensagem"}) : r.exata ? h("span",{class:"db-selo",text:"Só a palavra exata"}) : null,
+        r.qualquer ? h("span",{class:"db-selo",text:"Qualquer mensagem"}) : r.exata ? h("span",{class:"db-selo",text:E.pedido ? "Só a quem pede" : "Só a palavra exata"}) : null,
         extras(r).length ? h("span",{class:"db-selo",text:(extras(r).length + 1) + " mensagens"}) : null,
         expirado(r) ? h("span",{class:"db-selo warn",text:"Story expirado"}) : null),
       r.variacoes ? h("span",{class:"db-cinza",text:"Também aceita: " + r.variacoes}) : null,
-      r.vincular && r.exata ? h("span",{class:"db-cinza",text:"Vale até o post sair; depois, a palavra pode vir no meio da frase."}) : null,
+      r.vincular && r.exata ? h("span",{class:"db-cinza",text:AJUDA_POST()}) : null,
       h("span",{class:"db-cinza"}, linkSeguro(r.url)),
-      r.media_id ? h("span",{class:"db-cinza"}, E.anuncios ? "No post e nos anúncios que pedirem a palavra: " : "Só no post: ", nomeDoPost(r)) : null,
-      r.vinculada_em ? h("span",{class:"db-cinza",text:"Vinculada sozinha em " + quando(r.vinculada_em)}) : null,
+      r.media_id ? h("span",{class:"db-cinza"}, E.pedido && r.vinculada_em ? "Responde em qualquer post ou anúncio. Ligada ao post: " : E.anuncios ? "No post e nos anúncios que pedirem a palavra: " : "Só no post: ", nomeDoPost(r)) : null,
+      r.vinculada_em ? h("span",{class:"db-cinza",text:(E.pedido ? "Ligada sozinha em " : "Vinculada sozinha em ") + quando(r.vinculada_em)}) : null,
       r.vinculo_erro ? h("span",{class:"db-erro",text:r.vinculo_erro}) : null,
       r.story_id ? h("span",{class:"db-cinza",text:"Só no story: " + (r.story_em ? (expirado(r) ? quando(r.story_em) : hora(r.story_em)) : "ID " + r.story_id)}) : null,
       r.metricas ? numeros(r.metricas, !!r.url) : h("span",{class:"db-cinza",text:conta1(t.enviado || 0, "enviado", "enviados") + ", " + conta1(t.falhou || 0, "falha", "falhas")}));
@@ -540,6 +540,8 @@ function conferirUso(campo){
   CAMPO[c].addEventListener("input", function(){ limparUso(c); });
 });
 
+/* `E.pedido`: o bot decide pelo comentário, em qualquer post ou anúncio. Sem ele (versão anterior), valem os textos antigos. */
+function AJUDA_POST(){ return E.pedido ? "No post dela, basta a palavra aparecer. Nos outros, só responde a quem pede." : "Vale até o post sair; depois, a palavra pode vir no meio da frase."; }
 /* Mostra só os campos que valem para a escolha atual. */
 function arrumar(){
   var onde = marcado("onde"), post = noPost(), story = noStory(), tudo = aTudo(), temExtras = caixas().length > 0;
@@ -548,7 +550,13 @@ function arrumar(){
   el("c-variacoes").hidden = el("c-exata").hidden = tudo; if (tudo) limparUso();
   el("exata-post").hidden = !(post && marcado("alcance") === "proximo");
   el("r-palavra").textContent = tudo ? "Nome desta resposta (só para você)" : "Palavra que a pessoa " + ({comentario:"comenta", story:"manda no story", ambos:"escreve"})[onde];
-  el("r-exata").textContent = "Só ela " + ({comentario:"no comentário", story:"na resposta", ambos:"no comentário ou na resposta"})[onde];
+  var novo = !!E.pedido;
+  el("exata-post").textContent = " " + AJUDA_POST();
+  el("r-proximo").textContent = novo ? "Em um post que ainda vai sair" : "Só no próximo post que pedir esta palavra";
+  el("r-quando").textContent = novo ? "Quando responder" : "A palavra pode aparecer";
+  el("r-frase").textContent = novo ? "Quando a palavra aparecer" : "No meio da frase";
+  el("exata-ajuda").textContent = novo ? "Só a quem pede: “quero visto” recebe; “tirei meu visto” não." : "Só ela: evita responder quem só citou a palavra numa frase.";
+  el("r-exata").textContent = novo ? "Só a quem pede a palavra" : "Só ela " + ({comentario:"no comentário", story:"na resposta", ambos:"no comentário ou na resposta"})[onde];
   el("nota-seq").hidden = !(post && temExtras);
   gPosts.mostrar(post && marcado("alcance") === "um"); gStories.mostrar(story && marcado("alcance_story") === "um");
   previa();
@@ -668,9 +676,13 @@ function previa(){
   if (x.sequencia.length) resto.append(h("p",{class:"db-cinza",text:({comentario:"Quando a pessoa responder:", story:"Em seguida:", ambos:"Em seguida, no story. No comentário, quando a pessoa responder:"})[x.onde]}));
   x.sequencia.forEach(function(t){ resto.append(h("div",{class:"db-balao"}, h("p",{text:t}))); });
   el("prox").hidden = !x.vincular;
-  el("prox").textContent = "Fica ativa em todos os posts até o post sair. Quando ele for publicado com “comenta " + (x.palavra || "PALAVRA") + "” na legenda, os outros posts deixam de responder.";
-  el("nota-anuncio").hidden = !(E.anuncios && noPost());
-  el("nota-anuncio").textContent = "Também responde nos anúncios que pedirem esta palavra, antes e depois do post. No texto do anúncio, escreva “comenta " + (x.palavra || "PALAVRA") + "”.";
+  var palavra = x.palavra || "PALAVRA", r = editando && E.regras.filter(function(k){ return k.id === editando; })[0];
+  var ligada = !!(r && r.vinculada_em && x.media_id === r.media_id);
+  el("prox").textContent = E.pedido ? "Responde a quem pedir a palavra, em qualquer post ou anúncio. Quando o post sair, ela fica ligada a ele para separar os resultados. Escreva " + palavra.toUpperCase() + " em maiúsculas na legenda." : "Fica ativa em todos os posts até o post sair. Quando ele for publicado com “comenta " + palavra + "” na legenda, os outros posts deixam de responder.";
+  el("nota-anuncio").hidden = !(E.anuncios && noPost()) || !!(E.pedido && x.vincular);
+  el("nota-anuncio").textContent = E.pedido && ligada ? "Já ligada ao post dela. Responde a quem pedir a palavra, em qualquer post ou anúncio."
+    : E.pedido && marcado("alcance") === "todos" ? "Responde sempre que a palavra aparecer, em qualquer post ou anúncio, menos com “não” antes."
+    : "Também responde nos anúncios que pedirem esta palavra, antes e depois do post. No texto do anúncio, escreva “comenta " + palavra + "”.";
 }
 F.addEventListener("input", previa);
 el("nova").addEventListener("click", function(){ abrirForm(null); });
@@ -694,17 +706,24 @@ F.addEventListener("submit", function(ev){
 });
 
 /* ---------- simular ---------- */
+var SIM_POR = {pedido:"é um pedido", contexto:"a legenda do post traz a palavra", digitacao:"é um pedido, com erro de digitação", geral:"a palavra aparece"};
+var SIM_NAO = {citou:"só citou a palavra", negou:"a pessoa disse que não quer", "sem-palavra":"nenhuma palavra reconhecida"};
 el("sim").addEventListener("submit", function(ev){
   ev.preventDefault();
   var texto = el("sim-txt").value.trim(), box = el("sim-res"), canal = ev.target.elements.canal.value;
   if (!texto){ el("sim-txt").focus(); return; }
   comBotao(ev.target.querySelector("button"), function(){ return chamar("simular", {texto:texto, canal:canal}); }).then(function(j){
     var r = j.regra; box.hidden = false; box.textContent = "";
+    if (!r && j.motivo){
+      box.append(h("p",{text:"Não responde: " + (SIM_NAO[j.motivo] || "a palavra vale só em um " + (canal === "story" ? "story" : "post")) + "."}));
+      if (j.motivo === "citou" && canal === "comentario") box.append(h("p",{class:"db-cinza",text:"No post da palavra, só citar já pode bastar."}));
+      return; }
     if (!r){ box.append(h("p",{text:"Nenhuma palavra reconhecida. O bot não responde."}));
       if (E.regras.some(function(x){ return canal === "story" ? x.story_id : x.media_id && x.onde !== "story"; })) box.append(h("p",{class:"db-cinza",text:"Aqui não entram as palavras presas a um " + (canal === "story" ? "story" : "post") + " só: elas respondem apenas nele."}));
       return; }
     var efeito = !r.ativa ? "Ela está desligada, então o bot não responde." : C.modo === "ligado" ? "O bot envia este direct:" : C.modo === "ensaio" ? "Em ensaio, o bot só registra. Ligado, enviaria:" : "A resposta automática está desligada. Ligada, enviaria:";
-    box.append(h("p",null, "Reconheceu a palavra ", h("b",{text:r.palavra}), ". " + efeito));
+    box.append(SIM_POR[j.motivo] ? h("p",null, (r.ativa ? "Responderia: " : "Reconheceu: ") + SIM_POR[j.motivo] + ". Palavra ", h("b",{text:r.palavra}), ". " + efeito)
+      : h("p",null, "Reconheceu a palavra ", h("b",{text:r.palavra}), ". " + efeito));
     if (r.ativa) box.append(h("p",{class:"db-cinza db-pub",text:r.mensagem}), h("p",{class:"db-cinza"}, linkSeguro(r.url)));
     if (r.ativa && extras(r).length) box.append(h("p",{text:canal === "story" ? "Em seguida:" : "Quando a pessoa responder:"}), h("p",{class:"db-cinza db-pub",text:extras(r).join("\n\n")}));
   }).catch(function(e){ box.hidden = false; box.textContent = ""; box.append(h("p",{class:"db-erro",text:e.message})); });
