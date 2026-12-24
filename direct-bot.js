@@ -45,7 +45,7 @@ const credenciais = () => ({
 
 const botConfigurado = () => { const { base, chave } = credenciais(); return !!(base && chave); };
 
-// Chamada direta à API do bot, para uso interno do proxy (direct-palavras.js). Nunca lança:
+// Chamada direta à API do bot, para uso interno do proxy (direct-palavras.js e direct-publicar.js). Nunca lança:
 // status 0 = falha de rede ou tempo esgotado; corpo null = resposta que não é JSON.
 async function chamarBot(fetch, conta, metodo, caminho, corpo) {
   const { base, chave } = credenciais();

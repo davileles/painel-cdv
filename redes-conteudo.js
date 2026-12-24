@@ -687,6 +687,8 @@ function registrar(app, { fetch, ghHeaders, opAutorizado, tenantDaReq }) {
   require('./direct-bot').registrar(app, { fetch, opAutorizado, tenantDaReq });
   // Palavras dos posts aprovados (campo `direct` do feed) gravadas no bot a cada 5 minutos.
   require('./direct-palavras').registrar(app, { fetch, lojas, opAutorizado });
+  // Posts agendados com `publicar.via = "bot"`: ordem de publicação ao bot, também a cada 5 minutos.
+  require('./direct-publicar').registrar(app, { fetch, lojas, opAutorizado });
 
   return { lerColecao: lojas.cdv.lerColecao, lerDoc: lojas.cdv.lerDoc, lojas, COLECOES, canonico };
 }

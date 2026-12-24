@@ -105,7 +105,7 @@ const url = (s) => `http://127.0.0.1:${s.address().port}`;
     // A ligação de verdade: é o redes-conteudo.js que registra as rotas, e nenhuma rota /redes/ as captura antes.
     const rotas = [], anota = (m) => (c) => rotas.push(`${m} ${c}`);
     require('../redes-conteudo').registrar({ get: anota('GET'), post: anota('POST') }, { fetch, ghHeaders: () => ({}), opAutorizado: () => true, tenantDaReq: async () => 'tsp' });
-    const direct = ['GET ui.js', 'GET estado', 'GET midias', 'GET stories', 'GET palavras', 'POST segredo', 'POST conectar', 'POST modo', 'POST simular', 'POST regras', 'POST palavras/livre', 'POST regras/excluir'].map((x) => x.replace(' ', ' /redes/direct/'));
+    const direct = ['GET ui.js', 'GET estado', 'GET midias', 'GET stories', 'GET palavras', 'POST segredo', 'POST conectar', 'POST modo', 'POST simular', 'POST regras', 'POST palavras/livre', 'POST regras/excluir', 'POST palavras/sincronizar', 'GET palavras/situacao', 'POST publicar/sincronizar', 'GET publicar/situacao'].map((x) => x.replace(' ', ' /redes/direct/'));
     assert.deepStrictEqual(rotas.filter((x) => x.includes('/redes/direct/')), direct);
     const outras = rotas.filter((x) => !x.includes('/redes/direct/')); assert.ok(outras.length > 5);
     for (const o of outras) {

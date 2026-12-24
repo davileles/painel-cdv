@@ -434,7 +434,7 @@
         "app.post('/redes/doc/novo'",
         "app.post('/redes/doc/excluir'",
         "app.get('/redes/img/:id'",
-        "app.post('/redes/img'", "app.get('/redes/arte/:id'", "app.post('/redes/arte'", "app.post('/redes/arte/aplicar'", "function extrairAssets(", "function reidratarAssets(", "app.get('/redes/ui.js'", "async function lojaDaReq(", "require('./direct-bot').registrar(app", "require('./direct-palavras').registrar(app"
+        "app.post('/redes/img'", "app.get('/redes/arte/:id'", "app.post('/redes/arte'", "app.post('/redes/arte/aplicar'", "function extrairAssets(", "function reidratarAssets(", "app.get('/redes/ui.js'", "async function lojaDaReq(", "require('./direct-bot').registrar(app", "require('./direct-palavras').registrar(app", "require('./direct-publicar').registrar(app"
       ]
     },
     "anuncios.js": {
@@ -483,6 +483,16 @@
         "app.post('/redes/direct/palavras/sincronizar'",
         "app.get('/redes/direct/palavras/situacao'",
         "async function sincronizarPalavras(",
+        "function validar("
+      ]
+    },
+    "direct-publicar.js": {
+      "minLinhas": 180,
+      "obrigatorio": [
+        "app.post('/redes/direct/publicar/sincronizar'",
+        "app.get('/redes/direct/publicar/situacao'",
+        "async function sincronizarPublicacoes(",
+        "function decidir(",
         "function validar("
       ]
     },
