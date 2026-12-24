@@ -1169184,10 +1169184,23 @@
           "dollar": false
         },
         "meliuz": {
-          "pts": 1,
+          "pts": 3,
           "dollar": false,
-          "ate": false,
-          "slug": "cupom-fast-shop"
+          "ate": true,
+          "slug": "cupom-fast-shop",
+          "categorias": [
+            {
+              "categoria": "Eletrodomésticos - Vendidos e entregues por Fast Shop, Eletroportáteis - Vendidos e Entregues por Fast Shop, Tv's - Vendidas e Entregues por Fast Shop e Eletroportáteis 2 - Vendidos e Entregues por Fast Shop",
+              "pts": 3,
+              "principal": false
+            },
+            {
+              "categoria": "Demais categorias",
+              "pts": 1,
+              "principal": true
+            }
+          ],
+          "ptsBase": 1
         }
       },
       "links": {
@@ -1170148,7 +1170161,7 @@
           "dollar": false
         },
         "meliuz": {
-          "pts": 0.5,
+          "pts": 6,
           "dollar": false,
           "ate": false,
           "slug": "cupom-brastemp"
@@ -1172284,7 +1172297,7 @@
           "dollar": false
         },
         "meliuz": {
-          "pts": 0.5,
+          "pts": 6,
           "dollar": false,
           "ate": false,
           "slug": "cupom-consul"
