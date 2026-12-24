@@ -1,18 +1,6 @@
 {
-  "coletadoEm": "2026-12-23T22:31:08.104Z",
+  "coletadoEm": "2026-12-24T09:03:38.544Z",
   "items": {
-    "aramis": {
-      "id": "ARA",
-      "nome": "Aramis",
-      "categorias": null,
-      "legalTerms": "Campanha válida de 22 a 23/12/2026. Ganhe 10 pontos a cada real gasto. Utilize o cupom LIVELO. Consulte o regulamento.",
-      "dateStart": "2026-12-22",
-      "dateEnd": "2026-12-23",
-      "parity": 10,
-      "parityClub": 10,
-      "parityBau": 1,
-      "campanha": "PROMOTION"
-    },
     "assistcardseguroviagem": {
       "id": "ASC",
       "nome": "Assist Card Seguro-Viagem",
@@ -73,16 +61,28 @@
       "parityBau": 2,
       "campanha": "PROMOTION"
     },
-    "carrefourmercado": {
-      "id": "CRM",
-      "nome": "Carrefour Mercado",
+    "ciclicsegurocelular": {
+      "id": "CEL",
+      "nome": "Ciclic Seguro Celular",
       "categorias": null,
-      "legalTerms": "Campanha válida de 21 a 23/12/2026. Ganhe 7 pontos por real gasto em produtos da marca Carrefour e Bulnez. Utilize o cupom LIVELO. Consulte o regulamento.",
-      "dateStart": "2026-12-21",
-      "dateEnd": "2026-12-23",
-      "parity": 7,
-      "parityClub": 7,
-      "parityBau": 1,
+      "legalTerms": "Campanha válida de 24 a 27/12/2026. Ganhe 6 pontos a cada real gasto na contratação do seguro celular. Consulte o regulamento.",
+      "dateStart": "2026-12-24",
+      "dateEnd": "2026-12-27",
+      "parity": 6,
+      "parityClub": 6,
+      "parityBau": 4,
+      "campanha": "PROMOTION"
+    },
+    "ciclicseguroviagem": {
+      "id": "CIC",
+      "nome": "Ciclic Seguro Viagem",
+      "categorias": null,
+      "legalTerms": "Campanha válida de 24 a 27/12/2026. Ganhe 17 pontos a cada real gasto na contratação do seguro viagem. Consulte o regulamento.",
+      "dateStart": "2026-12-24",
+      "dateEnd": "2026-12-27",
+      "parity": 17,
+      "parityClub": 17,
+      "parityBau": 12,
       "campanha": "PROMOTION"
     },
     "clubebancorbras": {
@@ -156,18 +156,6 @@
       "parityClub": 6,
       "parityBau": 2,
       "campanha": "PROMOTION_ONLY_CLUB"
-    },
-    "fastshop": {
-      "id": "FST",
-      "nome": "Fast Shop",
-      "categorias": null,
-      "legalTerms": "Campanha válida de 21 a 23/12/2026. Ganhe 3 pontos por real gasto em produtos selecionados; 2 pontos por real nos demais produtos vendidos e entregues por Fast Shop e 1 ponto por real para marketplace. Utilize o cupom LIVELO. Consulte o regulamento.",
-      "dateStart": "2026-12-21",
-      "dateEnd": "2026-12-23",
-      "parity": 3,
-      "parityClub": 3,
-      "parityBau": 2,
-      "campanha": "PROMOTION"
     },
     "foreverliss": {
       "id": "LSS",
@@ -301,18 +289,6 @@
       "parityBau": 2,
       "campanha": "PROMOTION_CLUB"
     },
-    "myconconsorciodigital": {
-      "id": "MYC",
-      "nome": "Mycon Consórcio Digital",
-      "categorias": null,
-      "legalTerms": "Campanha válida em 23/12/2026. Ganhe até 40 pontos a cada real gasto. Quantidade de pontos Livelo considerando valor gasto somente na primeira parcela do consórcio e do plano. Consulte o regulamento.",
-      "dateStart": "2026-12-23",
-      "dateEnd": "2026-12-23",
-      "parity": 40,
-      "parityClub": 40,
-      "parityBau": 32,
-      "campanha": "PROMOTION"
-    },
     "boticario": {
       "id": "BOT",
       "nome": "O Boticario",
@@ -371,18 +347,6 @@
       "parity": 3,
       "parityClub": 3,
       "parityBau": 1,
-      "campanha": "PROMOTION"
-    },
-    "samsclub": {
-      "id": "WMB",
-      "nome": "Sam's Club",
-      "categorias": null,
-      "legalTerms": "Campanha válida de 17 a 23/12/2026. Ganhe 84 pontos por real sob o valor da anuidade ao se tornar sócio Sam's Club do plano Club, válido apenas na primeira adesão, mediante a compra de no mínimo R$300 em até 30 dias após adesão, em loja física, site e app ou 14 pontos por real sob a adesão do plano Plus mediante a compra de no mínimo R$100 em até 30 dias após adesão. Ganhe 50% OFF em todos os p...",
-      "dateStart": "2026-12-17",
-      "dateEnd": "2026-12-23",
-      "parity": 84,
-      "parityClub": 84,
-      "parityBau": 14,
       "campanha": "PROMOTION"
     },
     "seculus": {
