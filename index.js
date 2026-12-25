@@ -9644,6 +9644,10 @@ require('./redes-conteudo').registrar(app, { fetch, ghHeaders, opAutorizado, ten
 // ghPutJson + concNaFila: só para as marcas do plano de ação (anuncios/plano-marcas.json).
 require('./anuncios').registrar(app, { ghGetJson, ghPutJson, concNaFila, opAutorizado, tenantDaReq: tenantDaReqGg, coletarGruposCdv });
 
+// ── Envio de arquivos grandes ao Drive (drive-envio.js, desde 25/12/2026) ──
+// Abre envio retomável na pasta "Conteúdo 10x"; o arquivo vai direto ao Google, não passa por aqui.
+require('./drive-envio').registrar(app, { fetch });
+
 // Merge de cadastro reaprovado. O formulario e a fonte mais recente, mas so
 // sobrescreve campo que veio preenchido — o resto do registro fica intacto.
 // `id`, `grupo` e `ativo` sao gestao interna (o formulario nunca os traz).

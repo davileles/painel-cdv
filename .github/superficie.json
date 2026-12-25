@@ -147,7 +147,8 @@
         "app.post('/hubla/contatos/relatorio'",
         "require('./notas-fiscais').registrar(app",
         "require('./redes-conteudo').registrar(app",
-        "require('./anuncios').registrar(app"
+        "require('./anuncios').registrar(app",
+        "require('./drive-envio').registrar(app"
       ]
     },
     "index.html": {
@@ -494,6 +495,19 @@
         "async function sincronizarPublicacoes(",
         "function decidir(",
         "function validar("
+      ]
+    },
+    "drive-envio.js": {
+      "minLinhas": 302,
+      "obrigatorio": [
+        "app.post('/drive/envio'",
+        "app.post('/drive/substituir'",
+        "app.get('/drive/autorizar'",
+        "app.get('/drive/retorno'",
+        "app.get('/drive/conferir/:id'",
+        "app.get('/drive/status'",
+        "async function dentroDaRaiz(",
+        "function chaveValida("
       ]
     },
     "direct-ui.js": {
