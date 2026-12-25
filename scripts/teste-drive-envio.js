@@ -128,7 +128,7 @@ test('envio: recusas', async () => {
 
 test('limite por hora', async () => {
   configurar(); const x = monta(); let r;
-  for (let i = 0; i < 60; i++) r = await x.chama('POST /drive/envio', { body: ENVIO });
+  for (let i = 0; i < 2000; i++) r = await x.chama('POST /drive/envio', { body: ENVIO });
   assert.equal(r.status, 200); assert.equal((await x.chama('POST /drive/substituir', { body: TROCA })).status, 429);
 });
 
