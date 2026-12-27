@@ -270,6 +270,14 @@
     return s;
   }
 
+  // Seguidores que a Meta atribui aos anúncios, no item ou no painel (só @davileles, desde 27/12/2026):
+  // atribuidos.d7 e .d30 = {gasto, seguidores, custo}. Ausente ou fora do formato = null, e a tela não mostra nada.
+  function atribuido(x, chave) {
+    var a = x && x.atribuidos, p = a && typeof a === 'object' ? a[chave] : null;
+    return p && typeof p === 'object' && ehNum(p.gasto) && ehNum(p.seguidores) ? p : null;
+  }
+  function custoAtribuido(p) { return ehNum(p.custo) ? p.custo : divide(p.gasto, p.seguidores); }
+
   function injetarCss() {
     if (document.getElementById('anm-css')) return;
     var s = document.createElement('style');
@@ -422,6 +430,12 @@
       var cs = divide(atual.gasto, atual.saldo), csAntes = antes ? divide(antes.gasto, antes.saldo) : null;
       caixa.appendChild(cartao('Custo por seguidor, ' + atual.nome, cs === null ? 'Sem saldo' : dinheiro(cs),
         csAntes !== null ? cap(antes.nome) + ': ' + dinheiro(csAntes) : ''));
+    }
+    var at = atribuido(d, 'd30');
+    if (at) {
+      var ca = custoAtribuido(at), detAt = [dinheiro(at.gasto) + ', ' + quantos(at.seguidores, { um: 'seguidor', varios: 'seguidores' })];
+      if (typeof d.atribuidos.nota === 'string' && d.atribuidos.nota) detAt.push(d.atribuidos.nota);
+      caixa.appendChild(cartao('Custo por seguidor atribuído, 30 dias', ca === null ? 'Sem seguidores' : dinheiro(ca), detAt));
     }
     custoPeriodo('d7', true);
     if (temMeta) custoPeriodo('hoje', false);
@@ -1320,6 +1334,16 @@
     por(t, el('p', 'anm-cri-num', num), c.sugestao ? el('p', 'anm-cri-sug', c.sugestao) : null, linkPrevia(c.previa));
     return por(linha, t);
   }
+  // "Seguidores atribuídos: 513 em 30 dias, R$ 1,98 cada · nenhum em 7 dias (R$ 0,59 gastos)", ou null.
+  function linhaAtribuidos(it) {
+    var partes = [['d30', '30 dias'], ['d7', '7 dias']].map(function (k) {
+      var p = atribuido(it, k[0]), c = p && custoAtribuido(p);
+      if (!p) return '';
+      return p.seguidores > 0 ? inteiro(p.seguidores) + ' em ' + k[1] + ', ' + dinheiro(c) + ' cada'
+        : 'nenhum em ' + k[1] + ' (' + dinheiro(p.gasto) + ' gastos)';
+    }).filter(Boolean);
+    return partes.length ? el('p', 'anm-qual-base', 'Seguidores atribuídos: ' + partes.join(' · ')) : null;
+  }
   function cartaoItem(it, d, estado) {
     var c = el('article', 'anm-item');
     c.appendChild(miniatura(d, it.img, it.nome, it.previa) || el('div', 'anm-mini anm-mini-vazia'));
@@ -1330,6 +1354,7 @@
       if (it.periodos && it.periodos[k]) pers.appendChild(periodo(d.periodos[k], it.periodos[k], d));
     });
     if (pers.childNodes.length) corpo.appendChild(pers);
+    por(corpo, linhaAtribuidos(it));
     if (it.motivo) corpo.appendChild(por(el('p', 'anm-sug'), el('b', '', 'Sugestão: '), it.motivo));
     if (lista(it.criativos).length) {
       corpo.appendChild(el('h4', 'anm-h3', 'Criativos deste conjunto'));
@@ -1355,7 +1380,13 @@
 
     // Período que serve de régua na ordenação: 30 dias quando todos têm; senão 7 dias.
     var regua = itens.every(function (it) { return it.periodos && it.periodos.d30; }) ? 'd30' : 'd7';
+    // Com seguidores atribuídos no painel, "Custo" ordena pelo custo atribuído de 30 dias.
+    var porAtribuido = !!atribuido(d, 'd30');
     function valor(it, campo) {
+      if (campo === 'custo' && porAtribuido) {
+        var a = atribuido(it, 'd30');
+        return a ? custoAtribuido(a) : null;
+      }
       var p = it.periodos && it.periodos[regua];
       if (!p) return null;
       return campo === 'custo' ? divide(p.gasto, p.resultados) : p.gasto;
@@ -1388,7 +1419,8 @@
           return sinal * (a.v - b.v) || a.i - b.i;
         }).map(function (x) { return x.it; });
       }
-      nota.textContent = 'Ordem pelos números de ' + ((d.periodos || {})[regua] || '') + '.';
+      nota.textContent = estado.ordem === 'custo' && porAtribuido ? 'Ordem pelo custo por seguidor atribuído em 30 dias.'
+        : 'Ordem pelos números de ' + ((d.periodos || {})[regua] || '') + '.';
       nota.style.display = estado.ordem === 'plano' ? 'none' : '';
       caixa.textContent = '';
       vis.forEach(function (it) { caixa.appendChild(cartaoItem(it, d, estado)); });
