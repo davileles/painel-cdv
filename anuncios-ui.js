@@ -10,13 +10,27 @@
 // listas da seção "Sugestões da semana" (GET /grupos/membros/publicos). No CDV
 // as listas vêm do proxy (GET /anuncios/publico).
 //
-// Seção "Decisões de verba" (desde 22/12/2026, nos dois painéis): sugestões da
+// Organização (desde 27/12/2026): a tela é um raciocínio em cinco blocos
+// numerados, do mais importante ao mais técnico. Ver "Blocos da tela".
+//   1. Está dando certo?                      veredito, 3 cartões, "Mais números"
+//                                             (com o gráfico de seguidores) e termos
+//   2. O que precisa de decisão agora?        prioridades, verba, plano de ação
+//   3. Onde o dinheiro rende e onde não rende? nichos, mais baratos e mais caros,
+//                                             anúncio por anúncio (recolhido)
+//   4. O que o gestor fez e deu certo?        mudanças e avaliação
+//   5. Para onde ir depois?                   temperatura do público e sugestões
+//   Detalhe técnico (sem número, tudo recolhido): configuração, públicos, páginas,
+//   posições, desligados e sem entrega.
+// Bloco sem conteúdo some e a numeração segue sem buraco.
+//
+// Parte "Verba" do bloco 2 (desde 22/12/2026, nos dois painéis): sugestões da
 // rodada, fila de aprovados e recusados, simulação, regras e fichas de anúncio
 // novo, tudo de `operacao` do GET /anuncios. Grava por POST /anuncios/fila e
 // /anuncios/regras. Aprovar só registra a decisão: nada vai para a Meta.
 //
-// Seções "O que o gestor fez", "Avaliação do gestor" e "Públicos e configuração"
-// (desde 27/12/2026, nos dois painéis): só leitura, de `operacao.gestor`.
+// "O que o gestor fez", "Avaliação do gestor", "Temperatura do público" e
+// "Públicos e configuração" (desde 27/12/2026, nos dois painéis): só leitura, de
+// `operacao.gestor`.
 //
 // Arquivo público: só código, nenhum número nem nome de anúncio. Todo texto que
 // vem dos dados entra por textContent. A chave/token é posta pelo wrapper de
@@ -71,9 +85,6 @@
     '.anm-kpi-val{font-size:22px;font-weight:800;line-height:1.2;margin:0 0 6px;letter-spacing:-.3px}',
     '.anm-kpi-det{font-size:12px;color:var(--muted);margin:0;line-height:1.45}',
     '.anm-explica{font-size:12.5px;color:var(--muted);margin:12px 0 0;max-width:80ch}',
-    '.anm-sec{margin:32px 0 0}',
-    '.anm-h2{font-size:17px;font-weight:800;line-height:1.3;margin:0 0 12px}',
-    '.anm-h2+.anm-explica{margin:-6px 0 14px}',
     '.anm-prios{list-style:none;counter-reset:anm;margin:0;padding:0;background:var(--anm-card);border:1px solid var(--border);border-radius:12px}',
     '.anm-prios li{counter-increment:anm;position:relative;padding:14px 16px 14px 50px}',
     '.anm-prios li+li{border-top:1px solid var(--border)}',
@@ -139,7 +150,6 @@
     '.anm-meta-leg{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted);margin:0 0 14px}',
     '.anm-meta-leg i{display:block;height:14px;width:2px;background:var(--text)}',
     '.anm-h3s{font-size:14.5px;font-weight:800;line-height:1.3;margin:20px 0 10px}',
-    '.anm-h2+.anm-explica+.anm-h3s{margin-top:0}',
     '.anm-planos{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}',
     '.anm-caixa+.anm-planos{margin-top:12px}',
     '.anm-plano{background:var(--anm-card);border:1px solid var(--border);border-radius:12px;padding:16px;min-width:0}',
@@ -197,8 +207,31 @@
     '.anm-dv-campo input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}',
     '.anm-dv-campo span{display:block;font-size:12px;font-weight:400;color:var(--muted);line-height:1.4}',
     '.anm-dv-salvar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:16px 0 0}.anm-dv-msg{margin:0;font-size:12.5px;font-weight:600}',
-    '@media(max-width:900px){.anm-resumo{grid-template-columns:repeat(2,minmax(0,1fr))}}',
-    '@media(max-width:600px){.anm-item{padding:14px;column-gap:12px}.anm-item>.anm-mini{grid-row:auto}.anm-corpo{grid-column:1/-1}.anm-pers{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}.anm-kpi{padding:12px}.anm-kpi-val{font-size:18px}.anm-titulo{font-size:19px}.anm-caixa{padding:14px}.anm-resumo{gap:10px}}'
+    '.anm-bloco{margin:40px 0 0}.anm-topo+.anm-bloco{margin-top:24px}',
+    '.anm-bloco-cab{display:flex;align-items:flex-start;gap:12px;margin:0 0 16px}.anm-bloco-cab>div{min-width:0}',
+    '.anm-num{flex:none;width:32px;height:32px;border-radius:9px;background:var(--accent);color:#fff;font-size:16px;font-weight:800;line-height:32px;text-align:center}',
+    '.anm-bloco-tit{font-size:19px;font-weight:800;line-height:1.3;margin:3px 0 2px;letter-spacing:-.2px}',
+    '.anm-bloco-exp{font-size:13px;color:var(--muted);margin:0;max-width:80ch}',
+    '.anm-parte+.anm-parte{margin-top:28px}',
+    '.anm-parte-tit{font-size:15.5px;font-weight:800;line-height:1.3;margin:0 0 10px}',
+    '.anm-parte-tit+.anm-explica{margin:-4px 0 12px}.anm-parte-tit+.anm-explica+.anm-h3s{margin-top:0}',
+    '.anm-veredito{font-size:16px;font-weight:700;line-height:1.45;margin:0 0 14px;padding:14px 16px;background:var(--anm-card);border:1px solid var(--border);border-left:4px solid currentColor;border-radius:12px}',
+    '.anm-tres{grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr))}',
+    '.anm-dobra{margin:12px 0 0}.anm-dobra-corpo{padding:14px 0 6px}.anm-dobra-corpo>.anm-explica:first-child{margin:0 0 12px}',
+    '.anm-dobra-corpo>.anm-resumo+.anm-parte{margin-top:20px}',
+    '.anm-fim{margin:24px 0 0}.anm-fim .anm-conc{margin:12px 0 0}',
+    '.anm-extremos{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px}',
+    '.anm-extremos h4{font-size:13px;font-weight:800;margin:0 0 6px}',
+    '.anm-ext{list-style:none;margin:0;padding:0}.anm-ext li{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:8px 0;font-size:13.5px}',
+    '.anm-ext li+li{border-top:1px solid var(--border)}.anm-ext span{min-width:0}.anm-ext b{flex:none;font-weight:800;font-variant-numeric:tabular-nums}',
+    '.anm-termos{margin:0;background:var(--anm-card);border:1px solid var(--border);border-radius:12px;padding:4px 16px}',
+    '.anm-termos div{padding:10px 0;font-size:13px}.anm-termos div+div{border-top:1px solid var(--border)}',
+    '.anm-termos dt{font-weight:700;margin:0}.anm-termos dd{margin:0;color:var(--muted)}',
+    '.anm-tecnico{border-top:1px solid var(--border);padding-top:24px}.anm-tecnico .anm-bloco-tit{font-size:15px;color:var(--muted)}',
+    '.anm-tecnico>.anm-dobra>.anm-conc-sum{background:transparent;font-size:13px;font-weight:600;color:var(--muted);padding:11px 14px}',
+    '.anm-tecnico>.anm-dobra[open]>.anm-conc-sum{color:var(--text)}',
+    '@media(max-width:900px){.anm-resumo:not(.anm-tres){grid-template-columns:repeat(2,minmax(0,1fr))}}',
+    '@media(max-width:600px){.anm-bloco-tit{font-size:17px}.anm-veredito{font-size:15px}.anm-item{padding:14px;column-gap:12px}.anm-item>.anm-mini{grid-row:auto}.anm-corpo{grid-column:1/-1}.anm-pers{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}.anm-kpi{padding:12px}.anm-kpi-val{font-size:18px}.anm-titulo{font-size:19px}.anm-caixa{padding:14px}.anm-resumo{gap:10px}}'
   ].join('\n');
 
   // ── Utilidades ─────────────────────────────────────────────────────────────
@@ -368,11 +401,42 @@
     }
     return null;
   }
+  // Conteúdo com título, sempre reaproveitado por parte() ou recolher(): nunca vai direto para a tela.
   function secao(titulo, explica) {
     var s = el('section', 'anm-sec');
     s.appendChild(el('h2', 'anm-h2', titulo));
     if (explica) s.appendChild(el('p', 'anm-explica', explica));
     return s;
+  }
+  // Tira o título (h2) de uma secao() e devolve {titulo, corpo}: o conteúdo é o mesmo, com os mesmos eventos.
+  function desmontar(s) {
+    var h = s.firstChild, corpo = el('div');
+    s.removeChild(h);
+    while (s.firstChild) corpo.appendChild(s.firstChild);
+    return { titulo: h.textContent, corpo: corpo };
+  }
+  // secao() vira subparte de um bloco, com subtítulo h3 (o título dela, se não vier outro).
+  function parte(s, titulo) {
+    if (!s) return null;
+    var x = desmontar(s), p = x.corpo;
+    p.className = 'anm-parte';
+    p.insertBefore(el('h3', 'anm-parte-tit', titulo || x.titulo), p.firstChild);
+    return p;
+  }
+  // Lista fechada que lembra em `abertos` se estava aberta ao recarregar.
+  function dobra(abertos, chave, titulo, classe) {
+    var det = el('details', classe || 'anm-dobra');
+    det.appendChild(el('summary', 'anm-conc-sum', titulo));
+    det.open = abertos[chave] === true;
+    det.addEventListener('toggle', function () { if (det.isConnected) abertos[chave] = det.open; });
+    return det;
+  }
+  // secao() inteira dentro de uma lista fechada: o título dela vira o summary (se não vier outro).
+  function recolher(estado, chave, s, titulo) {
+    if (!s) return null;
+    var x = desmontar(s);
+    x.corpo.className = 'anm-dobra-corpo';
+    return por(dobra(estado.abertos, chave, titulo || x.titulo), x.corpo);
   }
 
   // ── 1. Cabeçalho ───────────────────────────────────────────────────────────
@@ -412,9 +476,11 @@
     [].concat(detalhe || []).forEach(function (t) { c.appendChild(el('p', 'anm-kpi-det', t)); });
     return c;
   }
-  function resumo(d) {
+  // Todos os cartões que os dados permitem, na ordem de leitura: [{id, no}]. O bloco 1 escolhe os 3 que ficam à vista.
+  function cartoesResumo(d) {
     var r = d.resultado || {}, itens = lista(d.itens), pers = d.periodos || {}, temMeta = ehNum(d.meta);
-    var caixa = el('div', 'anm-resumo');
+    var cartoes = [];
+    function guardar(id, no) { cartoes.push({ id: id, no: no }); }
     var seg = d.seguidores ? lista(d.seguidores.periodos) : [];
     var atual = seg[seg.length - 1], antes = seg[seg.length - 2];
     var ant = somaPeriodo(itens, 'ant');
@@ -426,39 +492,37 @@
       if (tom) det.push((tom === 'verde' ? 'Dentro' : 'Acima') + ' da meta de ' + dinheiro(d.meta));
       if (comAnterior && ant.custo !== null) det.push(pers.ant + ': ' + dinheiro(ant.custo));
       if (!comAnterior) det.push(dinheiro(s.gasto) + ', ' + quantos(s.resultados, r));
-      caixa.appendChild(cartao(r.custo + ', ' + pers[chave].replace(/^(Hoje|Ontem)/, function (m) { return m.toLowerCase(); }), s.custo === null ? 'Sem ' + r.varios : dinheiro(s.custo), det, tom));
+      guardar(chave, cartao(r.custo + ', ' + pers[chave].replace(/^(Hoje|Ontem)/, function (m) { return m.toLowerCase(); }), s.custo === null ? 'Sem ' + r.varios : dinheiro(s.custo), det, tom));
     }
 
     if (atual) {
       var cs = divide(atual.gasto, atual.saldo), csAntes = antes ? divide(antes.gasto, antes.saldo) : null;
-      caixa.appendChild(cartao('Custo por seguidor, ' + atual.nome, cs === null ? 'Sem saldo' : dinheiro(cs),
+      guardar('seguidor', cartao('Custo por seguidor, ' + atual.nome, cs === null ? 'Sem saldo' : dinheiro(cs),
         csAntes !== null ? cap(antes.nome) + ': ' + dinheiro(csAntes) : ''));
     }
     var at = atribuido(d, 'd30');
     if (at) {
       var ca = custoAtribuido(at), detAt = [dinheiro(at.gasto) + ', ' + quantos(at.seguidores, { um: 'seguidor', varios: 'seguidores' })];
       if (typeof d.atribuidos.nota === 'string' && d.atribuidos.nota) detAt.push(d.atribuidos.nota);
-      caixa.appendChild(cartao('Custo por seguidor atribuído, 30 dias', ca === null ? 'Sem seguidores' : dinheiro(ca), detAt));
+      guardar('atribuido', cartao('Custo por seguidor atribuído, 30 dias', ca === null ? 'Sem seguidores' : dinheiro(ca), detAt));
     }
     custoPeriodo('d7', true);
     if (temMeta) custoPeriodo('hoje', false);
     if (d.total30) {
-      caixa.appendChild(cartao('Gasto, ' + d.total30.rotulo, dinheiro(d.total30.gasto), quantos(d.total30.resultados, r)));
+      guardar('gasto30', cartao('Gasto, ' + d.total30.rotulo, dinheiro(d.total30.gasto), quantos(d.total30.resultados, r)));
     }
-    if (temMeta) {
+    if (temMeta && itens.length) {
       var hoje = 0, prop = 0;
       itens.forEach(function (it) {
         hoje += it.orcamento || 0;
         prop += ehNum(it.proposto) ? it.proposto : (it.orcamento || 0);
       });
-      caixa.appendChild(cartao('Orçamento por dia recomendado', dinheiro(prop), 'Verba atual: ' + dinheiro(hoje)));
+      guardar('verba', cartao('Verba por dia, atual', dinheiro(hoje), 'Recomendada: ' + dinheiro(prop)));
     }
     if (atual) {
-      caixa.appendChild(cartao('Saldo de seguidores, ' + atual.nome, comSinal(atual.saldo), antes ? cap(antes.nome) + ': ' + comSinal(antes.saldo) : ''));
+      guardar('saldo', cartao('Saldo de seguidores, ' + atual.nome, comSinal(atual.saldo), antes ? cap(antes.nome) + ': ' + comSinal(antes.saldo) : ''));
     }
-    var bloco = por(el('div'), caixa);
-    if (r.explica) bloco.appendChild(el('p', 'anm-explica', r.explica));
-    return bloco;
+    return cartoes;
   }
 
   // ── 2z. Decisões de verba (desde 22/12/2026) ───────────────────────────────
@@ -499,22 +563,15 @@
     return t ? t.replace('Dados de ', '') : '';
   }
 
+  // Devolve {parte, fim}: `fim` são as listas recolhidas (recusadas, avisos, regras), que fecham o bloco 2.
   function decisoesVerba(resp, estado, op) {
     if (!resp.operacao || typeof resp.operacao !== 'object') return null;
     var dv = estado.dv, painel = op.painel === 'cdv' ? 'cdv' : 'tica';
     var o = resp.operacao, rodada = o.rodada && typeof o.rodada === 'object' ? o.rodada : null;
     var s = secao('Decisões de verba', 'Sugestões calculadas depois de cada leitura da Meta, pelas suas regras.');
-    var corpo = el('div');
+    var corpo = el('div'), fim = el('div');
     por(s, el('p', 'anm-dv-fixo', 'Aprovar só registra a sua decisão. Nada é enviado para a Meta.'), corpo);
 
-    // Lista fechada que lembra se estava aberta ao recarregar.
-    function dobra(chave, titulo) {
-      var det = el('details', 'anm-dv-bloco');
-      det.appendChild(el('summary', 'anm-conc-sum', titulo));
-      det.open = dv.abertos[chave] === true;
-      det.addEventListener('toggle', function () { if (det.isConnected) dv.abertos[chave] = det.open; });
-      return det;
-    }
     function decidir(id, decisao, nota, controles, erro, revisao) {
       controles.forEach(function (c) { c.disabled = true; });
       erro.textContent = '';
@@ -607,13 +664,14 @@
 
     function pintar() {
       corpo.textContent = '';
+      fim.textContent = '';
       numeros();
       var semFila = !Array.isArray(o.fila), fila = lista(o.fila).filter(Boolean);
       if (semFila) corpo.appendChild(el('p', 'anm-pa-vazio anm-ambar', 'Não consegui ler as suas decisões. Atualize a tela antes de decidir.'));
 
       var av = rodada ? lista(rodada.avisos) : [];
       var novas = rodada && !semFila ? lista(rodada.sugestoes).filter(function (x) { return x && x.id && !decidida(x.id, x, false); }) : [];
-      corpo.appendChild(el('h3', 'anm-h3s', 'Sugestões' + (novas.length ? ' (' + novas.length + ')' : '')));
+      corpo.appendChild(el('h4', 'anm-h3s', 'Sugestões' + (novas.length ? ' (' + novas.length + ')' : '')));
       if (novas.length) {
         corpo.appendChild(ulDe(novas, function (x) {
           var li = el('li');
@@ -625,17 +683,17 @@
 
       var apr = fila.filter(function (f) { return f.status === 'aprovado'; }).sort(porData);
       if (apr.length) {
-        corpo.appendChild(el('h3', 'anm-h3s', 'Aprovadas (' + apr.length + ')'));
+        corpo.appendChild(el('h4', 'anm-h3s', 'Aprovadas (' + apr.length + ')'));
         corpo.appendChild(ulDe(apr, linhaFila));
       }
       var corte = Date.now() - DIAS_RECUSADAS * 864e5;
       var rec = fila.filter(function (f) { return f.status === 'recusado' && (Date.parse(f.em) || 0) >= corte; }).sort(porData);
       if (rec.length) {
-        corpo.appendChild(por(dobra('recusadas', 'Recusadas nos últimos ' + DIAS_RECUSADAS + ' dias (' + rec.length + ')'), ulDe(rec, linhaFila)));
+        fim.appendChild(por(dobra(dv.abertos, 'recusadas', 'Verbas e anúncios recusados nos últimos ' + DIAS_RECUSADAS + ' dias (' + rec.length + ')', 'anm-dv-bloco'), ulDe(rec, linhaFila)));
       }
       var parados = rodada ? lista(rodada.semMudanca).filter(Boolean) : [];
       if (av.length || parados.length) {
-        var det = dobra('avisos', 'Avisos (' + av.length + ') e sem mudança (' + parados.length + ')');
+        var det = dobra(dv.abertos, 'avisos', 'Avisos (' + av.length + ') e sem mudança (' + parados.length + ')', 'anm-dv-bloco');
         if (av.length) {
           var ulA = el('ul', 'anm-dv-lista');
           av.forEach(function (t) { ulA.appendChild(el('li', '', t)); });
@@ -644,14 +702,14 @@
         if (parados.length) {
           det.appendChild(ulDe(parados, function (x) { return por(el('li'), por(el('p', 'anm-pa-tit'), el('b', '', nomeDe(x))), el('p', 'anm-pa-lin', String(x.motivo || ''))); }));
         }
-        corpo.appendChild(det);
+        fim.appendChild(det);
       }
-      corpo.appendChild(formRegras());
+      fim.appendChild(formRegras());
       fichas(semFila);
     }
 
     function formRegras() {
-      var det = dobra('regras', 'Regras');
+      var det = dobra(dv.abertos, 'regras', 'Regras da verba', 'anm-dv-bloco');
       if (!o.regras || typeof o.regras !== 'object') { det.appendChild(el('p', 'anm-pa-vazio', 'Não consegui ler as regras. Atualize a tela.')); return det; }
       var f = el('form', 'anm-dv-form'), grade = el('div', 'anm-dv-campos'), campos = camposRegras(painel), entradas = {};
       f.noValidate = true;
@@ -700,7 +758,7 @@
       return String(m.arquivo || 'Arquivo sem nome') + (det ? ' (' + det + ')' : '');
     }
     function fichas(semFila) {
-      corpo.appendChild(el('h3', 'anm-h3s', 'Anúncios novos'));
+      corpo.appendChild(el('h4', 'anm-h3s', 'Anúncios novos'));
       if (!Array.isArray(o.fichas)) { corpo.appendChild(el('p', 'anm-pa-vazio', 'Não consegui ler as fichas. Atualize a tela.')); return; }
       var fs = o.fichas.filter(function (x) { return x && x.id && (semFila || !decidida(x.id, x, true)); });
       if (!fs.length) {
@@ -732,7 +790,7 @@
     }
 
     pintar();
-    return s;
+    return { parte: s, fim: fim };
   }
 
   // ── 2a. Plano de ação (desde 16/12/2026) ───────────────────────────────────
@@ -745,7 +803,7 @@
     'descartado': { rot: 'Descartado', tom: '', botao: 'Descartar', varios: 'descartados', um: 'descartado' }
   };
   var ORDEM_STATUS = ['a-fazer', 'enviado', 'aplicado', 'descartado'];
-  // Em aberto fica em "Plano de ação"; concluído vai para "Ações concluídas" (desde 22/12/2026).
+  // Em aberto fica no bloco 2; concluído vai para a lista recolhida "Ações concluídas" (desde 22/12/2026).
   var ABERTOS_PLANO = ['a-fazer', 'enviado'], CONCLUIDOS_PLANO = ['aplicado', 'descartado'];
 
   function statusEfetivo(x, marca) {
@@ -798,16 +856,14 @@
     return por(rot, sel);
   }
 
-  // Devolve um bloco com as duas seções: "Plano de ação" e, quando há alguma, "Ações concluídas".
+  // Devolve {parte, fim}: as ações em aberto e, em `fim`, a lista recolhida "Ações concluídas", quando há alguma.
   function planoAcao(d, estado, op) {
     if (!d.plano || typeof d.plano !== 'object' || !Array.isArray(d.plano.itens)) return null;
     var s = secao('Plano de ação', 'As ações sugeridas que ainda estão em aberto. Marque cada ação conforme ela avança. ' +
       'Ao marcar como aplicada ou descartada, ela vai para Ações concluídas. ' +
       'Mudança de verba, conjunto desligado, configuração corrigida e listas de público são conferidos na Meta automaticamente.');
-    var corpo = el('div'), bloco = el('div');
+    var corpo = el('div'), fim = el('div');
     s.appendChild(corpo);
-    bloco.appendChild(s);
-    var secConc = null;
 
     function pintar() {
       var marcas = estado.marcas || {};
@@ -848,11 +904,10 @@
     }
 
     function pintarConcluidas(conc, cont, marcas) {
-      if (secConc) { bloco.removeChild(secConc); secConc = null; }
+      fim.textContent = '';
       if (!conc.length) return;
-      secConc = secao('Ações concluídas');
       var det = el('details', 'anm-conc'), sum = el('summary', 'anm-conc-sum');
-      por(sum, conc.length === 1 ? 'Ver a ação concluída' : 'Ver as ' + inteiro(conc.length) + ' ações concluídas', ' ',
+      por(sum, 'Ações concluídas (' + inteiro(conc.length) + ')', ' ',
         el('span', 'anm-conc-num', inteiro(cont.aplicado) + (cont.aplicado === 1 ? ' aplicada' : ' aplicadas') + ' na Meta, ' +
           inteiro(cont.descartado) + (cont.descartado === 1 ? ' descartada' : ' descartadas')));
       det.open = estado.concluidasAberto === true;
@@ -863,8 +918,7 @@
       var mostrar = conc.filter(function (v) { return !estado.concluidasFiltro || v.st === estado.concluidasFiltro; });
       mostrar.sort(function (a, b) { return concluidoEm(b, marcas[b.x.id]) - concluidoEm(a, marcas[a.x.id]); });
       det.appendChild(mostrar.length ? listaPlano(mostrar, marcas) : el('p', 'anm-pa-vazio', 'Nenhuma ação com este status.'));
-      secConc.appendChild(det);
-      bloco.appendChild(secConc);
+      fim.appendChild(det);
     }
 
     function listaPlano(itens, marcas) {
@@ -926,7 +980,7 @@
     }
 
     pintar();
-    return bloco;
+    return { parte: s, fim: fim };
   }
 
   // ── 3. Prioridades ─────────────────────────────────────────────────────────
@@ -1099,7 +1153,7 @@
     // Onde investir a verba (só Tica): verba por nicho contra crescimento e retenção
     var vb = painel === 'tica' && sem && sem.verba && typeof sem.verba === 'object' ? sem.verba : null;
     if (vb) {
-      s.appendChild(el('h3', 'anm-h3s', 'Onde investir a verba'));
+      s.appendChild(el('h4', 'anm-h3s', 'Onde investir a verba'));
       if (vb.leitura) s.appendChild(el('p', 'anm-qual', vb.leitura));
       if (vb.base) s.appendChild(el('p', 'anm-qual-base', vb.base));
       var nichos = lista(vb.linhas).filter(Boolean);
@@ -1119,7 +1173,7 @@
         var gradeV = el('div', 'anm-planos');
         sugs.forEach(function (x) {
           var c = el('article', 'anm-plano');
-          if (x.nicho) c.appendChild(el('h4', 'anm-plano-tit', x.nicho));
+          if (x.nicho) c.appendChild(el('h5', 'anm-plano-tit', x.nicho));
           if (x.verba) c.appendChild(por(el('p', 'anm-plano-lin'), el('b', '', 'Verba sugerida'), String(x.verba)));
           if (x.motivo) c.appendChild(el('p', 'anm-plano-mot', x.motivo));
           gradeV.appendChild(c);
@@ -1165,12 +1219,12 @@
     // Novos anúncios para criar
     var planos = sem ? lista(sem.planos) : [];
     if (planos.length) {
-      s.appendChild(el('h3', 'anm-h3s', 'Novos anúncios para criar'));
+      s.appendChild(el('h4', 'anm-h3s', 'Novos anúncios para criar'));
       var grade = el('div', 'anm-planos');
       planos.forEach(function (p) {
         if (!p) return;
         var c = el('article', 'anm-plano');
-        if (p.titulo) c.appendChild(el('h4', 'anm-plano-tit', p.titulo));
+        if (p.titulo) c.appendChild(el('h5', 'anm-plano-tit', p.titulo));
         [['Público', p.publico], ['Verba inicial', p.verba], ['Criativo', p.criativo], ['Gancho', p.gancho]].forEach(function (x) {
           if (x[1]) c.appendChild(por(el('p', 'anm-plano-lin'), el('b', '', x[0]), String(x[1])));
         });
@@ -1181,7 +1235,7 @@
     }
 
     // Públicos para subir
-    s.appendChild(el('h3', 'anm-h3s', 'Públicos para subir'));
+    s.appendChild(el('h4', 'anm-h3s', 'Públicos para subir'));
     var usos = {};
     (sem ? lista(sem.publicos) : []).forEach(function (u) { if (u && u.lista && u.uso) usos[u.lista] = String(u.uso); });
     var caixa = el('div', 'anm-pubs');
@@ -1203,7 +1257,7 @@
     var q = sem && sem.qualidade && typeof sem.qualidade === 'object' ? sem.qualidade : null;
     var pers = painel === 'cdv' && d.seguidores ? lista(d.seguidores.periodos) : [];
     if (q || pers.length) {
-      s.appendChild(el('h3', 'anm-h3s', 'Qualidade do resultado'));
+      s.appendChild(el('h4', 'anm-h3s', 'Qualidade do resultado'));
       if (q && q.leitura) s.appendChild(el('p', 'anm-qual', q.leitura));
       if (q && q.base) s.appendChild(el('p', 'anm-qual-base', q.base));
       var linhas = q ? lista(q.linhas) : [];
@@ -1420,8 +1474,7 @@
     var f = objeto(funil), linhas = f ? objetos(f.porTemperatura) : [];
     if (!linhas.length) return null;
     var ROTULOS = { frio: 'Frio (nunca viu a marca)', morno: 'Morno (já interagiu)', quente: 'Quente (visitou, segue ou está na lista)' };
-    var caixa = el('div');
-    caixa.appendChild(el('p', 'anm-sub3', 'Temperatura do público'));
+    var caixa = secao('Temperatura do público', 'Quem vê os anúncios hoje, de quem nunca viu a marca até quem já é próximo.');
     caixa.appendChild(por(el('div', 'anm-caixa'), tabela(
       [{ rot: 'Público', texto: true }, { rot: 'Conjuntos ligados' }, { rot: 'Gasto em 30 dias' }, { rot: 'Parte' }, { rot: 'Custo' }],
       linhas.map(function (l) {
@@ -1450,11 +1503,9 @@
     if (!cjs.length && !temCorte(cortes.geral)) return null;
     var lido = dataHora(p.lidoEm);
     var s = secao('Públicos e configuração', 'O público que está de fato em cada conjunto ligado, lido da Meta. ' + (lido ? lido + '.' : ''));
-    var funil = gestorFunil(p.funil);
-    if (funil) s.appendChild(funil);
 
     if (cjs.length) {
-      if (funil) s.appendChild(el('p', 'anm-sub3', 'Conjuntos ligados'));
+      s.appendChild(el('p', 'anm-sub3', 'Conjuntos ligados'));
       s.appendChild(por(el('div', 'anm-caixa'), tabela(
         [{ rot: 'Conjunto', texto: true }, { rot: 'Verba' }, { rot: 'Custo em 30 dias' }, { rot: 'Idade' }, { rot: 'Gênero' }, { rot: 'Público', texto: true },
           { rot: 'Onde aparece', texto: true }],
@@ -1589,18 +1640,11 @@
     c.appendChild(corpo);
     return c;
   }
-  function anuncios(d, estado) {
-    var itens = lista(d.itens);
-    if (!itens.length) return null;
-    var s = secao('Anúncio por anúncio', d.orcamentoNota);
-    var cont = {};
-    itens.forEach(function (it) { cont[it.acao] = (cont[it.acao] || 0) + 1; });
-    var acoes = Object.keys(cont).sort(function (a, b) { return a.localeCompare(b, 'pt-BR'); });
-    if (estado.filtro && !cont[estado.filtro]) estado.filtro = '';
-
-    // Período que serve de régua na ordenação: 30 dias quando todos têm; senão 7 dias.
-    var regua = itens.every(function (it) { return it.periodos && it.periodos.d30; }) ? 'd30' : 'd7';
-    // Com seguidores atribuídos no painel, "Custo" ordena pelo custo atribuído de 30 dias.
+  // Régua da ordenação e dos mais baratos e mais caros: {periodo, porAtribuido, valor(item, 'custo' | 'gasto')}.
+  function reguaCusto(d) {
+    // 30 dias quando todos os itens têm; senão 7 dias.
+    var regua = lista(d.itens).every(function (it) { return it.periodos && it.periodos.d30; }) ? 'd30' : 'd7';
+    // Com seguidores atribuídos no painel, "Custo" é o custo atribuído de 30 dias.
     var porAtribuido = !!atribuido(d, 'd30');
     function valor(it, campo) {
       if (campo === 'custo' && porAtribuido) {
@@ -1611,6 +1655,43 @@
       if (!p) return null;
       return campo === 'custo' ? divide(p.gasto, p.resultados) : p.gasto;
     }
+    return { periodo: (d.periodos || {})[regua] || '', porAtribuido: porAtribuido, valor: valor };
+  }
+  // Os até 3 mais baratos e os até 3 mais caros; com menos de 4 itens com custo, uma lista só.
+  function extremos(d) {
+    var regua = reguaCusto(d), r = d.resultado || {}, itens = lista(d.itens);
+    var com = itens.map(function (it) { return { nome: it.nome, custo: regua.valor(it, 'custo') }; })
+      .filter(function (x) { return ehNum(x.custo); }).sort(function (a, b) { return a.custo - b.custo; });
+    if (!com.length) return null;
+    // A meta é do resultado do painel: não julga o custo por seguidor atribuído.
+    var meta = regua.porAtribuido ? null : d.meta;
+    function quadro(titulo, linhas) {
+      var ul = el('ul', 'anm-ext');
+      linhas.forEach(function (x) {
+        ul.appendChild(por(el('li'), el('span', '', x.nome), el('b', classeTom(tomMeta(x.custo, meta)), dinheiro(x.custo))));
+      });
+      return por(el('div', 'anm-caixa'), el('h4', '', titulo), ul);
+    }
+    var s = secao('Mais baratos e mais caros', (regua.porAtribuido ? 'Custo por seguidor atribuído, 30 dias.'
+      : [r.custo, regua.periodo.charAt(0).toLowerCase() + regua.periodo.slice(1)].filter(Boolean).join(', ') + '.') + (ehNum(meta) ? ' ' + (d.metaRotulo || 'Meta') + ': ' + dinheiro(meta) + '.' : ''));
+    var grade = el('div', 'anm-extremos'), n = Math.min(3, Math.floor(com.length / 2));
+    if (com.length < 4) grade.appendChild(quadro('Do mais barato ao mais caro', com));
+    else por(grade, quadro('Mais baratos', com.slice(0, n)), quadro('Mais caros', com.slice(-n).reverse()));
+    s.appendChild(grade);
+    var fora = itens.length - com.length;
+    if (fora) s.appendChild(el('p', 'anm-pot-nota', inteiro(fora) + (fora === 1 ? ' anúncio ficou' : ' anúncios ficaram') + ' de fora por não ter custo no período.'));
+    return s;
+  }
+  function anuncios(d, estado) {
+    var itens = lista(d.itens);
+    if (!itens.length) return null;
+    var s = secao('Anúncio por anúncio', d.orcamentoNota);
+    var cont = {};
+    itens.forEach(function (it) { cont[it.acao] = (cont[it.acao] || 0) + 1; });
+    var acoes = Object.keys(cont).sort(function (a, b) { return a.localeCompare(b, 'pt-BR'); });
+    if (estado.filtro && !cont[estado.filtro]) estado.filtro = '';
+
+    var regua = reguaCusto(d);
 
     var barra = el('div', 'anm-filtros'), chips = el('div', 'anm-chips'), caixa = el('div');
     chips.setAttribute('role', 'group');
@@ -1634,13 +1715,13 @@
       var vis = itens.filter(function (it) { return !estado.filtro || it.acao === estado.filtro; });
       if (estado.ordem !== 'plano') {
         var sinal = estado.ordem === 'custo' ? 1 : -1;
-        vis = vis.map(function (it, i) { return { it: it, i: i, v: valor(it, estado.ordem) }; }).sort(function (a, b) {
+        vis = vis.map(function (it, i) { return { it: it, i: i, v: regua.valor(it, estado.ordem) }; }).sort(function (a, b) {
           if (a.v === null || b.v === null) return (a.v === null) - (b.v === null) || a.i - b.i;
           return sinal * (a.v - b.v) || a.i - b.i;
         }).map(function (x) { return x.it; });
       }
-      nota.textContent = estado.ordem === 'custo' && porAtribuido ? 'Ordem pelo custo por seguidor atribuído em 30 dias.'
-        : 'Ordem pelos números de ' + ((d.periodos || {})[regua] || '') + '.';
+      nota.textContent = estado.ordem === 'custo' && regua.porAtribuido ? 'Ordem pelo custo por seguidor atribuído em 30 dias.'
+        : 'Ordem pelos números de ' + regua.periodo + '.';
       nota.style.display = estado.ordem === 'plano' ? 'none' : '';
       caixa.textContent = '';
       vis.forEach(function (it) { caixa.appendChild(cartaoItem(it, d, estado)); });
@@ -1812,7 +1893,121 @@
   }
   function semEntrega(d) {
     var s = lista(d.semEntrega);
-    return s.length ? el('p', 'anm-explica', 'Sem entrega no período: ' + s.join(', ') + '.') : null;
+    return s.length ? secao('Sem entrega no período', s.join(', ') + '.') : null;
+  }
+
+  // ── Blocos da tela (desde 27/12/2026) ──────────────────────────────────────
+  // Cada função devolve a section do bloco ou null (sem conteúdo). O número entra em numerar(), só nos que existem.
+  function bloco(titulo, explica, partes) {
+    partes = partes.filter(Boolean);
+    if (!partes.length) return null;
+    var s = el('section', 'anm-bloco');
+    s.appendChild(por(el('div', 'anm-bloco-cab'), por(el('div'), el('h2', 'anm-bloco-tit', titulo), el('p', 'anm-bloco-exp', explica))));
+    partes.forEach(function (p) { s.appendChild(p); });
+    return s;
+  }
+  function numerar(blocos) {
+    return blocos.filter(Boolean).map(function (b, i) {
+      b.firstChild.insertBefore(el('span', 'anm-num', i + 1), b.firstChild.firstChild);
+      return b;
+    });
+  }
+
+  // "Últimos 7 dias" ou "7 dias" → " nos últimos 7 dias"; outro rótulo entra depois de vírgula.
+  function noPeriodo(rotulo) {
+    var t = String(rotulo || '').trim(), dias = /^(?:nos )?(?:[úu]ltimos )?(\d+ dias)$/i.exec(t);
+    return !t ? '' : dias ? ' nos últimos ' + dias[1].toLowerCase() : ', ' + t.charAt(0).toLowerCase() + t.slice(1);
+  }
+  function veredito(d) {
+    if (ehNum(d.meta)) {
+      var r = d.resultado || {}, custo = somaPeriodo(lista(d.itens), 'd7').custo, tom = tomMeta(custo, d.meta);
+      if (!tom) return null;
+      return el('p', 'anm-veredito ' + classeTom(tom), (tom === 'verde' ? 'Dentro' : 'Acima') + ' da meta: cada ' + (r.um || 'resultado') + ' custou ' +
+        dinheiro(custo) + noPeriodo((d.periodos || {}).d7 || '7 dias') + ' (meta ' + dinheiro(d.meta) + ').');
+    }
+    var at = atribuido(d, 'd30'), ca = at ? custoAtribuido(at) : null;
+    return ca === null ? null : el('p', 'anm-veredito', 'Cada seguidor atribuído custou ' + dinheiro(ca) + ' nos últimos 30 dias.');
+  }
+
+  // Só os termos que a tela aberta usa.
+  function termos(d, resp, estado) {
+    var itens = lista(d.itens), r = d.resultado || {};
+    var temFunil = !!blocoGestor(resp, 'publicos', function (p) { return gestorFunil(p.funil); });
+    var usados = [
+      [itens.length, 'Conjunto', 'Grupo de anúncios que divide a mesma verba e o mesmo público.'],
+      [itens.length, 'Anúncio', 'A peça que a pessoa vê: imagem, vídeo ou carrossel.'],
+      [itens.some(function (it) { return ehNum(it.orcamento); }), 'Verba por dia', 'Quanto a Meta pode gastar por dia.'],
+      [itens.length, r.custo && r.um ? 'Custo por resultado (aqui, ' + String(r.custo).charAt(0).toLowerCase() + String(r.custo).slice(1) + ')' : 'Custo por resultado',
+        'O gasto dividido pelo número de resultados. Quanto menor, melhor.'],
+      [atribuido(d, 'd30') || atribuido(d, 'd7'), 'Seguidor atribuído', 'Quem a Meta diz que passou a seguir por causa do anúncio. Pode ser diferente do saldo do perfil.'],
+      [temFunil, 'Público frio, morno e quente', 'Frio nunca viu a marca. Morno já interagiu. Quente visitou, segue ou está na lista.'],
+      [ehNum(d.meta), 'Meta', 'O máximo que você quer pagar por ' + (r.um || 'resultado') + '.']
+    ].filter(function (t) { return t[0]; });
+    if (!usados.length) return null;
+    var dl = el('dl', 'anm-termos');
+    usados.forEach(function (t) { dl.appendChild(por(el('div'), el('dt', '', t[1]), el('dd', '', t[2]))); });
+    return por(dobra(estado.abertos, 'termos', 'O que significam os termos'), por(el('div', 'anm-dobra-corpo'), dl));
+  }
+
+  function blocoResultado(d, resp, estado) {
+    var r = d.resultado || {}, cartoes = cartoesResumo(d);
+    var principais = ehNum(d.meta) ? ['d7', 'gasto30', 'verba'] : ['atribuido', 'gasto30', 'saldo'];
+    var vista = principais.map(function (id) { return cartoes.filter(function (c) { return c.id === id; })[0]; }).filter(Boolean);
+    cartoes.forEach(function (c) { if (vista.length < 3 && vista.indexOf(c) < 0) vista.push(c); });
+    var resto = cartoes.filter(function (c) { return vista.indexOf(c) < 0; });
+    function grade(cs, classe) {
+      if (!cs.length) return null;
+      var g = el('div', classe);
+      cs.forEach(function (c) { g.appendChild(c.no); });
+      return g;
+    }
+
+    var mais = null, graf = parte(seguidores(d, estado));
+    if (resto.length || graf) {
+      mais = por(dobra(estado.abertos, 'numeros', 'Mais números'), por(el('div', 'anm-dobra-corpo'), grade(resto, 'anm-resumo'), graf));
+      // Fechada, a lista não tem largura para o gráfico: desenha ao abrir.
+      mais.addEventListener('toggle', function () { if (mais.open && estado.desenhar) estado.desenhar(); });
+    }
+    var partes = [veredito(d), grade(vista, 'anm-resumo anm-tres'), r.explica ? el('p', 'anm-explica', r.explica) : null, mais].filter(Boolean);
+    if (partes.length) partes.push(termos(d, resp, estado));
+    return bloco('Está dando certo?', 'O resultado dos anúncios, em poucos números.', partes);
+  }
+
+  function blocoDecisao(d, resp, estado, op) {
+    var dv = decisoesVerba(resp, estado, op), pl = planoAcao(d, estado, op), fim = null;
+    if (dv || pl) fim = por(el('div', 'anm-fim'), dv && dv.fim, pl && pl.fim);
+    return bloco('O que precisa de decisão agora?', 'Comece pelo resumo e depois decida item por item.', [
+      parte(prioridades(d), 'Em resumo'),
+      parte(dv && dv.parte, 'Verba: aprovar ou recusar'),
+      parte(pl && pl.parte, 'Outras ações em aberto'),
+      fim]);
+  }
+
+  function blocoRendimento(d, estado) {
+    return bloco('Onde o dinheiro rende e onde não rende?', 'Compare quanto custa cada um. Quanto menor o custo, mais o dinheiro rende.', [
+      parte(indicadoresNichos(d)), parte(extremos(d)), recolher(estado, 'anuncios', anuncios(d, estado), 'Ver anúncio por anúncio')]);
+  }
+
+  function blocoDoGestor(resp, estado) {
+    return bloco('O que o gestor fez e deu certo?', 'As mudanças feitas nos anúncios e o que aconteceu com o custo depois.', [
+      parte(blocoGestor(resp, 'acoes', function (b) { return gestorFez(b, estado); })), parte(blocoGestor(resp, 'avaliacao', gestorAvaliacao))]);
+  }
+
+  function blocoProximo(d, resp, op) {
+    return bloco('Para onde ir depois?', 'Quem os anúncios já alcançam e o que testar em seguida.', [
+      parte(blocoGestor(resp, 'publicos', function (p) { return gestorFunil(p.funil); })), parte(sugestoes(d, op))]);
+  }
+
+  function blocoTecnico(d, resp, estado) {
+    var s = bloco('Detalhe técnico', 'Para consultar quando precisar. Não é necessário para decidir.', [
+      recolher(estado, 'configuracao', configuracao(d)),
+      recolher(estado, 'publicos', blocoGestor(resp, 'publicos', function (p) { return gestorPublicos(p, estado); })),
+      recolher(estado, 'paginas', paginas(d)),
+      recolher(estado, 'posicoes', posicoes(d)),
+      recolher(estado, 'historico', historico(d)),
+      recolher(estado, 'semEntrega', semEntrega(d))]);
+    if (s) s.classList.add('anm-tecnico');
+    return s;
   }
 
   // ── Montagem, estados e carga ──────────────────────────────────────────────
@@ -1831,10 +2026,11 @@
     soltar(estado);
     var d = resp.dados, raiz = novaRaiz(alvo);
     estado.marcas = resp.marcas && typeof resp.marcas === 'object' && !Array.isArray(resp.marcas) ? resp.marcas : {};
-    por(raiz, cabecalho(resp, recarregar), resumo(d), decisoesVerba(resp, estado, op || {}), planoAcao(d, estado, op || {}), prioridades(d), indicadoresNichos(d), sugestoes(d, op || {}), configuracao(d),
-      blocoGestor(resp, 'acoes', function (b) { return gestorFez(b, estado); }), blocoGestor(resp, 'avaliacao', gestorAvaliacao),
-      blocoGestor(resp, 'publicos', function (b) { return gestorPublicos(b, estado); }), anuncios(d, estado), seguidores(d, estado),
-      paginas(d), posicoes(d), historico(d), semEntrega(d));
+    op = op || {};
+    raiz.appendChild(cabecalho(resp, recarregar));
+    numerar([blocoResultado(d, resp, estado), blocoDecisao(d, resp, estado, op), blocoRendimento(d, estado), blocoDoGestor(resp, estado),
+      blocoProximo(d, resp, op)]).forEach(function (b) { raiz.appendChild(b); });
+    por(raiz, blocoTecnico(d, resp, estado));
     if (estado.desenhar) {
       estado.desenhar();
       // O observador também dispara quando a aba escondida volta a aparecer.
@@ -1859,7 +2055,7 @@
   function abrir(alvo, opcoes) {
     if (!alvo) return;
     injetarCss();
-    var op = opcoes || {}, estado = alvo._anm || (alvo._anm = { filtro: '', ordem: 'plano', planoFiltro: '', concluidasFiltro: '', concluidasAberto: false, marcas: {}, dv: { abertos: {}, notas: {}, rascunho: null, msgRegras: '' }, vez: 0, pronto: false });
+    var op = opcoes || {}, estado = alvo._anm || (alvo._anm = { filtro: '', ordem: 'plano', planoFiltro: '', concluidasFiltro: '', concluidasAberto: false, abertos: {}, marcas: {}, dv: { abertos: {}, notas: {}, rascunho: null, msgRegras: '' }, vez: 0, pronto: false });
     var vez = ++estado.vez;
     function recarregar() { abrir(alvo, op); }
 
