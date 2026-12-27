@@ -22,6 +22,8 @@
 //   Detalhe técnico (sem número, tudo recolhido): configuração, públicos, páginas,
 //   posições, desligados e sem entrega.
 // Bloco sem conteúdo some e a numeração segue sem buraco.
+// Limite de itens à vista (desde 27/12/2026): cada lista mostra só os primeiros e
+// guarda o resto em "Ver mais" (limitar()); parte secundária fica em gaveta().
 //
 // Parte "Verba" do bloco 2 (desde 22/12/2026, nos dois painéis): sugestões da
 // rodada, fila de aprovados e recusados, simulação, regras e fichas de anúncio
@@ -219,6 +221,7 @@
     '.anm-tres{grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr))}',
     '.anm-dobra{margin:12px 0 0}.anm-dobra-corpo{padding:14px 0 6px}.anm-dobra-corpo>.anm-explica:first-child{margin:0 0 12px}',
     '.anm-dobra-corpo>.anm-resumo+.anm-parte{margin-top:20px}',
+    '.anm-pa>li>.anm-dobra{margin:0}.anm-ficha-sum{font-size:14px;cursor:pointer}.anm-ficha-sum:hover{color:var(--accent)}.anm-ficha-sum:focus-visible{outline:2px solid var(--accent);outline-offset:2px}',
     '.anm-fim{margin:24px 0 0}.anm-fim .anm-conc{margin:12px 0 0}',
     '.anm-extremos{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px}',
     '.anm-extremos h4{font-size:13px;font-weight:800;margin:0 0 6px}',
@@ -439,6 +442,27 @@
     return por(dobra(estado.abertos, chave, titulo || x.titulo), x.corpo);
   }
 
+  // Lista fechada no fim de `alvo`; devolve o corpo dela, para receber o conteúdo.
+  function gaveta(alvo, abertos, chave, titulo) {
+    var corpo = el('div', 'anm-dobra-corpo');
+    alvo.appendChild(por(dobra(abertos, chave, titulo), corpo));
+    return corpo;
+  }
+  // Põe em `alvo` os `n` primeiros nós e guarda os demais em "Ver mais N ...", sem mudar a ordem.
+  // rotulo: {um, varios}. caixa(inicio): cria o elemento que recebe os nós (ul, ol, grade). abrir: força a lista aberta.
+  function limitar(alvo, abertos, chave, nos, n, rotulo, caixa, abrir) {
+    function grupo(xs, inicio) {
+      var g = caixa(inicio);
+      xs.forEach(function (x) { g.appendChild(x); });
+      return g;
+    }
+    alvo.appendChild(grupo(nos.slice(0, n), 0));
+    if (nos.length <= n) return;
+    if (abrir) abertos[chave] = true;
+    gaveta(alvo, abertos, chave, 'Ver mais ' + quantos(nos.length - n, rotulo)).appendChild(grupo(nos.slice(n), n));
+  }
+  function ulPlano() { return el('ul', 'anm-pa'); }
+
   // ── 1. Cabeçalho ───────────────────────────────────────────────────────────
   function cabecalho(resp, recarregar) {
     var d = resp.dados, topo = el('div', 'anm-topo'), txt = el('div');
@@ -531,6 +555,7 @@
   var SITUACAO_EXEC = { bloqueado: { rot: 'Bloqueado', tom: 'vermelho' }, pronto: { rot: 'Pronto na simulação', tom: 'verde' }, vencido: { rot: 'Aprovação vencida', tom: 'ambar' } };
   var FORMATOS_FICHA = { carrossel: 'Carrossel', imagem: 'Imagem', video: 'Vídeo' };
   var DIAS_RECUSADAS = 7;
+  var SUGESTOES_VISTA = 3, FICHAS_VISTA = 3;
   var APROVACAO_MS = 72 * 3600 * 1000;   // espelho de HORAS_APROVACAO (dados/anuncios/rodada.py)
 
   function camposRegras(painel) {
@@ -581,7 +606,7 @@
         'Não consegui gravar a decisão', function (j) {
           o.fila = lista(j.fila);
           delete dv.notas[id];
-          pintar();
+          pintar(id);
         }, function (msg) {
           controles.forEach(function (c) { c.disabled = false; });
           erro.textContent = msg;
@@ -662,7 +687,11 @@
       corpo.appendChild(caixa);
     }
 
-    function pintar() {
+    // Item recém-decidido ou com nota em andamento não some dentro de uma lista fechada: ela abre.
+    function emUso(x, recem) { return x.id === recem || !!dv.notas[x.id]; }
+
+    // recem: id do item que acabou de mudar de estado.
+    function pintar(recem) {
       corpo.textContent = '';
       fim.textContent = '';
       numeros();
@@ -673,18 +702,19 @@
       var novas = rodada && !semFila ? lista(rodada.sugestoes).filter(function (x) { return x && x.id && !decidida(x.id, x, false); }) : [];
       corpo.appendChild(el('h4', 'anm-h3s', 'Sugestões' + (novas.length ? ' (' + novas.length + ')' : '')));
       if (novas.length) {
-        corpo.appendChild(ulDe(novas, function (x) {
+        limitar(corpo, dv.abertos, 'maisSugestoes', novas.map(function (x) {
           var li = el('li');
           por(li, por(el('p', 'anm-pa-tit'), el('b', '', nomeDe(x)), el('span', ('anm-etq ' + classeTom(tomAcao(x.acao))).trim(), String(x.acao || ''))),
             el('p', 'anm-dv-muda', mudanca(x)), x.motivo ? el('p', 'anm-pa-det', String(x.motivo)) : null, botoes(x.id, nomeDe(x), ''));
           return li;
-        }));
+        }), SUGESTOES_VISTA, { um: 'sugestão', varios: 'sugestões' }, ulPlano,
+          novas.slice(SUGESTOES_VISTA).some(function (x) { return emUso(x, recem); }));
       } else if (rodada && !semFila) corpo.appendChild(el('p', 'anm-pa-vazio', lista(rodada.sugestoes).length ? 'Você já decidiu todas as sugestões desta análise.' : 'Nenhuma mudança de verba sugerida agora.'));
 
       var apr = fila.filter(function (f) { return f.status === 'aprovado'; }).sort(porData);
       if (apr.length) {
-        corpo.appendChild(el('h4', 'anm-h3s', 'Aprovadas (' + apr.length + ')'));
-        corpo.appendChild(ulDe(apr, linhaFila));
+        if (recem && apr.some(function (f) { return f.id === recem; })) dv.abertos.aprovadas = true;
+        gaveta(corpo, dv.abertos, 'aprovadas', 'Aprovadas (' + apr.length + ')').appendChild(ulDe(apr, linhaFila));
       }
       var corte = Date.now() - DIAS_RECUSADAS * 864e5;
       var rec = fila.filter(function (f) { return f.status === 'recusado' && (Date.parse(f.em) || 0) >= corte; }).sort(porData);
@@ -705,7 +735,7 @@
         fim.appendChild(det);
       }
       fim.appendChild(formRegras());
-      fichas(semFila);
+      fichas(semFila, recem);
     }
 
     function formRegras() {
@@ -757,7 +787,8 @@
         ehNum(m.duracao) ? m.duracao.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' s' : ''].filter(Boolean).join(', ');
       return String(m.arquivo || 'Arquivo sem nome') + (det ? ' (' + det + ')' : '');
     }
-    function fichas(semFila) {
+    // Uma linha por ficha: nome e selo à vista, o conteúdo e os botões ao abrir.
+    function fichas(semFila, recem) {
       corpo.appendChild(el('h4', 'anm-h3s', 'Anúncios novos'));
       if (!Array.isArray(o.fichas)) { corpo.appendChild(el('p', 'anm-pa-vazio', 'Não consegui ler as fichas. Atualize a tela.')); return; }
       var fs = o.fichas.filter(function (x) { return x && x.id && (semFila || !decidida(x.id, x, true)); });
@@ -766,10 +797,12 @@
           : 'Nenhuma ficha. Envie a peça pronta na conversa do Claude e a ficha aparece aqui.'));
         return;
       }
-      corpo.appendChild(ulDe(fs, function (x) {
-        var li = el('li'), cj = x.conjuntoDestino || {}, pend = lista(x.pendencias), conferida = Array.isArray(x.pendencias);
-        li.appendChild(por(el('p', 'anm-pa-tit'), el('b', '', nomeDe(x)), el('span', ('anm-etq ' + (pend.length || !conferida ? 'anm-ambar' : 'anm-verde')),
-          pend.length ? pend.length + (pend.length === 1 ? ' pendência' : ' pendências') : conferida ? 'Conferida' : 'Sem conferência')));
+      limitar(corpo, dv.abertos, 'maisFichas', fs.map(function (x) {
+        if (dv.notas[x.id]) dv.abertos['ficha:' + x.id] = true;
+        var det = dobra(dv.abertos, 'ficha:' + x.id, ''), sum = det.firstChild, li = el('div', 'anm-dobra-corpo'), cj = x.conjuntoDestino || {}, pend = lista(x.pendencias), conferida = Array.isArray(x.pendencias);
+        sum.className = 'anm-ficha-sum';
+        por(sum, el('b', '', nomeDe(x)), el('span', ('anm-etq ' + (pend.length || !conferida ? 'anm-ambar' : 'anm-verde')),
+          pend.length ? pend.length + (pend.length === 1 ? ' pendência' : ' pendências') : conferida ? 'Conferida' : 'Sem conferência'));
         [['Título', x.titulo], ['Texto principal', x.textoPrincipal], ['Descrição', x.descricao], ['Botão', x.botao],
           [lista(x.midia).length > 1 ? 'Arquivos' : 'Arquivo', lista(x.midia).filter(Boolean).map(descreverMidia).join('\n')]].forEach(function (p) {
           if (p[1]) li.appendChild(por(el('p', 'anm-dv-peca'), el('b', '', p[0]), String(p[1])));
@@ -785,8 +818,9 @@
           li.appendChild(ul);
         }
         if (!semFila) li.appendChild(botoes(x.id, nomeDe(x), pend.length || !conferida ? 'Resolva as pendências antes de aprovar' : '', x.revisao));
-        return li;
-      }));
+        return por(el('li'), por(det, li));
+      }), FICHAS_VISTA, { um: 'ficha', varios: 'fichas' }, ulPlano,
+        fs.slice(FICHAS_VISTA).some(function (x) { return emUso(x, recem); }));
     }
 
     pintar();
@@ -802,6 +836,7 @@
     'aplicado': { rot: 'Aplicado na Meta', tom: 'verde', botao: 'Aplicado na Meta', varios: 'aplicados na Meta', um: 'aplicado na Meta' },
     'descartado': { rot: 'Descartado', tom: '', botao: 'Descartar', varios: 'descartados', um: 'descartado' }
   };
+  var ACOES_VISTA = 5;
   var ORDEM_STATUS = ['a-fazer', 'enviado', 'aplicado', 'descartado'];
   // Em aberto fica no bloco 2; concluído vai para a lista recolhida "Ações concluídas" (desde 22/12/2026).
   var ABERTOS_PLANO = ['a-fazer', 'enviado'], CONCLUIDOS_PLANO = ['aplicado', 'descartado'];
@@ -865,7 +900,8 @@
     var corpo = el('div'), fim = el('div');
     s.appendChild(corpo);
 
-    function pintar() {
+    // recem: id da ação que acabou de ser marcada (se cair em "Ver mais", a lista abre).
+    function pintar(recem) {
       var marcas = estado.marcas || {};
       var vis = itensPlano(d).filter(function (x) { return x.vigente === true || marcas[x.id] || x.aplicado; })
         .map(function (x) { return { x: x, st: statusEfetivo(x, marcas[x.id]) }; });
@@ -900,7 +936,8 @@
           : estado.planoFiltro ? 'Nenhuma ação com este status.' : 'Nenhuma ação em aberto.'));
         return;
       }
-      corpo.appendChild(listaPlano(mostrar, marcas));
+      limitar(corpo, estado.abertos, 'maisAcoes', mostrar.map(function (v) { return linhaPlano(v.x, v.st, marcas[v.x.id]); }), ACOES_VISTA,
+        { um: 'ação', varios: 'ações' }, ulPlano, mostrar.slice(ACOES_VISTA).some(function (v) { return v.x.id === recem; }));
     }
 
     function pintarConcluidas(conc, cont, marcas) {
@@ -975,7 +1012,7 @@
       enviar(op, '/anuncios/plano', { painel: op.painel, id: id, status: status, nota: String(notaTxt || '').trim().slice(0, 280) },
         'Não consegui gravar a marcação', function (j) {
           estado.marcas = j.marcas && typeof j.marcas === 'object' ? j.marcas : {};
-          pintar();
+          pintar(id);
         }, falha);
     }
 
@@ -984,17 +1021,22 @@
   }
 
   // ── 3. Prioridades ─────────────────────────────────────────────────────────
-  function prioridades(d) {
+  function prioridades(d, estado) {
     var ps = lista(d.prioridades);
     if (!ps.length) return null;
-    var ol = el('ol', 'anm-prios');
-    ps.forEach(function (p) { ol.appendChild(por(el('li'), el('b', '', p.titulo), el('span', '', p.texto))); });
-    return por(secao('O que fazer agora'), ol);
+    var s = secao('O que fazer agora');
+    limitar(s, estado.abertos, 'maisPrioridades', ps.map(function (p) { return por(el('li'), el('b', '', p.titulo), el('span', '', p.texto)); }), 3,
+      { um: 'prioridade', varios: 'prioridades' }, function (inicio) {
+        var ol = el('ol', 'anm-prios');
+        if (inicio) { ol.start = inicio + 1; ol.style.counterReset = 'anm ' + inicio; }   // segue a numeração
+        return ol;
+      });
+    return s;
   }
 
   // ── 3a. Indicadores por nicho (Tica, todo dia) ─────────────────────────────
   // Gravado pela rotina diária em paineis.tica.nichos: anúncios dos 7 dias + permanência e cliques nos grupos.
-  function indicadoresNichos(d) {
+  function indicadoresNichos(d, estado) {
     var b = d.nichos && typeof d.nichos === 'object' ? d.nichos : null;
     var linhas = b ? lista(b.linhas).filter(Boolean) : [];
     if (!linhas.length) return null;
@@ -1013,15 +1055,17 @@
       if (!ehNum(v)) return '—';
       return v > 180 ? 'mais de 180' : inteiro(v) + (v === 1 ? ' dia' : ' dias');
     }
-    function bloco(titulo, colunas, dados) {
-      s.appendChild(el('p', 'anm-sub3', titulo));
+    function quadro(alvo, colunas, dados) {
       var t = tabela(colunas, dados);
       t.classList.add('anm-pot');
-      s.appendChild(por(el('div', 'anm-caixa'), t));
+      alvo.appendChild(por(el('div', 'anm-caixa'), t));
     }
+    // Só "No anúncio" fica à vista; as outras tabelas e as notas longas ficam em gavetas.
+    var noGrupo = s, noRetorno = s;
     // "Vários nichos" (item que junta conjuntos de nichos diferentes) só tem sentido na parte do anúncio.
     var doNicho = linhas.filter(function (l) { return l.nome !== 'Vários nichos'; });
-    bloco('No anúncio',
+    s.appendChild(el('p', 'anm-sub3', 'No anúncio'));
+    quadro(s,
       [{ rot: 'Nicho' }, { rot: 'Investido' }, { rot: 'CPM' }, { rot: 'Cliques no anúncio' }, { rot: 'Entradas' },
         { rot: 'Custo por entrada' }],
       linhas.map(function (l) {
@@ -1029,7 +1073,8 @@
           ouTraco(l.cliquesAnuncio, inteiro), ouTraco(l.entradas, inteiro), comVariacao(l.custoEntrada, l.custoEntradaAnt, dinheiro)];
       }));
     if (doNicho.length) {
-      bloco('No grupo',
+      noGrupo = gaveta(s, estado.abertos, 'nichosGrupo', 'No grupo');
+      quadro(noGrupo,
         [{ rot: 'Nicho' }, { rot: 'Fica 7 dias' }, { rot: 'Fica 15 dias' }, { rot: 'Fica 30 dias' },
           { rot: 'Também está no Geral' }, { rot: 'Saídas por 100 membros por dia' }, { rot: 'Ofertas por grupo por dia' }, { rot: 'Cliques em links' },
           { rot: 'Cliques por 100 membros por dia' }],
@@ -1048,7 +1093,7 @@
           var mi = parseInt(md[2], 10) - 1;
           if (mi >= 0 && mi < 12) desde = ', entre quem entrou desde ' + MESES[mi] + ' de ' + md[1];
         }
-        s.appendChild(el('p', 'anm-pot-nota', 'Também está no Geral: parte dos membros do nicho que também está em algum ' +
+        noGrupo.appendChild(el('p', 'anm-pot-nota', 'Também está no Geral: parte dos membros do nicho que também está em algum ' +
           'grupo geral' + desde + '.'));
       }
       // Comissão medida pelo link (ID da Amazon por grupo, nicho no sub_id da Shopee, etiqueta do grupo no Mercado
@@ -1062,7 +1107,8 @@
       if (temShp) colsRet.push({ rot: 'Shopee (pelo nicho no link)' });
       if (temMl) colsRet.push({ rot: 'Mercado Livre (pela etiqueta do grupo)' });
       colsRet.push({ rot: 'Receita estimada em 30 dias por entrada' }, { rot: 'Dias para o anúncio se pagar' });
-      bloco('Retorno', colsRet,
+      noRetorno = gaveta(s, estado.abertos, 'nichosRetorno', 'Retorno');
+      quadro(noRetorno, colsRet,
         doNicho.map(function (l) {
           var lin = [String(l.nome || ''), ouTraco(l.custoPorClique, dinheiro), ouTraco(l.comissaoDireta, dinheiro),
             ouTraco(l.diretaPorMil, dinheiro), ouTraco(l.comissaoIndireta, dinheiro)];
@@ -1073,20 +1119,21 @@
           return lin;
         }));
       if (temMl) {
-        s.appendChild(el('p', 'anm-pot-nota', 'Mercado Livre (pela etiqueta do grupo): comissão medida pela etiqueta de ' +
+        noRetorno.appendChild(el('p', 'anm-pot-nota', 'Mercado Livre (pela etiqueta do grupo): comissão medida pela etiqueta de ' +
           'rastreamento do link de cada grupo, só informativa. Começa a contar nos envios feitos a partir de 16/12 à noite.'));
       }
     }
-    s.appendChild(el('p', 'anm-pot-nota', 'Quebra é o que falta para 100% em cada prazo. Custo por clique em oferta: custo por ' +
+    noGrupo.appendChild(el('p', 'anm-pot-nota', 'Quebra é o que falta para 100% em cada prazo.'));
+    noRetorno.appendChild(el('p', 'anm-pot-nota', 'Custo por clique em oferta: custo por ' +
       'entrada dividido pelos cliques em links esperados em 30 dias por entrada.'));
     var cm = b.comissao && typeof b.comissao === 'object' ? b.comissao : null;
     if (cm) {
-      s.appendChild(el('p', 'anm-pot-nota', 'Comissão' + (b.janela ? ' de ' + b.janela : '') + ': ' + ouTraco(cm.total, dinheiro) +
+      noRetorno.appendChild(el('p', 'anm-pot-nota', 'Comissão' + (b.janela ? ' de ' + b.janela : '') + ': ' + ouTraco(cm.total, dinheiro) +
         '. Venda direta ' + ouTraco(cm.direta, dinheiro) + ' (' + ouTraco(cm.diretaSemEnvio, dinheiro) +
         ' sem envio encontrado nos grupos), venda indireta ' + ouTraco(cm.indireta, dinheiro) + ' (' +
         ouTraco(cm.indiretaSemNicho, dinheiro) + ' sem nicho pela categoria), sem marca de direta ou indireta ' +
         ouTraco(cm.semMarca, dinheiro) + ' (Amazon).'));
-      s.appendChild(el('p', 'anm-pot-nota', 'Direta é o produto do nosso link, pelo grupo onde a oferta saiu nos 7 dias ' +
+      noRetorno.appendChild(el('p', 'anm-pot-nota', 'Direta é o produto do nosso link, pelo grupo onde a oferta saiu nos 7 dias ' +
         'anteriores. Receita e dias para se pagar são estimativas: somam a comissão atribuída ao nicho e a parte sem origem ' +
         'dividida pelos cliques em links.'));
     }
@@ -1142,7 +1189,7 @@
     return por(caixa, b, st);
   }
 
-  function sugestoes(d, op) {
+  function sugestoes(d, op, estado) {
     var painel = op.painel === 'tica' ? 'tica' : 'cdv';
     var sem = d.semana && typeof d.semana === 'object' ? d.semana : null;
     var quando = sem && /^\d{4}-\d{2}-\d{2}$/.test(String(sem.geradoEm || '')) ? 'Atualizadas em ' + diaCurto(numDia(sem.geradoEm)) + '. ' : '';
@@ -1184,8 +1231,8 @@
       var pot = vb.potencial && typeof vb.potencial === 'object' ? vb.potencial : null;
       var potLin = pot ? lista(pot.linhas).filter(Boolean) : [];
       if (potLin.length) {
-        s.appendChild(el('p', 'anm-sub3', 'Quanto cada entrada rende'));
-        if (pot.base) s.appendChild(el('p', 'anm-qual-base', pot.base));
+        var rende = gaveta(s, estado.abertos, 'semanaRende', 'Quanto cada entrada rende');
+        if (pot.base) rende.appendChild(el('p', 'anm-qual-base', pot.base));
         var tabPot = tabela(
           [{ rot: 'Nicho' }, { rot: 'Membros' }, { rot: 'Cliques em links' }, { rot: 'Cliques únicos por 100 membros por dia' },
             { rot: 'Ficou 30 dias' }, { rot: 'Cliques em 30 dias por entrada' }],
@@ -1194,13 +1241,12 @@
               ouTraco(l.ficou30, pct), ouTraco(l.cliquesPorEntrada30, decimal(2))];
           }));
         tabPot.classList.add('anm-pot');
-        s.appendChild(por(el('div', 'anm-caixa'), tabPot));
-        s.appendChild(el('p', 'anm-pot-nota', 'Clique em link de afiliado é sinal de venda, não venda.'));
+        rende.appendChild(por(el('div', 'anm-caixa'), tabPot));
+        rende.appendChild(el('p', 'anm-pot-nota', 'Clique em link de afiliado é sinal de venda, não venda.'));
       }
       // Premissas acompanhadas a cada rodada (verba.premissas)
       var prems = lista(vb.premissas).filter(Boolean);
       if (prems.length) {
-        s.appendChild(el('p', 'anm-sub3', 'Premissas acompanhadas'));
         var ulP = el('ul', 'anm-prem');
         prems.forEach(function (x) {
           var sit = String(x.situacao || '');
@@ -1212,26 +1258,23 @@
           if (x.medido) li.appendChild(el('p', 'anm-prem-med', String(x.medido)));
           ulP.appendChild(li);
         });
-        s.appendChild(ulP);
+        gaveta(s, estado.abertos, 'semanaPremissas', 'Premissas acompanhadas').appendChild(ulP);
       }
     }
 
     // Novos anúncios para criar
-    var planos = sem ? lista(sem.planos) : [];
+    var planos = sem ? lista(sem.planos).filter(Boolean) : [];
     if (planos.length) {
       s.appendChild(el('h4', 'anm-h3s', 'Novos anúncios para criar'));
-      var grade = el('div', 'anm-planos');
-      planos.forEach(function (p) {
-        if (!p) return;
+      limitar(s, estado.abertos, 'maisPlanos', planos.map(function (p) {
         var c = el('article', 'anm-plano');
         if (p.titulo) c.appendChild(el('h5', 'anm-plano-tit', p.titulo));
         [['Público', p.publico], ['Verba inicial', p.verba], ['Criativo', p.criativo], ['Gancho', p.gancho]].forEach(function (x) {
           if (x[1]) c.appendChild(por(el('p', 'anm-plano-lin'), el('b', '', x[0]), String(x[1])));
         });
         if (p.motivo) c.appendChild(el('p', 'anm-plano-mot', p.motivo));
-        grade.appendChild(c);
-      });
-      s.appendChild(grade);
+        return c;
+      }), 2, { um: 'plano', varios: 'planos' }, function () { return el('div', 'anm-planos'); });
     }
 
     // Públicos para subir
@@ -1257,12 +1300,12 @@
     var q = sem && sem.qualidade && typeof sem.qualidade === 'object' ? sem.qualidade : null;
     var pers = painel === 'cdv' && d.seguidores ? lista(d.seguidores.periodos) : [];
     if (q || pers.length) {
-      s.appendChild(el('h4', 'anm-h3s', 'Qualidade do resultado'));
-      if (q && q.leitura) s.appendChild(el('p', 'anm-qual', q.leitura));
-      if (q && q.base) s.appendChild(el('p', 'anm-qual-base', q.base));
+      var qual = gaveta(s, estado.abertos, 'semanaQualidade', 'Qualidade do resultado');
+      if (q && q.leitura) qual.appendChild(el('p', 'anm-qual', q.leitura));
+      if (q && q.base) qual.appendChild(el('p', 'anm-qual-base', q.base));
       var linhas = q ? lista(q.linhas) : [];
       if (painel === 'tica' && linhas.length) {
-        s.appendChild(por(el('div', 'anm-caixa'), tabela(
+        qual.appendChild(por(el('div', 'anm-caixa'), tabela(
           [{ rot: 'Conjunto' }, { rot: 'Entradas' }, { rot: 'Ficou 1 dia' }, { rot: 'Ficou 7 dias' }, { rot: 'Custo por entrada' }, { rot: 'Custo por quem ficou' }],
           linhas.filter(Boolean).map(function (l) {
             return [String(l.nome || '') + (l.parcial === true ? ' (parcial)' : ''), ouTraco(l.entradas, inteiro), ouTraco(l.ficou1, pct),
@@ -1270,7 +1313,7 @@
           }))));
       }
       if (painel === 'cdv' && pers.length) {
-        s.appendChild(por(el('div', 'anm-caixa'), tabela(
+        qual.appendChild(por(el('div', 'anm-caixa'), tabela(
           [{ rot: 'Período' }, { rot: 'Gasto' }, { rot: 'Seguidores a mais' }, { rot: 'Custo por seguidor' }],
           pers.filter(Boolean).map(function (p) {
             var custo = divide(p.gasto, p.saldo);
@@ -1359,7 +1402,7 @@
   // resp.operacao.gestor = {atualizadoEm, avisos, acoes, avaliacao, publicos} do painel (tsp/anuncios/gestor.json, repo
   // privado, feito por dados/anuncios/gestor_painel.py). Quem fez a mudança nunca vem: na tela é só "gestor". Bloco
   // ausente ou fora do formato = a seção não aparece e o resto da tela segue igual.
-  var GESTOR_LINHAS = 12;
+  var GESTOR_LINHAS = 5;
   var NOMES_NICHO = { babykids: 'Bebê e crianças', bebidas: 'Bebidas', cafe: 'Café', ferramentas: 'Ferramentas', geral: 'Geral' };
 
   function objeto(v) { return v && typeof v === 'object' && !Array.isArray(v) ? v : null; }
@@ -1436,9 +1479,10 @@
     return s;
   }
 
-  function gestorAvaliacao(a) {
-    var grupos = [['O que ele acerta', a.acertos], ['O que ele erra', a.erros], ['Ainda é hipótese', a.hipoteses]].map(function (g) {
-      return [g[0], objetos(g[1]).filter(function (x) { return txt(x.titulo); })];
+  function gestorAvaliacao(a, estado) {
+    var grupos = [['O que ele acerta', a.acertos, 'acerto', 'acertos'], ['O que ele erra', a.erros, 'erro', 'erros'],
+      ['Ainda é hipótese', a.hipoteses, 'hipótese', 'hipóteses']].map(function (g) {
+      return [g[0], objetos(g[1]).filter(function (x) { return txt(x.titulo); }), g[2], g[3]];
     }).filter(function (g) { return g[1].length; });
     var dv = objeto(a.divergencias) || {}, linhas = objetos(dv.lista);
     if (!txt(a.nota) && !grupos.length && !linhas.length) return null;
@@ -1447,18 +1491,16 @@
     if (txt(a.nota)) s.appendChild(el('p', 'anm-qual', a.nota));
     grupos.forEach(function (g) {
       s.appendChild(el('p', 'anm-sub3', g[0]));
-      var ul = el('ul', 'anm-prem');
-      g[1].forEach(function (x) {
-        ul.appendChild(por(el('li'), por(el('p', 'anm-prem-tit'), el('b', '', x.titulo)), txt(x.prova) ? el('p', 'anm-prem-regra', x.prova) : null));
-      });
-      s.appendChild(ul);
+      limitar(s, estado.abertos, 'gestor:' + g[0], g[1].map(function (x) {
+        return por(el('li'), por(el('p', 'anm-prem-tit'), el('b', '', x.titulo)), txt(x.prova) ? el('p', 'anm-prem-regra', x.prova) : null);
+      }), 2, { um: g[2], varios: g[3] }, function () { return el('ul', 'anm-prem'); });
     });
     if (linhas.length) {
-      s.appendChild(el('p', 'anm-sub3', 'Quando ele fez diferente da sugestão'));
+      var dif = gaveta(s, estado.abertos, 'gestorDiferente', 'Quando ele fez diferente da sugestão');
       if (ehNum(dv.n) && ehNum(dv.aguardando)) {
-        s.appendChild(el('p', 'anm-qual-base', inteiro(dv.n) + (dv.n === 1 ? ' vez; ' : ' vezes; ') + inteiro(dv.aguardando) + ' ainda sem conferência.'));
+        dif.appendChild(el('p', 'anm-qual-base', inteiro(dv.n) + (dv.n === 1 ? ' vez; ' : ' vezes; ') + inteiro(dv.aguardando) + ' ainda sem conferência.'));
       }
-      s.appendChild(por(el('div', 'anm-caixa'), tabela(
+      dif.appendChild(por(el('div', 'anm-caixa'), tabela(
         [{ rot: 'Data' }, { rot: 'Conjunto', texto: true }, { rot: 'O que ele fez', texto: true }, { rot: 'Sugestão' }, { rot: 'Custo antes' },
           { rot: 'Custo depois' }, { rot: 'Quem acertou', texto: true }],
         linhas.map(function (x) {
@@ -1913,10 +1955,10 @@
     });
   }
 
-  // "Últimos 7 dias" ou "7 dias" → " nos últimos 7 dias"; outro rótulo entra depois de vírgula.
+  // "Últimos 7 dias" ou "7 dias" → " nos últimos 7 dias"; datas ("20 a 26/12") → " de 20 a 26/12"; outro rótulo entra depois de vírgula.
   function noPeriodo(rotulo) {
     var t = String(rotulo || '').trim(), dias = /^(?:nos )?(?:[úu]ltimos )?(\d+ dias)$/i.exec(t);
-    return !t ? '' : dias ? ' nos últimos ' + dias[1].toLowerCase() : ', ' + t.charAt(0).toLowerCase() + t.slice(1);
+    return !t ? '' : dias ? ' nos últimos ' + dias[1].toLowerCase() : /^\d/.test(t) ? ' de ' + t : ', ' + t.charAt(0).toLowerCase() + t.slice(1);
   }
   function veredito(d) {
     if (ehNum(d.meta)) {
@@ -1977,7 +2019,7 @@
     var dv = decisoesVerba(resp, estado, op), pl = planoAcao(d, estado, op), fim = null;
     if (dv || pl) fim = por(el('div', 'anm-fim'), dv && dv.fim, pl && pl.fim);
     return bloco('O que precisa de decisão agora?', 'Comece pelo resumo e depois decida item por item.', [
-      parte(prioridades(d), 'Em resumo'),
+      parte(prioridades(d, estado), 'Em resumo'),
       parte(dv && dv.parte, 'Verba: aprovar ou recusar'),
       parte(pl && pl.parte, 'Outras ações em aberto'),
       fim]);
@@ -1985,17 +2027,17 @@
 
   function blocoRendimento(d, estado) {
     return bloco('Onde o dinheiro rende e onde não rende?', 'Compare quanto custa cada um. Quanto menor o custo, mais o dinheiro rende.', [
-      parte(indicadoresNichos(d)), parte(extremos(d)), recolher(estado, 'anuncios', anuncios(d, estado), 'Ver anúncio por anúncio')]);
+      parte(indicadoresNichos(d, estado)), parte(extremos(d)), recolher(estado, 'anuncios', anuncios(d, estado), 'Ver anúncio por anúncio')]);
   }
 
   function blocoDoGestor(resp, estado) {
     return bloco('O que o gestor fez e deu certo?', 'As mudanças feitas nos anúncios e o que aconteceu com o custo depois.', [
-      parte(blocoGestor(resp, 'acoes', function (b) { return gestorFez(b, estado); })), parte(blocoGestor(resp, 'avaliacao', gestorAvaliacao))]);
+      parte(blocoGestor(resp, 'acoes', function (b) { return gestorFez(b, estado); })), parte(blocoGestor(resp, 'avaliacao', function (b) { return gestorAvaliacao(b, estado); }))]);
   }
 
-  function blocoProximo(d, resp, op) {
+  function blocoProximo(d, resp, estado, op) {
     return bloco('Para onde ir depois?', 'Quem os anúncios já alcançam e o que testar em seguida.', [
-      parte(blocoGestor(resp, 'publicos', function (p) { return gestorFunil(p.funil); })), parte(sugestoes(d, op))]);
+      parte(blocoGestor(resp, 'publicos', function (p) { return gestorFunil(p.funil); })), parte(sugestoes(d, op, estado))]);
   }
 
   function blocoTecnico(d, resp, estado) {
@@ -2029,7 +2071,7 @@
     op = op || {};
     raiz.appendChild(cabecalho(resp, recarregar));
     numerar([blocoResultado(d, resp, estado), blocoDecisao(d, resp, estado, op), blocoRendimento(d, estado), blocoDoGestor(resp, estado),
-      blocoProximo(d, resp, op)]).forEach(function (b) { raiz.appendChild(b); });
+      blocoProximo(d, resp, estado, op)]).forEach(function (b) { raiz.appendChild(b); });
     por(raiz, blocoTecnico(d, resp, estado));
     if (estado.desenhar) {
       estado.desenhar();
