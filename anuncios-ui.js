@@ -23,7 +23,8 @@
 //   posições, desligados e sem entrega.
 // Bloco sem conteúdo some e a numeração segue sem buraco.
 // Limite de itens à vista (desde 27/12/2026): cada lista mostra só os primeiros e
-// guarda o resto em "Ver mais" (limitar()); parte secundária fica em gaveta().
+// guarda o resto em "Ver mais" (limitar()), por exemplo 2 ações em aberto; parte
+// secundária fica em gaveta(), por exemplo a verba sugerida por nicho.
 //
 // Parte "Verba" do bloco 2 (desde 22/12/2026, nos dois painéis): sugestões da
 // rodada, fila de aprovados e recusados, simulação, regras e fichas de anúncio
@@ -153,7 +154,6 @@
     '.anm-meta-leg i{display:block;height:14px;width:2px;background:var(--text)}',
     '.anm-h3s{font-size:14.5px;font-weight:800;line-height:1.3;margin:20px 0 10px}',
     '.anm-planos{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}',
-    '.anm-caixa+.anm-planos{margin-top:12px}',
     '.anm-plano{background:var(--anm-card);border:1px solid var(--border);border-radius:12px;padding:16px;min-width:0}',
     '.anm-plano-tit{font-size:15px;font-weight:800;line-height:1.3;margin:0 0 10px}',
     '.anm-plano-lin{font-size:13px;margin:0 0 6px}.anm-plano-lin b{display:block;font-size:12px;font-weight:600;color:var(--muted)}',
@@ -836,7 +836,7 @@
     'aplicado': { rot: 'Aplicado na Meta', tom: 'verde', botao: 'Aplicado na Meta', varios: 'aplicados na Meta', um: 'aplicado na Meta' },
     'descartado': { rot: 'Descartado', tom: '', botao: 'Descartar', varios: 'descartados', um: 'descartado' }
   };
-  var ACOES_VISTA = 5;
+  var ACOES_VISTA = 2;
   var ORDEM_STATUS = ['a-fazer', 'enviado', 'aplicado', 'descartado'];
   // Em aberto fica no bloco 2; concluído vai para a lista recolhida "Ações concluídas" (desde 22/12/2026).
   var ABERTOS_PLANO = ['a-fazer', 'enviado'], CONCLUIDOS_PLANO = ['aplicado', 'descartado'];
@@ -1225,7 +1225,7 @@
           if (x.motivo) c.appendChild(el('p', 'anm-plano-mot', x.motivo));
           gradeV.appendChild(c);
         });
-        s.appendChild(gradeV);
+        gaveta(s, estado.abertos, 'semanaVerba', 'Verba sugerida por nicho (' + sugs.length + ')').appendChild(gradeV);
       }
       // Quanto cada entrada rende: cliques em link de afiliado e permanência por nicho (verba.potencial)
       var pot = vb.potencial && typeof vb.potencial === 'object' ? vb.potencial : null;
