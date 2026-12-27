@@ -15,6 +15,9 @@
 // novo, tudo de `operacao` do GET /anuncios. Grava por POST /anuncios/fila e
 // /anuncios/regras. Aprovar só registra a decisão: nada vai para a Meta.
 //
+// Seções "O que o gestor fez", "Avaliação do gestor" e "Públicos e configuração"
+// (desde 27/12/2026, nos dois painéis): só leitura, de `operacao.gestor`.
+//
 // Arquivo público: só código, nenhum número nem nome de anúncio. Todo texto que
 // vem dos dados entra por textContent. A chave/token é posta pelo wrapper de
 // window.fetch de cada painel; nos POSTs do Gestor CDV, cujo wrapper não conhece
@@ -1298,6 +1301,190 @@
     return s;
   }
 
+  // ── 3d. Blocos do gestor (desde 27/12/2026) ────────────────────────────────
+  // resp.operacao.gestor = {atualizadoEm, avisos, acoes, avaliacao, publicos} do painel (tsp/anuncios/gestor.json, repo
+  // privado, feito por dados/anuncios/gestor_painel.py). Quem fez a mudança nunca vem: na tela é só "gestor". Bloco
+  // ausente ou fora do formato = a seção não aparece e o resto da tela segue igual.
+  var GESTOR_LINHAS = 12;
+  var NOMES_NICHO = { babykids: 'Bebê e crianças', bebidas: 'Bebidas', cafe: 'Café', ferramentas: 'Ferramentas', geral: 'Geral' };
+
+  function objeto(v) { return v && typeof v === 'object' && !Array.isArray(v) ? v : null; }
+  function objetos(v) { return lista(v).filter(objeto); }
+  function frases(v) { return lista(v).filter(function (t) { return typeof t === 'string' && t.trim(); }); }
+  function txt(v) { return typeof v === 'string' ? v : ''; }
+  function blocoGestor(resp, nome, montar) {
+    try {
+      var g = objeto(objeto(resp.operacao) && resp.operacao.gestor), b = g && objeto(g[nome]);
+      return b ? montar(b) : null;
+    } catch (e) {
+      console.error('[anuncios] gestor:', e);
+      return null;
+    }
+  }
+  function diaDe(iso) {
+    return /^\d{4}-\d{2}-\d{2}$/.test(String(iso || '')) ? diaCurto(numDia(iso)) : '—';
+  }
+  function custoJanela(j) {
+    j = objeto(j);
+    if (!j) return '—';
+    return ehNum(j.custo) ? dinheiro(j.custo) : ehNum(j.gasto) ? 'sem resultado' : '—';
+  }
+
+  function gestorFez(a, estado) {
+    var ultimas = objetos(a.ultimas);
+    if (!ultimas.length) return null;
+    var r = objeto(a.resumo) || {}, partes = [];
+    function parte(chave, um, varios, genero) {
+      var x = objeto(r[chave]);
+      if (!x || !ehNum(x.n)) return;
+      var t = x.n === 0 ? genero + ' ' + um : inteiro(x.n) + ' ' + (x.n === 1 ? um : varios);
+      if (chave === 'aumentos' && ehNum(x.subiu) && ehNum(x.comDepois) && x.comDepois > 0) {
+        t += ' (o custo subiu em ' + inteiro(x.subiu) + ' de ' + inteiro(x.comDepois) + ')';
+      }
+      partes.push(t);
+    }
+    parte('aumentos', 'aumento', 'aumentos', 'nenhum');
+    parte('cortes', 'corte', 'cortes', 'nenhum');
+    parte('pausas', 'pausa', 'pausas', 'nenhuma');
+    parte('criacoes', 'conjunto criado', 'conjuntos criados', 'nenhum');
+    var desde = diaDe(a.periodo && a.periodo.desde), ultima = partes.pop();
+    var frase = ultima ? (partes.length ? partes.join(', ') + ' e ' + ultima : ultima) + '.' : '';
+    if (frase) frase = desde === '—' ? cap(frase) : 'Desde ' + desde + ': ' + frase;
+    var s = secao('O que o gestor fez', 'Últimas mudanças do gestor nos conjuntos. Custo antes e depois: os 7 dias de cada lado.');
+    if (frase) s.appendChild(el('p', 'anm-qual', frase));
+    var corpo = el('div', 'anm-caixa');
+    s.appendChild(corpo);
+
+    function pintar() {
+      corpo.textContent = '';
+      var mostrar = estado.gestorTodas ? ultimas : ultimas.slice(0, GESTOR_LINHAS);
+      corpo.appendChild(tabela(
+        [{ rot: 'Data' }, { rot: 'Conjunto', texto: true }, { rot: 'O que fez', texto: true }, { rot: 'Custo antes' }, { rot: 'Custo depois' },
+          { rot: 'Sugestão da véspera' }],
+        mostrar.map(function (x) {
+          var dep = objeto(x.depois), custo = custoJanela(dep), sug = txt(x.sugestao);
+          if (dep && custo !== '—') {
+            if (ehNum(x.variacao)) custo += ' (' + comSinal(x.variacao) + '%)';
+            if (dep.completo === false) custo += ' (parcial)';
+          }
+          if (sug && typeof x.bateu === 'boolean') sug += x.bateu ? ' (igual)' : ' (diferente)';
+          return [diaDe(x.em) + (/^\d{2}:\d{2}$/.test(txt(x.hora)) ? ', ' + x.hora : ''), txt(x.conjunto), txt(x.texto), custoJanela(x.antes),
+            custo, sug || '—'];
+        })));
+      if (ultimas.length > mostrar.length) {
+        var b = el('button', 'anm-btn', 'Ver todas (' + inteiro(ultimas.length) + ')');
+        b.type = 'button';
+        b.addEventListener('click', function () { estado.gestorTodas = true; pintar(); });
+        corpo.appendChild(por(el('div', 'anm-conc-filtro'), b));
+      }
+    }
+    pintar();
+    return s;
+  }
+
+  function gestorAvaliacao(a) {
+    var grupos = [['O que ele acerta', a.acertos], ['O que ele erra', a.erros], ['Ainda é hipótese', a.hipoteses]].map(function (g) {
+      return [g[0], objetos(g[1]).filter(function (x) { return txt(x.titulo); })];
+    }).filter(function (g) { return g[1].length; });
+    var dv = objeto(a.divergencias) || {}, linhas = objetos(dv.lista);
+    if (!txt(a.nota) && !grupos.length && !linhas.length) return null;
+    var em = diaDe(a.atualizadaEm);
+    var s = secao('Avaliação do gestor', em === '—' ? '' : 'Escrita em ' + em + '.');
+    if (txt(a.nota)) s.appendChild(el('p', 'anm-qual', a.nota));
+    grupos.forEach(function (g) {
+      s.appendChild(el('p', 'anm-sub3', g[0]));
+      var ul = el('ul', 'anm-prem');
+      g[1].forEach(function (x) {
+        ul.appendChild(por(el('li'), por(el('p', 'anm-prem-tit'), el('b', '', x.titulo)), txt(x.prova) ? el('p', 'anm-prem-regra', x.prova) : null));
+      });
+      s.appendChild(ul);
+    });
+    if (linhas.length) {
+      s.appendChild(el('p', 'anm-sub3', 'Quando ele fez diferente da sugestão'));
+      if (ehNum(dv.n) && ehNum(dv.aguardando)) {
+        s.appendChild(el('p', 'anm-qual-base', inteiro(dv.n) + (dv.n === 1 ? ' vez; ' : ' vezes; ') + inteiro(dv.aguardando) + ' ainda sem conferência.'));
+      }
+      s.appendChild(por(el('div', 'anm-caixa'), tabela(
+        [{ rot: 'Data' }, { rot: 'Conjunto', texto: true }, { rot: 'O que ele fez', texto: true }, { rot: 'Sugestão' }, { rot: 'Custo antes' },
+          { rot: 'Custo depois' }, { rot: 'Quem acertou', texto: true }],
+        linhas.map(function (x) {
+          return [diaDe(x.em), txt(x.conjunto), txt(x.gestor), txt(x.sugestao) || '—', ouTraco(x.antes, dinheiro), ouTraco(x.depois, dinheiro),
+            txt(x.veredito) || 'Conferir depois de 7 dias'];
+        }))));
+    }
+    return s;
+  }
+
+  function gestorPublicos(p, estado) {
+    var cjs = objetos(p.conjuntos), cortes = objeto(p.cortes) || {}, minimo = ehNum(cortes.minimo) ? cortes.minimo : 0;
+    var CORTES = [['Idade', 'idade'], ['Gênero', 'genero'], ['Posição', 'posicao']];
+    function temCorte(c) { return !!objeto(c) && CORTES.some(function (k) { return objetos(c[k[1]]).length; }); }
+    if (!cjs.length && !temCorte(cortes.geral)) return null;
+    var lido = dataHora(p.lidoEm);
+    var s = secao('Públicos e configuração', 'O público que está de fato em cada conjunto ligado, lido da Meta. ' + (lido ? lido + '.' : ''));
+
+    if (cjs.length) {
+      s.appendChild(por(el('div', 'anm-caixa'), tabela(
+        [{ rot: 'Conjunto', texto: true }, { rot: 'Verba' }, { rot: 'Custo em 30 dias' }, { rot: 'Idade' }, { rot: 'Gênero' }, { rot: 'Público', texto: true },
+          { rot: 'Onde aparece', texto: true }],
+        cjs.map(function (c) {
+          var nome = por(el('div'), el('span', '', txt(c.nome)));
+          frases(c.avisos).forEach(function (t) { nome.appendChild(el('p', 'anm-velho', t)); });
+          var linhas = [], inter = frases(c.interesses);
+          if (inter.length) linhas.push('Interesses: ' + inter.join(', ') + (ehNum(c.maisInteresses) && c.maisInteresses > 0 ? ' e mais ' + inteiro(c.maisInteresses) : ''));
+          [['Comportamentos: ', c.comportamentos], ['Inclui: ', c.incluidos], ['Exclui: ', c.excluidos]].forEach(function (x) {
+            var itens = frases(x[1]);
+            if (itens.length) linhas.push(x[0] + itens.join(', '));
+          });
+          if (c.automatico === true) linhas.push('Público automático da Meta ligado');
+          if (!linhas.length) linhas.push('Aberto, sem interesse nem lista');
+          var pub = el('div');
+          linhas.forEach(function (t) { pub.appendChild(el('div', '', t)); });
+          return [nome, ouTraco(c.verba, dinheiro), ouTraco(c.custo30, dinheiro), txt(c.idade) || '—', txt(c.genero) || '—', pub, txt(c.onde) || '—'];
+        }))));
+    }
+
+    var porNicho = objeto(cortes.porNicho) || {};
+    var nichos = Object.keys(porNicho).filter(function (k) { return temCorte(porNicho[k]); }).map(function (k) {
+      return { id: k, rot: Object.prototype.hasOwnProperty.call(NOMES_NICHO, k) ? NOMES_NICHO[k] : cap(k) };
+    }).sort(function (a, b) { return a.rot.localeCompare(b.rot, 'pt-BR'); });
+    if (temCorte(cortes.geral) || nichos.length) {
+      s.appendChild(el('p', 'anm-sub3', 'Custo por fatia, 30 dias'));
+      if (!nichos.some(function (n) { return n.id === estado.gestorNicho; })) estado.gestorNicho = '';
+      var corpo = el('div');
+      if (nichos.length) {
+        var rot = el('label', 'anm-ordem', 'Nicho'), sel = el('select', 'anm-sel');
+        [{ id: '', rot: 'Todos' }].concat(nichos).forEach(function (n) {
+          var o = el('option', '', n.rot);
+          o.value = n.id; sel.appendChild(o);
+        });
+        sel.value = estado.gestorNicho;
+        sel.addEventListener('change', function () { estado.gestorNicho = sel.value; pintar(); });
+        s.appendChild(por(el('div', 'anm-filtros'), por(rot, sel)));
+      }
+      s.appendChild(corpo);
+      var pintar = function () {
+        corpo.textContent = '';
+        var c = objeto(estado.gestorNicho ? porNicho[estado.gestorNicho] : cortes.geral) || {};
+        CORTES.forEach(function (k) {
+          var linhas = objetos(c[k[1]]);
+          if (!linhas.length) return;
+          corpo.appendChild(el('h3', 'anm-h3', k[0]));
+          corpo.appendChild(por(el('div', 'anm-caixa'), tabela(
+            [{ rot: 'Fatia' }, { rot: 'Gasto' }, { rot: 'Parte do gasto' }, { rot: 'Resultados' }, { rot: 'Custo' }],
+            linhas.map(function (l) {
+              return [txt(l.rotulo) + (ehNum(l.gasto) && l.gasto < minimo ? ' (pouco dado)' : ''), ouTraco(l.gasto, dinheiro),
+                ouTraco(l.parte, function (v) { return v < 1 ? 'menos de 1%' : inteiro(v) + '%'; }), ouTraco(l.res, inteiro), ouTraco(l.custo, dinheiro)];
+            }))));
+        });
+      };
+      pintar();
+    }
+    s.appendChild(el('p', 'anm-pot-nota', 'O mais barato por resultado pode não ser quem fica no grupo ou quem segue. ' +
+      'Restringir posição costuma encarecer o alcance.'));
+    return s;
+  }
+
   // ── 4. Anúncio por anúncio ─────────────────────────────────────────────────
   function periodo(rotulo, p, d) {
     var r = d.resultado || {}, c = el('div'), custo = divide(p.gasto, p.resultados);
@@ -1510,7 +1697,10 @@
     th.appendChild(tr);
     linhas.forEach(function (l) {
       var r = el('tr');
-      l.forEach(function (v, i) { r.appendChild(el('td', colunas[i].texto ? 'anm-txt' : '', v)); });
+      l.forEach(function (v, i) {
+        var c = colunas[i].texto ? 'anm-txt' : '';
+        r.appendChild(v && v.nodeType ? por(el('td', c), v) : el('td', c, v));   // célula: texto ou elemento pronto
+      });
       tb.appendChild(r);
     });
     var rola = el('div', 'anm-rola');
@@ -1608,7 +1798,9 @@
     soltar(estado);
     var d = resp.dados, raiz = novaRaiz(alvo);
     estado.marcas = resp.marcas && typeof resp.marcas === 'object' && !Array.isArray(resp.marcas) ? resp.marcas : {};
-    por(raiz, cabecalho(resp, recarregar), resumo(d), decisoesVerba(resp, estado, op || {}), planoAcao(d, estado, op || {}), prioridades(d), indicadoresNichos(d), sugestoes(d, op || {}), configuracao(d), anuncios(d, estado), seguidores(d, estado),
+    por(raiz, cabecalho(resp, recarregar), resumo(d), decisoesVerba(resp, estado, op || {}), planoAcao(d, estado, op || {}), prioridades(d), indicadoresNichos(d), sugestoes(d, op || {}), configuracao(d),
+      blocoGestor(resp, 'acoes', function (b) { return gestorFez(b, estado); }), blocoGestor(resp, 'avaliacao', gestorAvaliacao),
+      blocoGestor(resp, 'publicos', function (b) { return gestorPublicos(b, estado); }), anuncios(d, estado), seguidores(d, estado),
       paginas(d), posicoes(d), historico(d), semEntrega(d));
     if (estado.desenhar) {
       estado.desenhar();

@@ -15,7 +15,8 @@
 //                                  Os dois devolvem também `marcas` (id -> marca
 //                                  do plano de ação, só do painel pedido) e
 //                                  `operacao` {regras, rodada, fila, execucao,
-//                                  fichas} (decisões de verba, ver abaixo).
+//                                  fichas} (decisões de verba, ver abaixo) e
+//                                  `operacao.gestor` (blocos do gestor de tráfego).
 //   POST /anuncios/plano           mesma autenticação do GET por painel. JSON
 //                                  {painel, id, status, nota}: status a-fazer,
 //                                  enviado, aplicado ou descartado; nota até 280
@@ -59,7 +60,7 @@
 // grava só as marcas em anuncios/plano-marcas.json =
 // {paineis: {tica: {<id>: {status, em, nota}}, cdv: {}}}.
 //
-// Decisões de verba (desde 22/12/2026): cinco arquivos em `tsp/anuncios/` do
+// Decisões de verba (desde 22/12/2026): arquivos em `tsp/anuncios/` do
 // repo privado, um dono para cada. O prefixo é de propósito: o proxy manda tudo
 // o que começa com `tsp/` para o repo privado de dados, sem depender de lista de
 // arquivos sensíveis. Fora dele, um arquivo novo cairia no repo PÚBLICO; por isso
@@ -68,6 +69,8 @@
 //   rodadas.json              dados/anuncios/rodada.py (Action, após cada leitura)
 //   execucao.json             dados/anuncios/executar.py (simulação)
 //   fichas.json               dados/anuncios/ficha.py (anúncio novo)
+//   gestor.json               dados/anuncios/gestor_painel.py (desde 27/12/2026: o
+//                             que o gestor fez, avaliação, públicos), só leitura
 // Aprovar só registra a decisão: não existe código que envie algo à Meta.
 //
 // Cada painel recebe só a parte dele: o outro nunca vai na resposta.
@@ -90,6 +93,7 @@ const ARQUIVO_FILA = PREFIXO_OPERACAO + 'fila.json';
 const ARQUIVO_RODADAS = PREFIXO_OPERACAO + 'rodadas.json';
 const ARQUIVO_EXECUCAO = PREFIXO_OPERACAO + 'execucao.json';
 const ARQUIVO_FICHAS = PREFIXO_OPERACAO + 'fichas.json';
+const ARQUIVO_GESTOR = PREFIXO_OPERACAO + 'gestor.json';
 const DECISOES = ['aprovar', 'desfazer', 'recusar'];
 const RE_ID_FILA = /^(verba|ficha):[a-z0-9:_-]{1,90}$/;
 const MAX_FILA = 500;
@@ -256,17 +260,23 @@ function registrar(app, { ghGetJson, ghPutJson, concNaFila, opAutorizado, tenant
   }
   // Extra da tela: a leitura que falhar vira null e o resto segue.
   async function operacaoDoPainel(painel) {
-    const [regras, rodadas, fila, execucao, fichas] = await Promise.all(
-      [ARQUIVO_REGRAS, ARQUIVO_RODADAS, ARQUIVO_FILA, ARQUIVO_EXECUCAO, ARQUIVO_FICHAS].map(a =>
+    const [regras, rodadas, fila, execucao, fichas, gestor] = await Promise.all(
+      [ARQUIVO_REGRAS, ARQUIVO_RODADAS, ARQUIVO_FILA, ARQUIVO_EXECUCAO, ARQUIVO_FICHAS, ARQUIVO_GESTOR].map(a =>
         lerOperacaoCache(a).then(data => ({ data }), e => { console.error('[anuncios] operação:', e.message); return null; })));
     const rodada = rodadas && doPainel(rodadas.data, painel);
     const exec = execucao && doPainel(execucao.data, painel);
+    const gest = gestor && doPainel(gestor.data, painel);
     return {
       regras: regras && regrasEfetivas(painel, regras.data),
       rodada: ehObjeto(rodada) ? { atualizadoEm: rodadas.data.atualizadoEm || null, ...rodada } : null,
       fila: fila && itensDe(fila.data, painel),
       execucao: Array.isArray(exec) ? { modo: execucao.data.modo || null, em: execucao.data.em || null, itens: exec } : null,
       fichas: fichas && itensDe(fichas.data, painel),
+      gestor: ehObjeto(gest) ? {
+        atualizadoEm: gestor.data.atualizadoEm || null,
+        avisos: Array.isArray(gestor.data.avisos) ? gestor.data.avisos : [],
+        acoes: gest.acoes || null, avaliacao: gest.avaliacao || null, publicos: gest.publicos || null,
+      } : null,
     };
   }
 
