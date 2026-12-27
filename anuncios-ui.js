@@ -1415,6 +1415,34 @@
     return s;
   }
 
+  // Resumo por temperatura do público (frio, morno, quente); null quando o dado ainda não traz o funil.
+  function gestorFunil(funil) {
+    var f = objeto(funil), linhas = f ? objetos(f.porTemperatura) : [];
+    if (!linhas.length) return null;
+    var ROTULOS = { frio: 'Frio (nunca viu a marca)', morno: 'Morno (já interagiu)', quente: 'Quente (visitou, segue ou está na lista)' };
+    var caixa = el('div');
+    caixa.appendChild(el('p', 'anm-sub3', 'Temperatura do público'));
+    caixa.appendChild(por(el('div', 'anm-caixa'), tabela(
+      [{ rot: 'Público', texto: true }, { rot: 'Conjuntos ligados' }, { rot: 'Gasto em 30 dias' }, { rot: 'Parte' }, { rot: 'Custo' }],
+      linhas.map(function (l) {
+        var gastou = ehNum(l.gasto30) && l.gasto30 > 0;
+        return [ROTULOS[l.temperatura] || cap(l.temperatura), ouTraco(l.conjuntos, inteiro), gastou ? dinheiro(l.gasto30) : '—',
+          gastou ? ouTraco(l.parte, function (v) { return v < 1 ? 'menos de 1%' : inteiro(v) + '%'; }) : '—', ouTraco(l.custo30, dinheiro)];
+      }))));
+    caixa.appendChild(el('p', 'anm-pot-nota', 'O gasto inclui conjuntos já desligados.'));
+    var se = objeto(f.semExclusao) || {};
+    if (ehNum(se.semExcluir) && se.semExcluir > 0 && ehNum(se.frios)) {
+      caixa.appendChild(el('p', 'anm-pot-nota', inteiro(se.semExcluir) + ' de ' + inteiro(se.frios) + (se.frios === 1 ? ' conjunto frio' : ' conjuntos frios') +
+        (se.semExcluir === 1 ? ' não exclui' : ' não excluem') + ' quem já converteu.'));
+    }
+    var prontos = objetos(f.prontosSemUso).filter(function (g) { return txt(g.grupo); }).map(function (g) {
+      var ex = frases(g.exemplos);
+      return g.grupo + ' (' + inteiro(g.quantos) + (ex.length ? ', ex.: ' + ex.join(', ') : '') + ')';
+    });
+    if (prontos.length) caixa.appendChild(el('p', 'anm-pot-nota', 'Públicos prontos e sem uso: ' + prontos.join('; ') + '.'));
+    return caixa;
+  }
+
   function gestorPublicos(p, estado) {
     var cjs = objetos(p.conjuntos), cortes = objeto(p.cortes) || {}, minimo = ehNum(cortes.minimo) ? cortes.minimo : 0;
     var CORTES = [['Idade', 'idade'], ['Gênero', 'genero'], ['Posição', 'posicao']];
@@ -1422,22 +1450,27 @@
     if (!cjs.length && !temCorte(cortes.geral)) return null;
     var lido = dataHora(p.lidoEm);
     var s = secao('Públicos e configuração', 'O público que está de fato em cada conjunto ligado, lido da Meta. ' + (lido ? lido + '.' : ''));
+    var funil = gestorFunil(p.funil);
+    if (funil) s.appendChild(funil);
 
     if (cjs.length) {
+      if (funil) s.appendChild(el('p', 'anm-sub3', 'Conjuntos ligados'));
       s.appendChild(por(el('div', 'anm-caixa'), tabela(
         [{ rot: 'Conjunto', texto: true }, { rot: 'Verba' }, { rot: 'Custo em 30 dias' }, { rot: 'Idade' }, { rot: 'Gênero' }, { rot: 'Público', texto: true },
           { rot: 'Onde aparece', texto: true }],
         cjs.map(function (c) {
           var nome = por(el('div'), el('span', '', txt(c.nome)));
           frases(c.avisos).forEach(function (t) { nome.appendChild(el('p', 'anm-velho', t)); });
-          var linhas = [], inter = frases(c.interesses);
+          var linhas = [], inter = frases(c.interesses), motivo = txt(c.temperaturaMotivo);
           if (inter.length) linhas.push('Interesses: ' + inter.join(', ') + (ehNum(c.maisInteresses) && c.maisInteresses > 0 ? ' e mais ' + inteiro(c.maisInteresses) : ''));
           [['Comportamentos: ', c.comportamentos], ['Inclui: ', c.incluidos], ['Exclui: ', c.excluidos]].forEach(function (x) {
             var itens = frases(x[1]);
             if (itens.length) linhas.push(x[0] + itens.join(', '));
           });
           if (c.automatico === true) linhas.push('Público automático da Meta ligado');
-          if (!linhas.length) linhas.push('Aberto, sem interesse nem lista');
+          if (!linhas.length && !motivo) linhas.push('Aberto, sem interesse nem lista');
+          if (txt(c.objetivo)) linhas.unshift('Objetivo: ' + c.objetivo);
+          if (txt(c.temperatura)) linhas.unshift('Temperatura: ' + cap(c.temperatura) + (motivo ? ' (' + motivo + ')' : ''));
           var pub = el('div');
           linhas.forEach(function (t) { pub.appendChild(el('div', '', t)); });
           return [nome, ouTraco(c.verba, dinheiro), ouTraco(c.custo30, dinheiro), txt(c.idade) || '—', txt(c.genero) || '—', pub, txt(c.onde) || '—'];
