@@ -605,7 +605,7 @@ function ipDaMeta(ip) {
   const lower = s.toLowerCase();
   return META_PREFIXOS_V6.some(p => lower.startsWith(p));
 }
-const ROBO_UA_RE = /curl\/|wget\/|python-requests|python-urllib|aiohttp|go-http-client|java\/|okhttp|axios\/|node-fetch|undici|libwww|httpclient|headlesschrome|phantomjs|puppeteer|playwright|scrapy|crawler|spider|\bbot\b|monitor|uptime|pingdom|semrush|ahrefs|mj12/i;
+const ROBO_UA_RE = /curl\/|wget\/|python-requests|python-urllib|aiohttp|go-http-client|java\/|dalvik\/|okhttp|axios\/|node-fetch|undici|libwww|httpclient|headlesschrome|phantomjs|puppeteer|playwright|scrapy|crawler|spider|\bbot\b|monitor|uptime|pingdom|semrush|ahrefs|mj12/i;
 function ipDoPedido(req) {
   return String(req.headers['x-forwarded-for'] || req.ip || '').split(',')[0].trim();
 }
@@ -1068,7 +1068,10 @@ function ggEsc(s) {
 // Preview do WhatsApp: o bot NAO pode consumir uma vaga do rodizio, senao o
 // contador infla so de colar o link. Ele recebe OG estatico; o humano cai no
 // mesmo endereco com ?e=1 e passa pelo fluxo normal.
-function ggPaginaPreview(link, slug) {
+// semAuto: sem o redirecionamento automatico. Usado quando o pedido ja veio com
+// ?e=1 e mesmo assim recebe a previa (anti-monitor), senao a pagina recarregaria
+// a si mesma sem parar.
+function ggPaginaPreview(link, slug, semAuto) {
   const titulo = link.ogTitulo || link.nome || 'Entre no grupo';
   const desc   = link.ogDesc   || 'Toque para entrar no grupo do WhatsApp.';
   const destino = '/g/' + encodeURIComponent(slug) + '?e=1';
@@ -1081,8 +1084,8 @@ function ggPaginaPreview(link, slug) {
     '<meta property="og:type" content="website">' +
     '<meta name="robots" content="noindex,nofollow">' +
     '</head><body style="font-family:system-ui;text-align:center;padding:40px">' +
-    '<p>Redirecionando…</p><a href="' + ggEsc(destino) + '">Entrar no grupo</a>' +
-    '<script>location.replace(' + JSON.stringify(destino) + ');</scr' + 'ipt>' +
+    (semAuto ? '' : '<p>Redirecionando…</p>') + '<a href="' + ggEsc(destino) + '">Entrar no grupo</a>' +
+    (semAuto ? '' : '<script>location.replace(' + JSON.stringify(destino) + ');</scr' + 'ipt>') +
     '</body></html>';
 }
 
@@ -1106,12 +1109,32 @@ async function ggHandle(req, res, slug, leituraFalhou) {
 
   // Preview, revisor de anuncios da Meta e cliente sem cara de navegador
   // recebem a pagina de previa: nao consomem vaga do rodizio nem contam
-  // como clique no convite (a base do custo por entrada). ?e=1 forca a entrada.
+  // como clique no convite (a base do custo por entrada). ?e=1 forca a entrada,
+  // menos para robo e para bloqueio duro do anti-monitor (HEAD, reincidente,
+  // muitos convites no dia): esses recebem a previa sempre.
   const classe = classificarTrafego(req);
-  if (classe !== 'humano' && req.query.e !== '1') {
+  const entrar = req.query.e === '1';
+  const ipG = ipDoPedido(req);
+  const ipHashG = vigiaHashIp(ipG);
+  let bloqG = { bloquear: false };
+  try { bloqG = antiMonitor.decidirConvite({ ip: ipG, ipHash: ipHashG, metodo: req.method, classe, slug }) || bloqG; } catch (e) { /* libera */ }
+  if (bloqG.bloquear && (bloqG.duro || !entrar)) {
+    vigiaRegistrar('robo', req, '/g/' + slug);
+    res.set('Cache-Control', 'no-store');
+    res.set('Content-Type', 'text/html; charset=utf-8');
+    res.status(200).send(ggPaginaPreview(link, slug, entrar));
+    setImmediate(() => {
+      try {
+        antiMonitor.observarConvite({ ip: ipG, ipHash: ipHashG, ua: req.headers['user-agent'], slug,
+          bloqueado: true, motivoBloqueio: bloqG.motivo, duro: bloqG.duro === true });
+      } catch (e) { console.error('[convite] anti-monitor', e.message); }
+    });
+    return;
+  }
+  if (classe !== 'humano' && (classe === 'robo' || !entrar)) {
     vigiaRegistrar(classe, req, '/g/' + slug);
     res.set('Content-Type', 'text/html; charset=utf-8');
-    return res.status(200).send(ggPaginaPreview(link, slug));
+    return res.status(200).send(ggPaginaPreview(link, slug, entrar));
   }
   vigiaRegistrar('humano', req, '/g/' + slug);
 
@@ -1157,6 +1180,10 @@ async function ggHandle(req, res, slug, leituraFalhou) {
   link.ultimoClique = new Date().toISOString();
   ggDirty = true;
   try { ccRegistrar(slug, g, origem, req); } catch (e) { console.error('[convite] registrar', e.message); }
+  setImmediate(() => {
+    try { antiMonitor.observarConvite({ ip: ipG, ipHash: ipHashG, ua: req.headers['user-agent'], slug, bloqueado: false }); }
+    catch (e) { console.error('[convite] anti-monitor', e.message); }
+  });
 
   res.set('Cache-Control', 'no-store');
   return res.redirect(302, g.convite);
@@ -1657,7 +1684,7 @@ async function rlHandle(req, res, base, suf) {
   const destino = rlDestinoValido(g.destino || reg.url);
   if (!destino) return res.redirect(302, RL_FALLBACK);
   // Anti-monitor (anti-monitor.js): so sinal forte recebe a pagina generica
-  // (programa, HEAD, servidor com 5+ cliques no dia). Decisao em memoria, em
+  // (programa, HEAD, servidor com 5+ cliques, 60+ ofertas no dia). Decisao em memoria, em
   // microssegundos; erro = libera. Todo o resto segue para o destino.
   // A resposta sai PRIMEIRO; contagem e registro rodam depois (setImmediate),
   // para o cliente nunca esperar por elas.
@@ -1665,7 +1692,7 @@ async function rlHandle(req, res, base, suf) {
   const ipHash = vigiaHashIp(ip);
   const classe = classificarTrafego(req);
   let bloq = { bloquear: false };
-  try { bloq = antiMonitor.decidir({ ip, ipHash, metodo: req.method, classe }) || bloq; } catch (e) { /* libera */ }
+  try { bloq = antiMonitor.decidir({ ip, ipHash, metodo: req.method, classe, codigo: base + '-' + suf }) || bloq; } catch (e) { /* libera */ }
   res.set('Cache-Control', 'no-store');
   res.set('X-Robots-Tag', 'noindex, nofollow');
   if (bloq.bloquear) res.status(200).type('html').send(antiMonitor.paginaBloqueio(ipHash));

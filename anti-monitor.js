@@ -49,6 +49,14 @@
 // e ve motivo, grupos e cliques. Gente de verdade -> POST /links/monitor/liberar
 // (o IP nunca mais cai em servidor_repetido); monitor -> tirar do grupo.
 // Sem a env, a pagina mostra so o codigo.
+//
+// DESDE 28/12/2026: (1) user-agent Dalvik/ (app Android sem navegador) conta
+// como programa (ROBO_UA_RE no index.js); (2) regra "volume": IP de qualquer
+// rede que abre ANTI_MONITOR_LIMIAR_LINKS (60) links de oferta distintos no dia
+// vira reincidente; (3) o distribuidor de convites (ggHandle) consulta
+// decidirConvite(): HEAD, reincidente e IP com 3x ANTI_MONITOR_LIMIAR_CONVITE
+// (20) convites no dia recebem so a pagina de previa (duro); entre 1x e 3x
+// recebem a previa e passam por ela com ?e=1.
 
 const crypto = require('crypto');
 
@@ -72,7 +80,9 @@ const PRIMEIRA_MS  = 45 * 1000;
 const FLUSH_MS     = 5 * 60 * 1000;
 const MODO = String(process.env.ANTI_MONITOR_MODO || 'bloqueio').toLowerCase() === 'observacao' ? 'observacao' : 'bloqueio';
 const LIMIAR_SERVIDOR = Math.max(2, parseInt(process.env.ANTI_MONITOR_LIMIAR, 10) || 5);
-const RECARREGAR_MS = 60 * 60 * 1000;
+const LIMIAR_LINKS = Math.max(10, parseInt(process.env.ANTI_MONITOR_LIMIAR_LINKS, 10) || 60);       // links de oferta distintos por IP no dia
+const LIMIAR_CONVITE = Math.max(5, parseInt(process.env.ANTI_MONITOR_LIMIAR_CONVITE, 10) || 20);    // convites de grupo por IP no dia
+const RECARREGAR_MS =60 * 60 * 1000;
 const MAX_IPS      = 1000;   // IPs distintos guardados por dia
 const LAT_AMOSTRAS = 2000;
 
@@ -223,13 +233,17 @@ const custoClassificacao = { n: 0, totalUs: 0, maxUs: 0 };
 // ── Registro do dia ──────────────────────────────────────────────────────────
 function hojeSP() { return new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }); }
 function diaVazio(dia) {
-  return { dia, cliques: 0, seriaBarrado: 0, bloqueados: 0, relayLiberado: 0, desconhecido: 0, motivos: {}, grupos: {}, ips: {} };
+  return { dia, cliques: 0, seriaBarrado: 0, bloqueados: 0, relayLiberado: 0, desconhecido: 0, motivos: {}, grupos: {}, ips: {},
+    convites: { cliques: 0, bloqueados: 0 } };
 }
 let buffer = {};        // dia -> parcial ainda nao gravado
 let sujo = false;
 
 function somarDia(acc, d) {
   for (const k of ['cliques', 'seriaBarrado', 'bloqueados', 'relayLiberado', 'desconhecido']) acc[k] = (acc[k] || 0) + (d[k] || 0);
+  const cv = d.convites || {};                      // arquivo antigo nao tem o campo
+  acc.convites = acc.convites || { cliques: 0, bloqueados: 0 };
+  for (const k of ['cliques', 'bloqueados']) acc.convites[k] = (acc.convites[k] || 0) + (cv[k] || 0);
   for (const [k, n] of Object.entries(d.motivos || {})) acc.motivos[k] = (acc.motivos[k] || 0) + n;
   for (const [g, x] of Object.entries(d.grupos || {})) {
     const a = acc.grupos[g] || (acc.grupos[g] = { cliques: 0, seriaBarrado: 0 });
@@ -267,7 +281,16 @@ const linksPorIp = new Map();   // dia|hash -> Set(codigo)
 // ── Bloqueio ─────────────────────────────────────────────────────────────────
 const servidorHoje = new Map();   // dia|hash -> cliques de servidor no dia
 let reincidentes = new Set();     // hashes que bateram o limiar hoje ou ontem
+let reincidentesConvite = new Set();   // hashes barrados de vez so no distribuidor de convites
 let reincidentesDia = null;
+// Marca no registro do dia o bloqueio de convite sem saida por ?e=1. So ela faz o
+// IP voltar como reincidente de convite: quem ficou entre 1x e 3x o limiar tambem
+// tem 'bloqueado:convite_repetido', mas continua podendo passar pela previa.
+const MOTIVO_CONVITE_DURO = 'convite_duro';
+const linksDecisao = new Map();   // dia|hash -> Set(codigo) de ofertas abertas no dia
+const convitesHoje = new Map();   // dia|hash -> convites de grupo pedidos no dia
+const TETO_CHAVES = 20000;
+function podar(mapa) { if (mapa.size > TETO_CHAVES) mapa.delete(mapa.keys().next().value); }
 const custoDecisao = { n: 0, totalUs: 0, maxUs: 0 };
 // Dia de SP com cache de 1 s (toLocaleDateString custa ~30 us por chamada)
 let diaCache = { em: 0, dia: null };
@@ -290,7 +313,7 @@ function cliquesDeServidor(x) {
 async function carregarReincidentes() {
   if (!gh) return;
   const hoje = hojeSP();
-  const novo = new Set();
+  const novo = new Set(), novoConvite = new Set();
   for (const dia of [hoje, diaAnterior(hoje)]) {
     try {
       const { data } = await gh.get(arquivoDoDia(dia), null);
@@ -298,14 +321,22 @@ async function carregarReincidentes() {
       const d = somarDia(base, dia === hoje ? (buffer[dia] || diaVazio(dia)) : diaVazio(dia));
       for (const [h, x] of Object.entries(d.ips || {})) {
         const n = cliquesDeServidor(x);
-        if (n >= LIMIAR_SERVIDOR) novo.add(h);
+        const m = x.motivos || {};
+        // Quem foi barrado por volume, ou continuou insistindo depois de barrado
+        // (LIMIAR+ bloqueios no dia), segue reincidente enquanto nao parar.
+        if (n >= LIMIAR_SERVIDOR || m['bloqueado:volume'] > 0 || m['bloqueado:servidor_repetido'] >= LIMIAR_SERVIDOR) novo.add(h);
+        if (m[MOTIVO_CONVITE_DURO] > 0) novoConvite.add(h);
         if (dia === hoje && n) { const k = hoje + '|' + h; servidorHoje.set(k, Math.max(servidorHoje.get(k) || 0, n)); }
       }
     } catch (e) { console.error('[anti-monitor] reincidentes', dia, e.message); }
   }
-  if (reincidentesDia === hoje) for (const h of reincidentes) novo.add(h);   // nao perde os de hoje
-  reincidentes = novo; reincidentesDia = hoje;
-  console.log('[anti-monitor] modo', MODO, '- reincidentes', reincidentes.size);
+  if (reincidentesDia === hoje) {                  // nao perde os de hoje
+    for (const h of reincidentes) novo.add(h);
+    for (const h of reincidentesConvite) novoConvite.add(h);
+  }
+  for (const h of liberados.keys()) { novo.delete(h); novoConvite.delete(h); }
+  reincidentes = novo; reincidentesConvite = novoConvite; reincidentesDia = hoje;
+  console.log('[anti-monitor] modo', MODO, '- reincidentes', reincidentes.size, '- convite', reincidentesConvite.size);
 }
 
 // ── Suporte: codigo na pagina de bloqueio e IPs liberados ────────────────────
@@ -364,7 +395,7 @@ async function liberar(codigo, obs, desfazer) {
   await gh.put(ARQ_LIBERADOS, { atualizadoEm: new Date().toISOString(), liberados: lista }, sha,
     'vigia: anti-monitor ' + (desfazer ? 'bloqueia de novo ' : 'libera ') + achado.codigo);
   liberados = new Map(lista.map(x => [x.hash, x]));
-  if (!desfazer) reincidentes.delete(hash);
+  if (!desfazer) { reincidentes.delete(hash); reincidentesConvite.delete(hash); }
   return { ok: true, codigo: achado.codigo, liberado: !desfazer, totalLiberados: lista.length };
 }
 
@@ -388,7 +419,7 @@ function paginaBloqueio(ipHash) {
 }
 
 // Chamado pelo index.js ANTES do redirecionamento. Sincrono e barato.
-// p = { ip, ipHash, metodo, classe } -> { bloquear, motivo }
+// p = { ip, ipHash, metodo, classe, codigo ('<base>-<sufixo>') } -> { bloquear, motivo }
 function decidir(p) {
   if (MODO !== 'bloqueio') return { bloquear: false };
   const t0 = process.hrtime.bigint();
@@ -398,20 +429,94 @@ function decidir(p) {
     if (p.metodo === 'HEAD') return { bloquear: true, motivo: 'head' };
     if (p.ipHash && liberados.has(p.ipHash)) return { bloquear: false };   // gente de verdade liberada pelo suporte
     if (p.ipHash && reincidentes.has(p.ipHash)) return { bloquear: true, motivo: 'servidor_repetido' };
-    const rede = classificarIp(p.ip);
-    if (rede.rede !== 'servidor') return { bloquear: false };
-    const k = hojeRapido() + '|' + p.ipHash;
-    const n = (servidorHoje.get(k) || 0) + 1;
-    servidorHoje.set(k, n);
-    if (servidorHoje.size > 20000) servidorHoje.delete(servidorHoje.keys().next().value);
-    if (n >= LIMIAR_SERVIDOR) { reincidentes.add(p.ipHash); return { bloquear: true, motivo: 'servidor_repetido' }; }
+    if (p.codigo && p.ipHash) {                    // volume: vale para qualquer rede
+      const kl = hojeRapido() + '|' + p.ipHash;
+      let set = linksDecisao.get(kl);
+      if (!set) { set = new Set(); linksDecisao.set(kl, set); podar(linksDecisao); }
+      set.add(p.codigo);
+      if (set.size >= LIMIAR_LINKS) { reincidentes.add(p.ipHash); return { bloquear: true, motivo: 'volume' }; }
+    }
+    if (servidorRepetiu(p)) return { bloquear: true, motivo: 'servidor_repetido' };
     return { bloquear: false };
   } catch (e) {
     return { bloquear: false };                    // na duvida, libera
   } finally {
-    const us = Number(process.hrtime.bigint() - t0) / 1000;
-    custoDecisao.n++; custoDecisao.totalUs += us; if (us > custoDecisao.maxUs) custoDecisao.maxUs = us;
+    medirDecisao(t0);
   }
+}
+
+// Soma o clique de IP de servidor (oferta e convite na mesma conta do dia);
+// true quando bate o limiar, e o IP vira reincidente.
+function servidorRepetiu(p) {
+  if (classificarIp(p.ip).rede !== 'servidor') return false;
+  const k = hojeRapido() + '|' + p.ipHash;
+  const n = (servidorHoje.get(k) || 0) + 1;
+  servidorHoje.set(k, n);
+  podar(servidorHoje);
+  if (n < LIMIAR_SERVIDOR) return false;
+  reincidentes.add(p.ipHash);
+  return true;
+}
+function medirDecisao(t0) {
+  const us = Number(process.hrtime.bigint() - t0) / 1000;
+  custoDecisao.n++; custoDecisao.totalUs += us; if (us > custoDecisao.maxUs) custoDecisao.maxUs = us;
+}
+
+// Distribuidor de convites (ggHandle no index.js), ANTES do 302 com o convite.
+// p = { ip, ipHash, metodo, classe, slug } -> { bloquear, motivo, duro }
+// duro = so a pagina de previa, mesmo com ?e=1. Previa, Meta e robo ja sao
+// tratados pelo proprio ggHandle.
+function decidirConvite(p) {
+  if (MODO !== 'bloqueio') return { bloquear: false };
+  const t0 = process.hrtime.bigint();
+  try {
+    if (p.metodo === 'HEAD') return { bloquear: true, motivo: 'head', duro: true };
+    if (p.classe !== 'humano') return { bloquear: false };
+    if (liberados.has(p.ipHash)) return { bloquear: false };
+    if (reincidentes.has(p.ipHash)) return { bloquear: true, motivo: 'servidor_repetido', duro: true };
+    if (reincidentesConvite.has(p.ipHash)) return { bloquear: true, motivo: 'convite_repetido', duro: true };
+    const k = hojeRapido() + '|' + p.ipHash;
+    const n = (convitesHoje.get(k) || 0) + 1;
+    convitesHoje.set(k, n);
+    podar(convitesHoje);
+    if (n >= 3 * LIMIAR_CONVITE) { reincidentesConvite.add(p.ipHash); return { bloquear: true, motivo: 'convite_repetido', duro: true }; }
+    if (n >= LIMIAR_CONVITE) return { bloquear: true, motivo: 'convite_repetido', duro: false };
+    if (servidorRepetiu(p)) return { bloquear: true, motivo: 'servidor_repetido', duro: true };
+    return { bloquear: false };
+  } catch (e) {
+    return { bloquear: false };                    // na duvida, libera
+  } finally {
+    medirDecisao(t0);
+  }
+}
+
+// Registro do distribuidor de convites, DEPOIS da resposta. Conta em
+// d.convites (nunca em d.cliques/d.grupos, que sao so dos links de oferta).
+// p = { ip, ipHash, ua, slug, bloqueado, motivoBloqueio, duro }
+function observarConvite(p) {
+  const dia = hojeSP();
+  const d = buffer[dia] || (buffer[dia] = diaVazio(dia));
+  d.convites = d.convites || { cliques: 0, bloqueados: 0 };
+  d.convites.cliques++;
+  sujo = true;
+  if (!p.bloqueado) return;
+  d.convites.bloqueados++;
+  const motivo = p.motivoBloqueio || '?';
+  const motivos = ['bloqueado:' + motivo];
+  if (motivo === 'convite_repetido' && p.duro) motivos.push(MOTIVO_CONVITE_DURO);
+  const agora = new Date().toISOString();
+  const x = d.ips[p.ipHash] || (d.ips[p.ipHash] = { cliques: 0, seriaBarrado: 0, motivos: {}, grupos: {}, links: 0, primeiro: agora });
+  x.cliques++; x.seriaBarrado++; x.bloqueados = (x.bloqueados || 0) + 1;
+  for (const m of motivos) {
+    d.motivos[m] = (d.motivos[m] || 0) + 1;
+    x.motivos[m] = (x.motivos[m] || 0) + 1;
+  }
+  const g = 'g:' + p.slug;
+  x.grupos[g] = (x.grupos[g] || 0) + 1;
+  const rede = classificarIp(p.ip);
+  if (rede.provedor) x.provedor = rede.provedor;
+  x.ua = String(p.ua || '').slice(0, 140);
+  x.ultimo = agora;
 }
 
 // Chamado pelo index.js DEPOIS de o redirecionamento sair.
@@ -503,7 +608,7 @@ async function relatorio(diaPedido, top) {
     modo: MODO,
     resumo: { cliques: d.cliques, seriaBarrado: d.seriaBarrado, pctSeriaBarrado: d.cliques ? Math.round(1000 * d.seriaBarrado / d.cliques) / 10 : 0,
       bloqueados: d.bloqueados || 0,
-      relayLiberado: d.relayLiberado, ipDesconhecido: d.desconhecido, motivos: d.motivos },
+      relayLiberado: d.relayLiberado, ipDesconhecido: d.desconhecido, motivos: d.motivos, convites: d.convites },
     grupos, ips,
     atualizadoEm: d.atualizadoEm || null,
   };
@@ -515,7 +620,10 @@ function estado() {
   return {
     modo: MODO,
     limiarServidor: LIMIAR_SERVIDOR,
+    limiarLinks: LIMIAR_LINKS,
+    limiarConvite: LIMIAR_CONVITE,
     reincidentes: reincidentes.size,
+    reincidentesConvite: reincidentesConvite.size,
     liberados: liberados.size,
     suporteWhatsapp: String(process.env.ANTI_MONITOR_SUPORTE_WA || '').replace(/\D/g, '').length >= 10,
     custoDecisaoUs: { n: custoDecisao.n, media: custoDecisao.n ? Math.round(100 * custoDecisao.totalUs / custoDecisao.n) / 100 : 0,
@@ -540,5 +648,8 @@ function iniciar({ fetch, ghGetJson, ghPutJson }) {
   }
 }
 
-module.exports = { iniciar, decidir, paginaBloqueio, buscarCodigo, liberar, codigoDe, observar, registrarLatencia, flush, relatorio, estado, classificarIp,
-  _teste: { servidorHoje, carregarReincidentes, faixa, juntar, contem, v6Big, v4Int, carregarFonte, redes, FONTES, somarDia, diaVazio } };
+module.exports = { iniciar, decidir, decidirConvite, observarConvite,paginaBloqueio, buscarCodigo, liberar, codigoDe, observar, registrarLatencia, flush, relatorio, estado, classificarIp,
+  _teste: { servidorHoje, carregarReincidentes, faixa, juntar, contem, v6Big, v4Int, carregarFonte, redes, FONTES, somarDia, diaVazio,
+    linksDecisao, convitesHoje, LIMIAR_LINKS, LIMIAR_CONVITE,
+    ehReincidente: h => reincidentes.has(h), ehReincidenteConvite: h => reincidentesConvite.has(h),
+    liberados: () => liberados, usarGh: x => { gh = x; } } };
