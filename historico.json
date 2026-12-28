@@ -1190999,6 +1190999,10 @@
         "livelo": {
           "pts": 64,
           "dollar": false
+        },
+        "azul": {
+          "pts": 1,
+          "dollar": false
         }
       }
     },
@@ -1191137,6 +1191141,10 @@
           "pts": 13,
           "dollar": false
         },
+        "azul": {
+          "pts": 27,
+          "dollar": false
+        },
         "latam": {
           "pts": 6,
           "dollar": true
@@ -1191267,6 +1191275,10 @@
         },
         "esfera": {
           "pts": 11,
+          "dollar": false
+        },
+        "azul": {
+          "pts": 1,
           "dollar": false
         },
         "meliuz": {
@@ -1191439,6 +1191451,10 @@
         "livelo": {
           "pts": 6,
           "dollar": false
+        },
+        "azul": {
+          "pts": 6,
+          "dollar": false
         }
       }
     },
@@ -1191564,6 +1191580,10 @@
         },
         "esfera": {
           "pts": 20,
+          "dollar": false
+        },
+        "azul": {
+          "pts": 1,
           "dollar": false
         },
         "meliuz": {
@@ -1192047,6 +1192067,10 @@
         },
         "esfera": {
           "pts": 1,
+          "dollar": false
+        },
+        "azul": {
+          "pts": 3,
           "dollar": false
         },
         "inter": {
@@ -1192638,6 +1192662,10 @@
         "smiles": {
           "pts": 4,
           "dollar": false
+        },
+        "azul": {
+          "pts": 2,
+          "dollar": false
         }
       }
     },
@@ -1192661,6 +1192689,10 @@
         },
         "smiles": {
           "pts": 6,
+          "dollar": false
+        },
+        "azul": {
+          "pts": 1,
           "dollar": false
         },
         "meliuz": {
@@ -1192726,6 +1192758,10 @@
           "dollar": false
         },
         "esfera": {
+          "pts": 2,
+          "dollar": false
+        },
+        "azul": {
           "pts": 2,
           "dollar": false
         },
@@ -1193131,6 +1193167,10 @@
         "esfera": {
           "pts": 2,
           "dollar": false
+        },
+        "azul": {
+          "pts": 2,
+          "dollar": false
         }
       }
     },
@@ -1193174,6 +1193214,10 @@
           "dollar": false
         },
         "esfera": {
+          "pts": 3,
+          "dollar": false
+        },
+        "azul": {
           "pts": 3,
           "dollar": false
         },
@@ -1194175,6 +1194219,10 @@
         },
         "smiles": {
           "pts": 11,
+          "dollar": false
+        },
+        "azul": {
+          "pts": 20,
           "dollar": false
         }
       }
@@ -1195800,6 +1195848,70 @@
           "pts": 4,
           "dollar": false
         }
+      }
+    },
+    "easy live vouchers": {
+      "programs": {
+        "azul": {
+          "pts": 14,
+          "dollar": false
+        }
+      }
+    },
+    "easy live entreterimento": {
+      "programs": {
+        "azul": {
+          "pts": 12,
+          "dollar": false
+        }
+      }
+    },
+    "airport park - guarulhos": {
+      "programs": {
+        "azul": {
+          "pts": 10,
+          "dollar": false
+        }
+      }
+    },
+    "bagaggio": {
+      "programs": {
+        "azul": {
+          "pts": 1,
+          "dollar": false
+        },
+        "inter": {
+          "pts": 2,
+          "dollar": false,
+          "slug": "bagaggio-3111"
+        },
+        "meliuz": {
+          "pts": 0.5,
+          "dollar": false,
+          "ate": false,
+          "slug": "cupom-bagaggio"
+        }
+      },
+      "links": {
+        "inter": "https://shopping.inter.co/gift-card/bagaggio-3111",
+        "meliuz": "https://www.meliuz.com.br/desconto/cupom-bagaggio"
+      }
+    },
+    "estoque": {
+      "programs": {
+        "azul": {
+          "pts": 1,
+          "dollar": false
+        },
+        "meliuz": {
+          "pts": 8,
+          "dollar": false,
+          "ate": false,
+          "slug": "estoque"
+        }
+      },
+      "links": {
+        "meliuz": "https://www.meliuz.com.br/desconto/estoque"
       }
     },
     "alamo": {
@@ -1197734,25 +1197846,6 @@
         "inter": "https://shopping.inter.co/gift-card/santa-lolla-2586"
       }
     },
-    "bagaggio": {
-      "programs": {
-        "inter": {
-          "pts": 2,
-          "dollar": false,
-          "slug": "bagaggio-3111"
-        },
-        "meliuz": {
-          "pts": 0.5,
-          "dollar": false,
-          "ate": false,
-          "slug": "cupom-bagaggio"
-        }
-      },
-      "links": {
-        "inter": "https://shopping.inter.co/gift-card/bagaggio-3111",
-        "meliuz": "https://www.meliuz.com.br/desconto/cupom-bagaggio"
-      }
-    },
     "biscoitê": {
       "programs": {
         "meliuz": {
@@ -1197855,19 +1197948,6 @@
       },
       "links": {
         "meliuz": "https://www.meliuz.com.br/desconto/cupom-estee-lauder"
-      }
-    },
-    "estoque": {
-      "programs": {
-        "meliuz": {
-          "pts": 8,
-          "dollar": false,
-          "ate": false,
-          "slug": "estoque"
-        }
-      },
-      "links": {
-        "meliuz": "https://www.meliuz.com.br/desconto/estoque"
       }
     },
     "fossil": {
