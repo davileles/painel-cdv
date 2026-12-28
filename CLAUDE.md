@@ -188,6 +188,12 @@ TeamRausch, financas e castanheiras são ISOLADOS (serviços, tokens e dados pr�
     - HEAD, reincidente e IP com 3× `ANTI_MONITOR_LIMIAR_CONVITE` (padrão 5) pedidos de convite no dia recebem só a prévia, mesmo com `?e=1`; entre 1× e 3×, recebem a prévia e passam por ela (`?e=1`, "Entrar no grupo"). `ANTI_MONITOR_CONVITE_RAJADA_N` (padrão 3) pedidos do mesmo IP em `ANTI_MONITOR_CONVITE_RAJADA_MIN` (padrão 10) minutos também recebem a prévia com saída (`motivos['bloqueado:convite_rajada']`). A classe `robo` não fura mais com `?e=1` (`preview` e `meta` sim).
     - No `/links/monitor`: `resumo.convites` (`cliques`, `bloqueados`), `motivos['bloqueado:convite_repetido']` e `motivos.convite_duro` (os sem saída; só estes voltam como reincidentes de convite após reinício), `limiarLinks`, `limiarConvite`, `reincidentesConvite`. Convites não entram em `resumo.cliques` nem em `grupos`.
     - Mesmo kill switch (`ANTI_MONITOR_MODO=observacao`); liberar pelo código vale também aqui, menos para HEAD e `robo`. Teste sem rede: `node scripts/teste-anti-monitor-convite.js`.
+  - **Cobertura, lista manual e suspeitos** (28/12/2026):
+    - Regra `cobertura`: mesmo IP e mesmo aparelho (hash do user-agent) abrindo `ANTI_MONITOR_LIMIAR_COBERTURA` (padrão 15) ofertas distintas do mesmo grupo no dia. Começa só registrando: `ANTI_MONITOR_COBERTURA` = `observacao` (padrão), `bloqueio` ou `off`. iCloud Relay e IP liberado não contam. No bloqueio, só aquele aparelho é barrado; no convite de grupo ele ainda passa com `?e=1`.
+    - A partir de `ANTI_MONITOR_LIMIAR_SUSPEITO` (padrão 8) ofertas num grupo, ou 20 no dia somando os grupos, os códigos abertos ficam no arquivo do dia. No boot e de hora em hora as contas de volume e de cobertura voltam desse arquivo, então deploy não zera mais.
+    - Bloqueio manual: `tsp/anti-monitor-bloqueados.json` no repo de dados = `{atualizadoEm, bloqueados:[{ip, obs, em}]}` (IPv4, IPv6 ou CIDR; motivo `lista_manual`; sem saída também no convite). Lido no boot e de hora em hora. IP liberado pelo suporte vence a lista; prévia e Meta passam. Para esvaziar, gravar `bloqueados: []` (apagar o arquivo só vale no próximo boot).
+    - No `/links/monitor`: `suspeitos` (até 30, ainda não bloqueados no dia, com `links`, `ofertasDoGrupo` e `pct`), `resumo.cobertura`, `bloqueadosManuais` e `cobertura` (modo, limiares, `cobertos`).
+    - Teste sem rede: `node scripts/teste-anti-monitor-cobertura.js`.
 - Clique **nunca** toca GitHub/Baileys na hora: vai para buffer e flush periódico.
 
 **Rotas por domínio (resumo)**

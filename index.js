@@ -1120,7 +1120,7 @@ async function ggHandle(req, res, slug, leituraFalhou) {
   const ipG = ipDoPedido(req);
   const ipHashG = vigiaHashIp(ipG);
   let bloqG = { bloquear: false };
-  try { bloqG = antiMonitor.decidirConvite({ ip: ipG, ipHash: ipHashG, metodo: req.method, classe, slug }) || bloqG; } catch (e) { /* libera */ }
+  try { bloqG = antiMonitor.decidirConvite({ ip: ipG, ipHash: ipHashG, metodo: req.method, classe, slug, ua: req.headers['user-agent'] }) || bloqG; } catch (e) { /* libera */ }
   if (bloqG.bloquear && (bloqG.duro || !entrar)) {
     vigiaRegistrar('robo', req, '/g/' + slug);
     res.set('Cache-Control', 'no-store');
@@ -1695,7 +1695,7 @@ async function rlHandle(req, res, base, suf) {
   const ipHash = vigiaHashIp(ip);
   const classe = classificarTrafego(req);
   let bloq = { bloquear: false };
-  try { bloq = antiMonitor.decidir({ ip, ipHash, metodo: req.method, classe, codigo: base + '-' + suf }) || bloq; } catch (e) { /* libera */ }
+  try { bloq = antiMonitor.decidir({ ip, ipHash, metodo: req.method, classe, codigo: base + '-' + suf, ua: req.headers['user-agent'] }) || bloq; } catch (e) { /* libera */ }
   res.set('Cache-Control', 'no-store');
   res.set('X-Robots-Tag', 'noindex, nofollow');
   if (bloq.bloquear) res.status(200).type('html').send(antiMonitor.paginaBloqueio(ipHash));
