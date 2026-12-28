@@ -55,8 +55,11 @@
 // rede que abre ANTI_MONITOR_LIMIAR_LINKS (60) links de oferta distintos no dia
 // vira reincidente; (3) o distribuidor de convites (ggHandle) consulta
 // decidirConvite(): HEAD, reincidente e IP com 3x ANTI_MONITOR_LIMIAR_CONVITE
-// (20) convites no dia recebem so a pagina de previa (duro); entre 1x e 3x
-// recebem a previa e passam por ela com ?e=1.
+// (5, ou seja 15) convites no dia recebem so a pagina de previa (duro); entre
+// 1x e 3x recebem a previa e passam por ela com ?e=1; (4) intervalo entre
+// pedidos: ANTI_MONITOR_CONVITE_RAJADA_N (3) convites do mesmo IP em
+// ANTI_MONITOR_CONVITE_RAJADA_MIN (10) minutos tambem recebem a previa com
+// saida (convite_rajada), que nunca vira reincidente.
 
 const crypto = require('crypto');
 
@@ -81,7 +84,9 @@ const FLUSH_MS     = 5 * 60 * 1000;
 const MODO = String(process.env.ANTI_MONITOR_MODO || 'bloqueio').toLowerCase() === 'observacao' ? 'observacao' : 'bloqueio';
 const LIMIAR_SERVIDOR = Math.max(2, parseInt(process.env.ANTI_MONITOR_LIMIAR, 10) || 5);
 const LIMIAR_LINKS = Math.max(10, parseInt(process.env.ANTI_MONITOR_LIMIAR_LINKS, 10) || 60);       // links de oferta distintos por IP no dia
-const LIMIAR_CONVITE = Math.max(5, parseInt(process.env.ANTI_MONITOR_LIMIAR_CONVITE, 10) || 20);    // convites de grupo por IP no dia
+const LIMIAR_CONVITE = Math.max(2, parseInt(process.env.ANTI_MONITOR_LIMIAR_CONVITE, 10) || 5);     // convites de grupo por IP no dia
+const RAJADA_CONVITE_N = Math.max(2, parseInt(process.env.ANTI_MONITOR_CONVITE_RAJADA_N, 10) || 3);  // convites seguidos do mesmo IP...
+const RAJADA_CONVITE_MS = Math.max(1, parseInt(process.env.ANTI_MONITOR_CONVITE_RAJADA_MIN, 10) || 10) * 60 * 1000;   // ...dentro deste intervalo
 const RECARREGAR_MS =60 * 60 * 1000;
 const MAX_IPS      = 1000;   // IPs distintos guardados por dia
 const LAT_AMOSTRAS = 2000;
@@ -289,6 +294,7 @@ let reincidentesDia = null;
 const MOTIVO_CONVITE_DURO = 'convite_duro';
 const linksDecisao = new Map();   // dia|hash -> Set(codigo) de ofertas abertas no dia
 const convitesHoje = new Map();   // dia|hash -> convites de grupo pedidos no dia
+const convitesRecentes = new Map();   // hash -> horarios (ms) dos ultimos RAJADA_CONVITE_N pedidos de convite
 const TETO_CHAVES = 20000;
 function podar(mapa) { if (mapa.size > TETO_CHAVES) mapa.delete(mapa.keys().next().value); }
 const custoDecisao = { n: 0, totalUs: 0, maxUs: 0 };
@@ -462,8 +468,18 @@ function medirDecisao(t0) {
   custoDecisao.n++; custoDecisao.totalUs += us; if (us > custoDecisao.maxUs) custoDecisao.maxUs = us;
 }
 
+// Anota o horario do pedido de convite; true quando os ultimos RAJADA_CONVITE_N
+// pedidos do IP cabem em RAJADA_CONVITE_MS.
+function rajadaDeConvite(ipHash, agora) {
+  let lista = convitesRecentes.get(ipHash);
+  if (!lista) { lista = []; convitesRecentes.set(ipHash, lista); podar(convitesRecentes); }
+  lista.push(agora);
+  if (lista.length > RAJADA_CONVITE_N) lista.shift();
+  return lista.length === RAJADA_CONVITE_N && agora - lista[0] <= RAJADA_CONVITE_MS;
+}
+
 // Distribuidor de convites (ggHandle no index.js), ANTES do 302 com o convite.
-// p = { ip, ipHash, metodo, classe, slug } -> { bloquear, motivo, duro }
+// p = { ip, ipHash, metodo, classe, slug, agora? (ms, so no teste) } -> { bloquear, motivo, duro }
 // duro = so a pagina de previa, mesmo com ?e=1. Previa, Meta e robo ja sao
 // tratados pelo proprio ggHandle.
 function decidirConvite(p) {
@@ -479,9 +495,12 @@ function decidirConvite(p) {
     const n = (convitesHoje.get(k) || 0) + 1;
     convitesHoje.set(k, n);
     podar(convitesHoje);
+    const rajada = rajadaDeConvite(p.ipHash, Number.isFinite(p.agora) ? p.agora : Date.now());
     if (n >= 3 * LIMIAR_CONVITE) { reincidentesConvite.add(p.ipHash); return { bloquear: true, motivo: 'convite_repetido', duro: true }; }
-    if (n >= LIMIAR_CONVITE) return { bloquear: true, motivo: 'convite_repetido', duro: false };
+    // Servidor antes das regras com saida: IP de nuvem insistente nao ganha o botao.
     if (servidorRepetiu(p)) return { bloquear: true, motivo: 'servidor_repetido', duro: true };
+    if (n >= LIMIAR_CONVITE) return { bloquear: true, motivo: 'convite_repetido', duro: false };
+    if (rajada) return { bloquear: true, motivo: 'convite_rajada', duro: false };
     return { bloquear: false };
   } catch (e) {
     return { bloquear: false };                    // na duvida, libera
@@ -622,6 +641,7 @@ function estado() {
     limiarServidor: LIMIAR_SERVIDOR,
     limiarLinks: LIMIAR_LINKS,
     limiarConvite: LIMIAR_CONVITE,
+    rajadaConvite: { n: RAJADA_CONVITE_N, minutos: RAJADA_CONVITE_MS / 60000 },
     reincidentes: reincidentes.size,
     reincidentesConvite: reincidentesConvite.size,
     liberados: liberados.size,
@@ -650,6 +670,6 @@ function iniciar({ fetch, ghGetJson, ghPutJson }) {
 
 module.exports = { iniciar, decidir, decidirConvite, observarConvite,paginaBloqueio, buscarCodigo, liberar, codigoDe, observar, registrarLatencia, flush, relatorio, estado, classificarIp,
   _teste: { servidorHoje, carregarReincidentes, faixa, juntar, contem, v6Big, v4Int, carregarFonte, redes, FONTES, somarDia, diaVazio,
-    linksDecisao, convitesHoje, LIMIAR_LINKS, LIMIAR_CONVITE,
+    linksDecisao, convitesHoje, convitesRecentes, LIMIAR_LINKS, LIMIAR_CONVITE, RAJADA_CONVITE_N, RAJADA_CONVITE_MS,
     ehReincidente: h => reincidentes.has(h), ehReincidenteConvite: h => reincidentesConvite.has(h),
     liberados: () => liberados, usarGh: x => { gh = x; } } };
