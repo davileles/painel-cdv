@@ -1,7 +1,7 @@
 {
   "_meta": {
     "descricao": "Hash do conteúdo das fontes por cartão. Se o hash não mudou, o coletor não chama a IA.",
-    "atualizado_em": "2026-12-21",
+    "atualizado_em": "2026-12-28",
     "total": 68
   },
   "cartoes": {
@@ -36,14 +36,15 @@
       "em": "2026-11-16"
     },
     "btg-mastercard-black-ultrablue": {
-      "hash": "4958999498644a4d",
+      "hash": "cb4619bfa1151eb5",
       "urls": [
-        "https://conteudo.btgpactual.com/iof-zero"
+        "https://conteudo.btgpactual.com/iof-zero",
+        "https://banking.btgpactual.com/assets/files/regulamento-campanha-ultrablue.pdf"
       ],
-      "em": "2026-12-07"
+      "em": "2026-12-28"
     },
     "inter-win": {
-      "hash": "63cfec50394347b0",
+      "hash": "9196e33781cb4e14",
       "urls": [
         "https://ajuda.inter.co/sobre-o-inter/quais-as-vantagens-de-ser-cliente-win",
         "https://inter.co/pra-voce/cartoes/programa-de-pontos/",
@@ -51,10 +52,10 @@
         "https://inter.co/sala-vip/",
         "https://ajuda.bancointer.com.br/pt-BR/articles/1963873-o-inter-cobra-tarifas-dos-clientes-da-conta-digital"
       ],
-      "em": "2026-12-21"
+      "em": "2026-12-28"
     },
     "safra-investor-visa-infinite": {
-      "hash": "e785f58c43213964",
+      "hash": "3453ac2325177857",
       "urls": [
         "https://www.safra.com.br/cartoes/",
         "https://www.safra.com.br/abra-sua-conta.htm",
@@ -62,7 +63,7 @@
         "https://www.safra.com.br/cartoes/programa-safra-rewards/",
         "https://www.safra.com.br/external-files/servicos/pessoa-fisica/conta-corrente/tabela-de-tarifas-pf.pdf"
       ],
-      "em": "2026-12-15"
+      "em": "2026-12-28"
     },
     "safra-iridium-visa-infinite": {
       "hash": "a7aec53384b70a8d",
@@ -72,7 +73,7 @@
       "em": "2026-10-12"
     },
     "safra-visa-infinite": {
-      "hash": "fbfe97a266558f1c",
+      "hash": "37f7189c941f525e",
       "urls": [
         "https://www.safra.com.br/cartoes/",
         "https://www.safra.com.br/servicos/pessoa-fisica/cartoes/safra-visa-infinite.htm",
@@ -80,7 +81,7 @@
         "https://www.safra.com.br/cartoes/programa-safra-rewards/",
         "https://www.safra.com.br/abra-sua-conta.htm"
       ],
-      "em": "2026-12-15"
+      "em": "2026-12-28"
     },
     "bb-visa-infinite-altus-private": {
       "hash": "fe8bba635e15cb2f",
@@ -119,11 +120,11 @@
       "em": "2026-07-31"
     },
     "itau-personnalite-latam-pass-visa-infinite": {
-      "hash": "92dc556b4370e196",
+      "hash": "e2bf6e4587ab7fb2",
       "urls": [
-        "https://blog.itau.com.br/artigos/taxa-de-cambio"
+        "https://www.itau.com.br/content/dam/itau/personalite/cartoes/pdf/condicoes-de-isencao-de-anuidade-cartoes-personnalite-vigente-abr-2021.pdf"
       ],
-      "em": "2026-12-07"
+      "em": "2026-12-28"
     },
     "itau-personnalite-visa-infinite": {
       "hash": "e909222f20367a76",
@@ -148,11 +149,12 @@
       "em": "2026-07-31"
     },
     "latam-pass-itau-mastercard-black": {
-      "hash": "9cbe004259f06329",
+      "hash": "b240c528215866ff",
       "urls": [
-        "https://www.mastercard.com.br/pt-br/consumidores/encontre-seu-cartao/cartoes-credito/mastercard-black.html"
+        "https://www.itau.com.br/media/dam/m/4474d6764777bb8b/original/pontos_milhas_latam_03_2025.pdf",
+        "https://www.itau.com.br/media/dam/m/25dc6670a45fec09/original/Regulamento-Latam-Pass.pdf"
       ],
-      "em": "2026-12-07"
+      "em": "2026-12-28"
     },
     "latam-pass-itau-visa-infinite": {
       "hash": "7a8d10b256ffa810",
@@ -162,7 +164,7 @@
       "em": "2026-07-31"
     },
     "nubank-ultravioleta": {
-      "hash": "17e65b6d4c87b66a",
+      "hash": "ee5c08f37adf3f49",
       "urls": [
         "https://nubank.com.br/ultravioleta/cartao-black",
         "https://nubank.com.br/contratos/termos-e-condicoes-nubank-ultravioleta",
@@ -171,7 +173,7 @@
         "https://nubank.com.br/ultravioleta/beneficios",
         "https://nubank.com.br/ultravioleta/cartao-black/pontos-cashback"
       ],
-      "em": "2026-12-21"
+      "em": "2026-12-28"
     },
     "porto-bank-mastercard-black": {
       "hash": "8cf16fe57eb55be9",
@@ -244,7 +246,7 @@
       "em": "2026-12-07"
     },
     "sicredi-mastercard-black": {
-      "hash": "6059040ad0d9adc4",
+      "hash": "56d695adc8499d37",
       "urls": [
         "https://www.sicredi.com.br/site/cartoes/cartao-sicredi-mastercard-black/",
         "https://www.sicredi.com.br/site/cartoes/onboarding-sicredi-mastercard-black/",
@@ -253,7 +255,7 @@
         "https://www.sicredi.com.br/site/blog/produtos/viagem-descanso-verdadeiro/",
         "https://www.sicredi.com.br/site/solucoes-exclusivas/"
       ],
-      "em": "2026-12-15"
+      "em": "2026-12-28"
     },
     "sicredi-visa-infinite": {
       "hash": "9089fb88b7a1a9a8",
@@ -268,30 +270,30 @@
       "em": "2026-12-21"
     },
     "unicred-visa-infinite": {
-      "hash": "60a1954880c42dd3",
+      "hash": "ba2d3316e8c403b6",
       "urls": [
         "https://www.visa.com.br/sobre-a-visa/noticias-visa/nova-sala-de-imprensa/unicred-lanca-cartoes-visa.html"
       ],
-      "em": "2026-12-07"
+      "em": "2026-12-28"
     },
     "unicred-visa-privilege": {
-      "hash": "2aaed4d201c17d34",
+      "hash": "048947499556da0d",
       "urls": [
         "https://www.visa.com.br/sobre-a-visa/noticias-visa/nova-sala-de-imprensa/unicred-lanca-cartoes-visa.html",
         "https://www.visa.com.br/sobre-a-visa/noticias-visa/nova-sala-de-imprensa/visa-e-unicred-lancam-cartao-ultra-renda.html",
         "https://www.visa.com.br/sobre-a-visa/noticias-visa/nova-sala-de-imprensa/visa-lanca-brasil-visa-infinite-privilege-segmento-altissima-renda.html",
         "https://www.visa.com.br/pague-com-visa/cartoes/cartoes-credito.html"
       ],
-      "em": "2026-08-31"
+      "em": "2026-12-28"
     },
     "unicred-impar-visa-infinite": {
-      "hash": "85ff81f30316d337",
+      "hash": "bb89b9b142ef836f",
       "urls": [
         "https://www.visa.com.br/sobre-a-visa/noticias-visa/nova-sala-de-imprensa/visa-e-unicred-lancam-cartao-ultra-renda.html",
         "https://www.visa.com.br/sobre-a-visa/noticias-visa/nova-sala-de-imprensa/unicred-lanca-cartoes-visa.html",
         "https://vaidevisa.visa.com.br/site/regulamento/unicred-vai-de-visa"
       ],
-      "em": "2026-12-07"
+      "em": "2026-12-28"
     },
     "xp-visa-infinite": {
       "hash": "e2dac1225a30aa61",
@@ -493,11 +495,11 @@
       "em": "2026-08-17"
     },
     "btg-mastercard-world-legend-ultrablue": {
-      "hash": "7affd6509ac9081c",
+      "hash": "31080a0243544e9a",
       "urls": [
-        "https://www.mastercard.com/br/pt/personal/find-a-card/credit-card/world-legend-mastercard.html"
+        "https://banking.btgpactual.com/assets/files/comparativo-cartoes-btg-pactual.pdf"
       ],
-      "em": "2026-12-07"
+      "em": "2026-12-28"
     },
     "c6-graphene": {
       "hash": "3ffc03a4e6d9ba1f",
@@ -516,11 +518,12 @@
       "em": "2026-08-03"
     },
     "itau-personnalite-mastercard-the-one": {
-      "hash": "27fe03c7f71034b9",
+      "hash": "20bf500881077ac6",
       "urls": [
-        "https://cloud.sfmc.itau.com.br/itau_personnalite_m_the_one"
+        "https://cloud.sfmc.itau.com.br/itau_personnalite_m_the_one",
+        "https://www.itau.com.br/content/dam/itau/varejo/pontos-e-cashback/pdf/regulamento-pontos-e-cashback-itau.pdf"
       ],
-      "em": "2026-12-07"
+      "em": "2026-12-28"
     },
     "itau-private-mastercard-legend": {
       "hash": "396a3ff0dabfa001",
