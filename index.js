@@ -899,7 +899,7 @@ const GG_BAILEYS       = process.env.BAILEYS_URL || 'https://baileys-server-prod
 const GG_SYNC_MS       = 4 * 60 * 1000;
 const GG_FLUSH_MS      = 2 * 60 * 1000;
 const GG_LIMITE_PADRAO = 1010;
-const GG_TETO_WA       = 1024;   // limite duro de um grupo de WhatsApp
+const GG_TETO_WA       = 1500;   // limite duro de um grupo de WhatsApp (era 1024 ate nov/2026)
 
 // Convites de emergencia. Vivem em env var — fora do GitHub — justamente para
 // continuarem acessiveis quando o GitHub e que esta fora do ar. Trafego pago nao
@@ -911,7 +911,7 @@ const GG_EMERGENCIA = String(process.env.GG_EMERGENCIA || '')
 let ggEmergIdx = 0;
 
 // Rodizio entre os convites de emergencia: empilhar toda a degradacao num grupo
-// so estouraria o teto de 1024 do WhatsApp e o convite pararia de funcionar.
+// so estouraria o teto de 1500 do WhatsApp e o convite pararia de funcionar.
 function ggConviteEmergencia() {
   if (!GG_EMERGENCIA.length) return null;
   const url = GG_EMERGENCIA[ggEmergIdx % GG_EMERGENCIA.length];
