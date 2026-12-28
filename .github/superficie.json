@@ -152,7 +152,8 @@
         "require('./notas-fiscais').registrar(app",
         "require('./redes-conteudo').registrar(app",
         "require('./anuncios').registrar(app",
-        "require('./drive-envio').registrar(app"
+        "require('./drive-envio').registrar(app",
+        "require('./concierge-wa').registrar(app"
       ]
     },
     "index.html": {
@@ -545,6 +546,21 @@
         "function enderecoInterno(",
         "async function urlExternaSegura(",
         "async function fetchExterno("
+      ]
+    },
+    "concierge-wa.js": {
+      "minLinhas": 100,
+      "obrigatorio": [
+        "app.get('/concierge/wa/status'",
+        "app.get('/concierge/wa/grupos'",
+        "app.get('/concierge/wa/contas'",
+        "app.post('/concierge/wa/contas/:id/conectar'",
+        "app.get('/concierge/wa/contas/:id/qr'",
+        "app.post('/concierge/wa/enviar'",
+        "app.post('/concierge/wa/enviar-imagem'",
+        "app.post('/concierge/wa/enviar-arquivo'",
+        "app.post('/concierge/checkin/enviar'",
+        "app.post('/concierge/checkin/enviar-arquivo'"
       ]
     }
   }

@@ -3536,6 +3536,11 @@ function cabecalhosBaileys(urlDestino, extras) {
   return h;
 }
 
+// ── Repasse do WhatsApp para o concierge (concierge-wa.js) ────────────────────
+// /concierge/wa/* e /concierge/checkin/enviar*. Fica depois do filtro de acesso
+// de /concierge/*, que é quem exige a credencial.
+require('./concierge-wa').registrar(app, { fetch, BAILEYS_URL, cabecalhosBaileys });
+
 // ── Alerta operacional para o grupo interno do operador ───────────────────────
 // Avisos de infraestrutura (coleta degradada, parser quebrado) — NAO sao ofertas
 // e por isso nao passam pela filaRadar: vao diretos, no mesmo grupo onde caem os
