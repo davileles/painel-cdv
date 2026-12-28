@@ -536,6 +536,16 @@
         "function arrumar(",
         "function conferirUso("
       ]
+    },
+    "seguranca-http.js": {
+      "minLinhas": 90,
+      "obrigatorio": [
+        "function caminhoAuth(",
+        "function criarLimitador(",
+        "function enderecoInterno(",
+        "async function urlExternaSegura(",
+        "async function fetchExterno("
+      ]
     }
   }
 }

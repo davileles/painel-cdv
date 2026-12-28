@@ -3,6 +3,7 @@ const express = require('express');
 const fetch = require('node-fetch');
 const crypto = require('crypto');
 const zlib = require('zlib');
+const { caminhoAuth, criarLimitador, fetchExterno } = require('./seguranca-http');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -285,7 +286,7 @@ const ROTAS_GG_TOKEN = new Set(['/gg/links', '/gg/links/excluir']);
 //   de ADMIN_EMAILS ou operador. Leitura continua aberta. Também a rota de
 //   teste de busca de página (/parceiros/testar-fetch).
 function rotaSoAdmin(req) {
-  const p = req.path;
+  const p = caminhoAuth(req.path);
   if (p === '/parceiros/testar-fetch') return true;
   if (p === '/catalogo-cartoes/analisar' || p === '/catalogo-cartoes/extrair') return true;
   if (p === '/catalogo-cartoes' && req.method === 'POST') return true;
@@ -297,7 +298,8 @@ function negar(res, status, erro, motivo) {
 }
 app.use(async (req, res, next) => {
   if (req.method === 'OPTIONS') return next();
-  const p = req.path;
+  // Caminho normalizado: o Express atende a mesma rota com maiúscula ou barra final.
+  const p = caminhoAuth(req.path);
   const devMode = !!res.locals.isDevMode;
   try {
     if (ROTAS_GG_TOKEN.has(p) && !req.headers['x-tsp-token']) {
@@ -513,13 +515,14 @@ function servicoConciergeValido(chave) {
 }
 
 app.use((req, res, next) => {
-  if (req.path !== '/concierge' && !req.path.startsWith('/concierge/')) return next();
-  if (CONC_ROTAS_PUBLICAS.has(req.method + ' ' + req.path.replace(/\/+$/, ''))) return next();
+  const p = caminhoAuth(req.path);
+  if (p !== '/concierge' && !p.startsWith('/concierge/')) return next();
+  if (CONC_ROTAS_PUBLICAS.has(req.method + ' ' + p)) return next();
   const email = sessaoConciergeValida(req.headers['x-cdv-auth']);
   if (email) { res.locals.conciergeEmail = email; return next(); }
   if (servicoConciergeValido(req.headers['x-cdv-servico'])) { res.locals.conciergeServico = true; return next(); }
-  if (req.path.startsWith('/concierge/checkin/') && roboCheckinValido(req.headers['x-cdv-robo'])) { res.locals.conciergeRobo = true; return next(); }
-  if (req.headers['x-cdv-op'] && CONC_ROTAS_OPERADOR.has(req.method + ' ' + req.path.replace(/\/+$/, ''))) {
+  if (p.startsWith('/concierge/checkin/') && roboCheckinValido(req.headers['x-cdv-robo'])) { res.locals.conciergeRobo = true; return next(); }
+  if (req.headers['x-cdv-op'] && CONC_ROTAS_OPERADOR.has(req.method + ' ' + p)) {
     return opAutorizado(req, res) ? next() : undefined;
   }
   if (!CONC_AUTH_EXIGIR) return next();
@@ -1313,7 +1316,7 @@ async function ggSincronizar(slugFiltro) {
   let mapa = {};
   try {
     const url = GG_BAILEYS + '/grupos/info?jids=' + encodeURIComponent([...jids].join(','));
-    const r = await fetch(url, { signal: AbortSignal.timeout(30000) });
+    const r = await fetch(url, { headers: cabecalhosBaileys(url), signal: AbortSignal.timeout(30000) });
     const d = await r.json();
     if (!d.ok) return { ok: false, erro: d.erro || 'baileys recusou', atualizados: 0 };
     for (const g of (d.grupos || [])) mapa[g.jid] = g;
@@ -1344,7 +1347,7 @@ async function ggSincronizar(slugFiltro) {
 async function ggBuscarConvite(jid, tokenOperador, refresh) {
   const r = await fetch(GG_BAILEYS + '/grupos/convite?' + (refresh ? 'refresh=1&' : '') +
     'jid=' + encodeURIComponent(jid),
-    { headers: tokenOperador ? { 'X-TSP-Token': tokenOperador } : {},
+    { headers: cabecalhosBaileys(GG_BAILEYS, tokenOperador ? { 'X-TSP-Token': tokenOperador } : {}),
       signal: AbortSignal.timeout(20000) });
   const d = await r.json();
   if (!d.ok) throw new Error(d.erro || 'falha ao obter convite');
@@ -1489,7 +1492,7 @@ app.use(async (req, res, next) => {
   let r = null;
   try {
     const u = GG_BAILEYS + '/avisos-preco/rodizio?atual=' + encodeURIComponent(atual) + (preview ? '&preview=1' : '');
-    const resp = await fetch(u, { timeout: 2500 });
+    const resp = await fetch(u, { timeout: 2500, headers: cabecalhosBaileys(u) });
     const j = await resp.json().catch(() => null);
     if (j && j.ok && j.numero) { r = j; ticoUltimo = { conta: j.conta, numero: j.numero, em: Date.now() }; }
   } catch (e) { /* cai no ultimo bom */ }
@@ -1566,7 +1569,7 @@ async function rlResolver(base) {
   if (rlCache.has(base)) return rlCache.get(base);
   let reg = null;
   try {
-    const r = await fetch(GG_BAILEYS + '/links-rastreio/' + base, { signal: AbortSignal.timeout(2500) });
+    const r = await fetch(GG_BAILEYS + '/links-rastreio/' + base, { headers: cabecalhosBaileys(GG_BAILEYS), signal: AbortSignal.timeout(2500) });
     if (r.ok) { const d = await r.json(); if (d && d.ok) reg = d; }
   } catch (e) { /* cai no shard */ }
   if (!reg) {
@@ -1992,7 +1995,7 @@ app.post('/gg/convite', async (req, res) => {
     const g = (link.grupos || []).find(x => x.jid === jid);
     if (!g) return res.status(404).json({ ok: false, erro: 'grupo nao esta neste link' });
     const r = await fetch(GG_BAILEYS + '/grupos/convite?refresh=1&jid=' + encodeURIComponent(jid),
-      { headers: req.headers['x-tsp-token'] ? { 'X-TSP-Token': req.headers['x-tsp-token'] } : {},
+      { headers: cabecalhosBaileys(GG_BAILEYS, req.headers['x-tsp-token'] ? { 'X-TSP-Token': req.headers['x-tsp-token'] } : {}),
         signal: AbortSignal.timeout(20000) });
     const d = await r.json();
     if (!d.ok) { g.erro = d.erro; ggDirty = true; return res.status(502).json({ ok: false, erro: d.erro }); }
@@ -2655,7 +2658,7 @@ app.get('/fetch-oferta', async (req, res) => {
   if (!/^https?:\/\//i.test(target)) return res.status(400).json({ error: 'URL inválida' });
 
   try {
-    const response = await fetch(target, {
+    const response = await fetchExterno(fetch, target, {
       compress: false,
       headers: {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
@@ -2672,6 +2675,7 @@ app.get('/fetch-oferta', async (req, res) => {
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.send(html);
   } catch (err) {
+    if (err.code === 'URL_RECUSADA') return res.status(400).json({ error: 'endereço não permitido' });
     res.status(500).json({ error: err.message });
   }
 });
@@ -2685,7 +2689,7 @@ app.get('/fetch', async (req, res) => {
   if (!isAllowed) return res.status(403).json({ error: 'Domínio não permitido' });
 
   try {
-    const response = await fetch(target, {
+    const response = await fetchExterno(fetch, target, {
       compress: false,
       headers: {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
@@ -2703,6 +2707,7 @@ app.get('/fetch', async (req, res) => {
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.send(html);
   } catch (err) {
+    if (err.code === 'URL_RECUSADA') return res.status(400).json({ error: 'endereço não permitido' });
     res.status(500).json({ error: err.message });
   }
 });
@@ -3421,7 +3426,7 @@ app.post('/ofertas/aprovar-e-enviar', async (req, res) => {
     try {
       const r = await fetch(BAILEYS_URL + '/radar/enviar', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: cabecalhosBaileys(BAILEYS_URL, { 'Content-Type': 'application/json' }),
         body: JSON.stringify({ id, mensagem, grupo: grupo || 'cdv_ofertas' }),
       });
       const d = await r.json();
@@ -3519,6 +3524,17 @@ app.post('/ofertas/rejeitar-todas', async (req, res) => {
 const BAILEYS_URL = process.env.BAILEYS_URL || 'https://baileys-server-production-ebfe.up.railway.app';
 // Desde 23/12/2026 o baileys exige credencial em /grupos-gestao/*.
 const BAILEYS_OP = { 'X-CDV-Op': process.env.CAMPANHAS_KEY || '' };
+// Cabeçalhos de uma chamada ao baileys, com a chave de operador. A chave só vai
+// para o servidor da env BAILEYS_URL: endereço vindo de configuração gravável
+// (ou inválido) recebe só os `extras`.
+function cabecalhosBaileys(urlDestino, extras) {
+  const h = { ...(extras || {}) };
+  const chave = process.env.CAMPANHAS_KEY || '';
+  try {
+    if (chave && new URL(urlDestino).origin === new URL(BAILEYS_URL).origin) h['X-CDV-Op'] = chave;
+  } catch (e) { /* endereço inválido: segue sem a chave */ }
+  return h;
+}
 
 // ── Alerta operacional para o grupo interno do operador ───────────────────────
 // Avisos de infraestrutura (coleta degradada, parser quebrado) — NAO sao ofertas
@@ -3532,7 +3548,7 @@ app.post('/alertas/operador', async (req, res) => {
   try {
     const r = await fetch(BAILEYS_URL + '/enviar', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: cabecalhosBaileys(BAILEYS_URL, { 'Content-Type': 'application/json' }),
       body: JSON.stringify({ grupo: 'operador', mensagem, direto: true }),
       signal: AbortSignal.timeout(25000),
     });
@@ -3552,7 +3568,7 @@ app.post('/ofertas/enviar', async (req, res) => {
   try {
     const r = await fetch(BAILEYS_URL + '/radar/enviar', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: cabecalhosBaileys(BAILEYS_URL, { 'Content-Type': 'application/json' }),
       body: JSON.stringify({ id, mensagem, grupo: grupo || 'cdv_ofertas' }),
     });
     const d = await r.json();
@@ -3607,7 +3623,7 @@ async function _ghMutarJson(path, fallback, mutar, mensagem) {
 app.get('/ofertas/enviadas', async (req, res) => {
   if (!opAutorizado(req, res)) return;
   try {
-    const r = await fetch(BAILEYS_URL + '/radar/enviadas', { timeout: 20000 });
+    const r = await fetch(BAILEYS_URL + '/radar/enviadas', { timeout: 20000, headers: cabecalhosBaileys(BAILEYS_URL) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j.ok) return res.status(502).json({ ok: false, erro: j.erro || ('baileys respondeu ' + r.status) });
     let ofertas = [];
@@ -4709,7 +4725,7 @@ const RESEND_API_KEY = process.env.RESEND_API_KEY;
 const OTP_TTL = 10 * 60 * 1000; // 10 minutos
 
 function gerarCodigo() {
-  return String(Math.floor(100000 + Math.random() * 900000));
+  return String(crypto.randomInt(100000, 1000000));
 }
 
 // ── Membros: enviar código OTP por e-mail ────────────────────────────────────
@@ -4891,7 +4907,15 @@ function adminAutorizado(email, appKey) {
   if (appKey && ADMIN_EMAILS_APP[appKey]) return ADMIN_EMAILS_APP[appKey].includes(email);
   return Object.values(ADMIN_EMAILS_APP).some(l => l.includes(email));
 }
+// 'email|app' → { codigo, expira, enviadoEm, tentativas }. Depois de 5 erros o
+// codigo vira null (precisa pedir outro), mas a entrada fica: os 45 s entre
+// pedidos continuam valendo.
 const adminOtpStore = new Map();
+const adminPedidosPorIp = criarLimitador({ janelaMs: 60 * 60 * 1000, max: 10 });
+const adminVerificacoesPorIp = criarLimitador({ janelaMs: 60 * 60 * 1000, max: 30 });
+const ADMIN_MUITAS = { ok: false, motivo: 'aguarde', erro: 'Muitas tentativas. Tente novamente em uma hora.' };
+// Sem app valido o login vale como o do concierge (mesmo padrao do e-mail).
+const adminOtpChave = (email, appKey) => email + '|' + (appKey || 'concierge');
 
 const ADMIN_APPS = {
   tsp:       { nome: 'Tica Promos',       cor: '#FA5150', from: 'Tica Promos <noreply@clubedoviajante.com.br>' },
@@ -4903,13 +4927,17 @@ app.post('/admin/enviar-codigo', async (req, res) => {
   const email = (body.email || '').toLowerCase().trim();
   const app_  = ADMIN_APPS[body.app] || ADMIN_APPS.concierge;
   if (!email) return res.status(400).json({ ok: false, erro: 'E-mail obrigatório' });
+  if (!adminPedidosPorIp.permitir(ipDoPedido(req))) return res.status(429).json(ADMIN_MUITAS);
   const appKey_ = ADMIN_APPS[body.app] ? body.app : null;
   const podeEntrar = adminAutorizado(email, appKey_)
     || (appKey_ === 'tsp' && (await emailsDosTenantsTsp()).includes(email));
   if (!podeEntrar) return res.json({ ok: false, motivo: 'nao_autorizado' });
 
+  const chaveOtp = adminOtpChave(email, appKey_);
+  const anterior = adminOtpStore.get(chaveOtp);
+  if (anterior && Date.now() - anterior.enviadoEm < 45 * 1000) return res.json({ ok: false, motivo: 'aguarde' });
   const codigo = gerarCodigo();
-  adminOtpStore.set(email, { codigo, expira: Date.now() + OTP_TTL });
+  adminOtpStore.set(chaveOtp, { codigo, expira: Date.now() + OTP_TTL, enviadoEm: Date.now(), tentativas: 0 });
 
   if (!RESEND_API_KEY) {
     console.log(`[ADMIN-OTP-DEV] ${email} → ${codigo}`);
@@ -4947,6 +4975,7 @@ app.post('/admin/verificar-codigo', async (req, res) => {
   const email  = (body.email || '').toLowerCase().trim();
   const codigo = (body.codigo || '').trim();
   if (!email || !codigo) return res.status(400).json({ ok: false, erro: 'E-mail e código obrigatórios' });
+  if (!adminVerificacoesPorIp.permitir(ipDoPedido(req))) return res.status(429).json(ADMIN_MUITAS);
   const appKey = ADMIN_APPS[body.app] ? body.app : null;
   const autorizado = adminAutorizado(email, appKey);
   // Painel TSP: operadores do registro tambem entram (fase 2.5).
@@ -4954,12 +4983,17 @@ app.post('/admin/verificar-codigo', async (req, res) => {
     ? (await emailsDosTenantsTsp()).includes(email) : false;
   if (!autorizado && !operadorTsp) return res.json({ ok: false, motivo: 'nao_autorizado' });
 
-  const entrada = adminOtpStore.get(email);
-  if (!entrada) return res.json({ ok: false, motivo: 'nao_encontrado' });
-  if (Date.now() > entrada.expira) { adminOtpStore.delete(email); return res.json({ ok: false, motivo: 'expirado' }); }
-  if (entrada.codigo !== codigo) return res.json({ ok: false, motivo: 'invalido' });
+  const chaveOtp = adminOtpChave(email, appKey);
+  const entrada = adminOtpStore.get(chaveOtp);
+  if (!entrada || !entrada.codigo) return res.json({ ok: false, motivo: 'nao_encontrado' });
+  if (Date.now() > entrada.expira) { adminOtpStore.delete(chaveOtp); return res.json({ ok: false, motivo: 'expirado' }); }
+  if (entrada.codigo !== codigo) {
+    entrada.tentativas++;
+    if (entrada.tentativas >= 5) { entrada.codigo = null; return res.json({ ok: false, motivo: 'tentativas' }); }
+    return res.json({ ok: false, motivo: 'invalido' });
+  }
 
-  adminOtpStore.delete(email);
+  adminOtpStore.delete(chaveOtp);
   // Token de operador so no painel TSP — identifica o tenant no baileys-server.
   const tenantToken = appKey === 'tsp' ? assinarTokenTenant(email) : null;
   // Trava: um OPERADOR sem token cairia na operacao padrao dentro do
@@ -5689,7 +5723,7 @@ async function membrosGruposConcierge(jids, { rapido = false } = {}) {
   _acompConciergeEmVoo = (async () => {
     const nomes = new Map();
     try {
-      const rg = await fetch(`${BAILEYS_URL}/grupos`, { timeout: 30000 });
+      const rg = await fetch(`${BAILEYS_URL}/grupos`, { timeout: 30000, headers: cabecalhosBaileys(BAILEYS_URL) });
       const dg = await rg.json().catch(() => ({}));
       for (const g of (dg.grupos || [])) nomes.set(g.id || g.jid, g.nome || '');
     } catch (e) { console.warn('[concierge] acompanhantes, lista de grupos:', e.message); }
@@ -6043,7 +6077,7 @@ let _erEstados = null;
 async function jidsGruposEstado(grupos) {
   if (!_erEstados || Date.now() - _erEstados.em > 30 * 60 * 1000) {
     try {
-      const r = await fetch(`${BAILEYS_URL}/config-cdv`, { timeout: 15000 });
+      const r = await fetch(`${BAILEYS_URL}/config-cdv`, { timeout: 15000, headers: cabecalhosBaileys(BAILEYS_URL) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok || !d.ok || !d.config || !Array.isArray(d.config.estados)) throw new Error(d.erro || ('HTTP ' + r.status));
       _erEstados = { em: Date.now(), jids: new Set(d.config.estados.map(e => e && e.jid).filter(Boolean)), fonte: 'baileys' };
@@ -7762,7 +7796,7 @@ async function consultoriaAvisarWA(p) {
     try { const { content: cfg } = await getConciergeFile('cfg.json'); grupo = (cfg && cfg.grupoAlertas) || ''; } catch (e) {}
     if (!grupo) { console.warn('[consultoria] grupoAlertas não configurado; sem aviso WA'); return; }
     const rw = await fetch(`${BAILEYS_URL}/enviar`, {
-      compress: false, method: 'POST', headers: { 'Content-Type': 'application/json' },
+      compress: false, method: 'POST', headers: cabecalhosBaileys(BAILEYS_URL, { 'Content-Type': 'application/json' }),
       body: JSON.stringify({ grupo, mensagem: consultoriaResumoWA(p) })
     });
     if (!rw.ok) console.warn(`[consultoria] baileys respondeu ${rw.status}`);
@@ -10655,7 +10689,7 @@ async function dispararAlertaConcierge(alertaId, dados) {
   const rw = await fetch(`${BAILEYS_URL}/enviar`, {
     compress: false,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: cabecalhosBaileys(BAILEYS_URL, { 'Content-Type': 'application/json' }),
     body: JSON.stringify({ grupo, mensagem: montarMsgAlertaConcierge(al, dados, irmaosDoAlerta(al, alertas)) })
   });
   if (!rw.ok) throw new Error(`Baileys respondeu ${rw.status}`);
@@ -11070,7 +11104,7 @@ async function checarAgendamentos() {
         const rw = await fetch(`${BAILEYS_URL}/enviar`, {
           compress: false,
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: cabecalhosBaileys(BAILEYS_URL, { 'Content-Type': 'application/json' }),
           body: JSON.stringify({ grupo: ag.grupo, mensagem: ag.mensagem })
         });
         const dw = await rw.json().catch(() => ({}));
@@ -11390,6 +11424,9 @@ app.post('/roteiros/publicar', async (req, res) => {
   const { slug, html, htmlBase64, viagemId, email, titulo } = req.body || {};
 
   if (!slug) return res.status(400).json({ ok: false, erro: 'slug obrigatório' });
+  // O slug vira caminho na API do GitHub (página e capa): só letras minúsculas, números e hífen.
+  // O prefixo "roteiros/" é aceito porque há roteiro antigo publicado nessa subpasta.
+  if (typeof slug !== 'string' || !/^(?:roteiros\/)?[a-z0-9][a-z0-9-]{0,99}$/.test(slug)) return res.status(400).json({ ok: false, erro: 'slug inválido' });
 
   const htmlContent = html || (htmlBase64 ? Buffer.from(htmlBase64, 'base64').toString('utf-8') : null);
   if (!htmlContent) return res.status(400).json({ ok: false, erro: 'html ou htmlBase64 obrigatório' });

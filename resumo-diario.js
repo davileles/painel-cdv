@@ -18,6 +18,8 @@ const { normalizarDatas } = require('./passagens-datas.js');
 const feriados = require('./feriados-cdv.js');
 
 const BAILEYS = 'https://baileys-server-production-ebfe.up.railway.app';
+// Chave de operador exigida pelo baileys-server (secret CDV_OP_KEY no workflow).
+const CABECALHO_OP = process.env.CDV_OP_KEY ? { 'X-CDV-Op': process.env.CDV_OP_KEY } : {};
 const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY;
 const DRY_RUN = process.argv.includes('--dry-run');
 
@@ -418,7 +420,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function postEnviar(mensagem, grupo, agendarEm) {
   const r = await fetch(`${BAILEYS}/enviar`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...CABECALHO_OP },
     // direto:true → o resumo nao entra na fila de envio do Baileys
     // (intervalo de 10 min / janela 8h-21h), sai no horario agendado.
     body: JSON.stringify({ mensagem, grupo, agendarEm, direto: true }),
@@ -436,7 +438,7 @@ async function postEnviar(mensagem, grupo, agendarEm) {
 // guarda de janela ja torna rara.
 async function jaAgendadoHoje(grupo) {
   try {
-    const r = await fetch(`${BAILEYS}/agendamentos`, { signal: AbortSignal.timeout(15000) });
+    const r = await fetch(`${BAILEYS}/agendamentos`, { headers: CABECALHO_OP, signal: AbortSignal.timeout(15000) });
     if (!r.ok) return false;
     const d = await r.json();
     const hoje = hojeSP();

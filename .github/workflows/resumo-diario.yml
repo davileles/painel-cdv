@@ -39,4 +39,5 @@ jobs:
       - name: Montar e agendar resumos do dia
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CDV_OP_KEY: ${{ secrets.CDV_OP_KEY }}
         run: node resumo-diario.js

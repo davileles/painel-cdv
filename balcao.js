@@ -464,7 +464,7 @@ function registrar(app, d) {
         '✅ Analisar: https://davileles.github.io/gestor-cdv/#balcao',
       ].filter(Boolean).join('\n');
       await fetch(`${BAILEYS_URL}/enviar`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CDV-Op': process.env.CAMPANHAS_KEY || '' },
         body: JSON.stringify({ grupo: 'operador', mensagem, direto: true }),
         signal: AbortSignal.timeout(25000),
       });
