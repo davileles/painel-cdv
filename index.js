@@ -2015,12 +2015,25 @@ app.get('/gg/saude', async (req, res) => {
   });
 });
 
-// Vagas por porta, sem convites nem jids: o que o baileys-server precisa para a
-// trava de "porta fechada" (nenhum grupo elegivel: a landing esta mandando
-// para a emergencia) e para o aviso de porta perto de encher.
+// Checagem silenciosa do X-CDV-Op (nao responde nada): serve para rota publica
+// que devolve um campo a mais so para quem manda a chave. Sem CAMPANHAS_KEY
+// configurada ninguem passa.
+function opValido(req) {
+  const chave = process.env.CAMPANHAS_KEY || '';
+  if (!chave) return false;
+  try { return crypto.timingSafeEqual(hashOp(req.headers['x-cdv-op'] || ''), hashOp(chave)); }
+  catch (e) { return false; }
+}
+
+// Vagas por porta, sem convites: o que o baileys-server precisa para a trava de
+// "porta fechada" (nenhum grupo elegivel: a landing esta mandando para a
+// emergencia) e para o aviso de porta perto de encher. Publica e sem jids; com
+// X-CDV-Op valido cada porta ganha `jids` (grupos ativos), que o baileys-server
+// usa como limite por grupo nas vagas de /grupos/membros/hoje.
 app.get('/gg/vagas', async (req, res) => {
   try {
     const est = await ggCarregar();
+    const comJids = opValido(req);
     const portas = Object.entries(est.links || {}).map(([slug, link]) => {
       const lim = ggLimite(link);
       // `grupos` conta TODO grupo ativo, inclusive de convite travado. Antes ele
@@ -2038,7 +2051,7 @@ app.get('/gg/vagas', async (req, res) => {
         : travados.length && !cheios ? 'convite'
         : cheios && !travados.length ? 'teto' : 'misto';
       const diaSP = new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
-      return { slug, ativo: link.ativo !== false, limite: lim, grupos: ativos.length, elegiveis: eleg.length, vagas,
+      const porta = { slug, ativo: link.ativo !== false, limite: lim, grupos: ativos.length, elegiveis: eleg.length, vagas,
         fechada, motivo, travados, cheios, semConvite,
         usandoReserva: ggUsandoReserva(link),
         reservasLivres: (link.grupos || []).filter(g => g.reserva === true && ggPodeReceber(g, lim)).length,
@@ -2046,6 +2059,8 @@ app.get('/gg/vagas', async (req, res) => {
         desviosHoje: (link.desviosDia || {})[diaSP] || 0,
         cliquesHoje: (link.cliquesDia || {})[new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString().slice(0, 10)] || 0,
         ultimoClique: link.ultimoClique || null };
+      if (comJids) porta.jids = ativos.map(g => g.jid).filter(Boolean);
+      return porta;
     });
     res.json({ ok: true, atualizadoEm: est.atualizadoEm || null, emergenciaConfigurada: GG_EMERGENCIA.length, portas });
   } catch (e) { res.status(500).json({ ok: false, erro: e.message }); }
