@@ -143,6 +143,10 @@
         "async function coletarGruposCdv(",
         "app.post('/hubla/grupos-remocao/entrada'",
         "app.post('/hubla/grupos-remocao/manual'",
+        "app.get('/hubla/renovacao-avisos'",
+        "app.post('/hubla/renovacao-avisos/config'",
+        "app.post('/hubla/renovacao-avisos/rodar'",
+        "async function cicloAvisosRenovacao(",
         "app.get('/hubla/contatos'",
         "app.post('/hubla/contatos/relatorio'",
         "require('./notas-fiscais').registrar(app",
@@ -372,6 +376,17 @@
         "function candidatosRemocao(",
         "function direitoNosGrupos(",
         "function entradasRetiradas("
+      ]
+    },
+    "renovacao-avisos.js": {
+      "minLinhas": 150,
+      "obrigatorio": [
+        "function candidatosAviso(",
+        "function textoAviso(",
+        "function pendentes(",
+        "function marcarEnvio(",
+        "function seguraRemocao(",
+        "function deveAvisarRemocao("
       ]
     },
     "google-contatos.js": {

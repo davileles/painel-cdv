@@ -65,6 +65,8 @@ const ARQUIVOS_SENSIVEIS = new Set([
   'painel-regras-acesso.json',
   // Remoção dos grupos pelo Tico (configuração + histórico com telefone/nome): repo privado.
   'grupos-remocao.json',
+  // Avisos de renovação no WhatsApp (configuração + quem recebeu, com telefone/nome): repo privado.
+  'renovacao-avisos.json',
   // Grupos do Clube: qual grupo do WhatsApp é cada produto e os grupos aposentados: repo privado.
   'grupos-clube.json',
   // Último relatório do Apps Script do Google Contatos (nomes e telefones de alunos): repo privado.
@@ -5502,6 +5504,7 @@ app.get('/hubla/assinaturas/status', async (req, res) => {
 // (cache dele, sem forçar consulta ao WhatsApp), cruza pelo telefone com
 // hubla-assinaturas.json e os clientes do concierge. Cache de 10 min. X-CDV-Op.
 const hublaAuditoria = require('./hubla-grupos-auditoria');
+const renovacaoAvisos = require('./renovacao-avisos');
 // Grupos e participantes lidos no baileys (cache de 10 min). A conta da
 // auditoria (quem está ativo em cada grupo) é refeita na hora a partir disto,
 // com as regras de grupos atuais — ou com regras ainda não salvas, na prévia.
@@ -6255,7 +6258,7 @@ async function cicloRemocaoGrupos({ manual = false } = {}) {
     // Em sombra basta conferir de 2 em 2 h (cada conferência relê os grupos no WhatsApp).
     const ult = estado.ultimaRodada && new Date(estado.ultimaRodada.em).getTime();
     if (!manual && cfg.modo === 'sombra' && ult && Date.now() - ult < 2 * 3600e3) return { ok: true, pulado: 'sombra: conferida há pouco' };
-    let { lista, vistos, vistosMudou, novoDesde } = await candidatosRemocaoAgora(estado, cfg, false);
+    let { lista, aud, vistos, vistosMudou, novoDesde } = await candidatosRemocaoAgora(estado, cfg, false);
     if (foraJanela) lista = lista.filter(_ehInvasor);
     if (novoDesde) vistosMudou = true; // força gravar o marco do invasor imediato
     // Grava quando cada pessoa sem cadastro foi vista no grupo (conta a espera).
@@ -6279,10 +6282,17 @@ async function cicloRemocaoGrupos({ manual = false } = {}) {
         aviso: 'o baileys-server ainda não tem a remoção só pelo Tico — ninguém foi removido' }; }, 'grupos: remoção aguardando o baileys-server');
       return { ok: true, pulado: 'baileys-server sem remoção só pelo Tico' };
     }
-    const alvo = lista[0];
+    // Último dia da carência: espera algumas horas pelo aviso de renovação.
+    const alvo = await escolherAlvoRemocao(lista, aud, cfg);
+    if (!alvo) {
+      if (vistosMudou) await salvarEstadoRemocao(gravarVistos, 'grupos: remoção — atualiza quem entrou sem cadastro');
+      return { ok: true, pulado: 'aguardando o aviso de último dia' };
+    }
     const invasor = _ehInvasor(alvo);
     const grupos = invasor ? alvo.grupos : alvo.grupos.slice(0, Math.max(1, resta));
-    return await executarRemocaoTico({ alvo, grupos, invasor, total: lista.length, gravarVistos });
+    const rem = await executarRemocaoTico({ alvo, grupos, invasor, total: lista.length, gravarVistos });
+    if (rem && rem.removidos > 0) avisarRemovidoPorVencimento(alvo, aud, cfg).catch(e => console.warn('[renovacao] aviso de retirada:', e.message));
+    return rem;
   } catch (err) {
     console.error('[remocao-grupos]', err.message);
     return { ok: false, erro: err.message };
@@ -6428,6 +6438,190 @@ app.post('/hubla/grupos-remocao/entrada', (req, res) => {
 });
 setTimeout(() => cicloRemocaoGrupos().catch(() => {}), 4 * 60 * 1000);
 setInterval(() => cicloRemocaoGrupos().catch(() => {}), 20 * 60 * 1000);
+
+// ── Avisos de renovação (desde 28/12/2026) ───────────────────────────────────
+// Quem está vencido e ainda na carência da remoção recebe uma mensagem por dia no
+// privado com o link de pagamento, e mais uma quando o Tico o tira por vencimento.
+// Regras, textos e controle do que já saiu: renovacao-avisos.js (funções puras).
+// Quem envia é o baileys-server (POST /cdv/renovacao/aviso). Modos: off · sombra
+// (padrão, só lista) · on. Estado em renovacao-avisos.json (repo de dados).
+const RENOVACAO_AVISOS_PATH = 'renovacao-avisos.json';
+let _avisosEstado = null;                    // { em, estado }: última leitura, para a rodada da remoção
+let _avisosUltimo = { em: null, previstos: [], motivo: null };
+let _avisosRodando = false;
+// Trava em memória: aviso que saiu (ou está saindo) não se repete mesmo que a
+// gravação do estado falhe. Chave 'ref|dia' ou 'ref|removido'.
+const _avisosFeitos = new Set();
+async function lerEstadoAvisos() {
+  const { data, sha } = await ghGetJson(RENOVACAO_AVISOS_PATH, null);
+  const estado = renovacaoAvisos.virarODia(renovacaoAvisos.normalizarEstado(data), Date.now());
+  _avisosEstado = { em: Date.now(), estado };
+  return { estado, sha };
+}
+async function salvarEstadoAvisos(alterar, mensagem) {
+  for (let t = 1; t <= 4; t++) {
+    try {
+      const { estado, sha } = await lerEstadoAvisos();
+      alterar(estado);
+      renovacaoAvisos.podar(estado, Date.now());
+      estado.atualizadoEm = new Date().toISOString();
+      await ghPutJson(RENOVACAO_AVISOS_PATH, estado, sha, mensagem);
+      return estado;
+    } catch (e) {
+      if (t < 4 && String(e.message).includes('but expected')) { await new Promise(r => setTimeout(r, t * 400)); continue; }
+      throw e;
+    }
+  }
+}
+// Uma tentativa de envio. `parar` = motivo para encerrar a rodada sem contar falha.
+async function enviarAvisoRenovacao(cand, tipo, link, carenciaDias) {
+  let r;
+  try {
+    r = await fetch(`${BAILEYS_URL}/cdv/renovacao/aviso`, {
+      method: 'POST', timeout: 30000, headers: { 'Content-Type': 'application/json', ...BAILEYS_OP },
+      body: JSON.stringify({ telefone: String(cand.telefone).replace(/\D/g, ''), nome: cand.nome || '', tipo: 'renovacao-cdv', ref: cand.ref,
+        texto: renovacaoAvisos.textoAviso(tipo, { nome: cand.nome, link, venceuEm: cand.venceuEm, carenciaDias }) }),
+    });
+  } catch (e) {
+    // Sem resposta no prazo a mensagem pode ter saído: conta como falha (máx. 3),
+    // senão a pessoa receberia a mesma mensagem a cada rodada.
+    if (e.type === 'request-timeout') return { ok: false, erro: 'sem resposta em 30 s (a mensagem pode ter saído)' };
+    return { parar: 'servidor do WhatsApp fora do ar' };
+  }
+  if (r.status === 404) return { parar: 'servidor do WhatsApp ainda sem a rota de aviso' };
+  if (r.status === 409) return { parar: 'nenhum número do WhatsApp conectado' };
+  const d = await r.json().catch(() => ({}));
+  if (r.ok && d.ok === true) return { ok: true, conta: d.conta || null };
+  return { ok: false, erro: d.erro || ('HTTP ' + r.status) };
+}
+// Mesma conta para a rodada e para a tela: auditoria atual dos grupos (cache de
+// 10 min) e o prazo da remoção (grupos-remocao.json).
+async function previstosRenovacao(estado, forcar) {
+  const carenciaDias = (await lerEstadoRemocao()).cfg.carenciaDias;
+  const aud = await montarAuditoriaGrupos({ forcar: !!forcar });
+  return Object.assign({ carenciaDias }, renovacaoAvisos.pendentes(estado, renovacaoAvisos.candidatosAviso(aud, { carenciaDias, agora: Date.now() })));
+}
+async function cicloAvisosRenovacao({ forcar = false } = {}) {
+  if (_avisosRodando) return { ok: false, erro: 'rodada em andamento' };
+  _avisosRodando = true;
+  let previstos = _avisosUltimo.previstos, enviados = 0, modo = null;
+  const fim = motivo => {
+    _avisosUltimo = { em: new Date().toISOString(), previstos, motivo };
+    return { ok: true, modo, previstos: previstos.length, enviados, motivo };
+  };
+  try {
+    let { estado } = await lerEstadoAvisos();
+    modo = estado.config.modo;
+    if (modo === 'off') { previstos = []; return fim('desligado'); }
+    const h = renovacaoAvisos.horaSP(Date.now());
+    if (!forcar && (h < estado.config.janelaIni || h >= estado.config.janelaFim)) return fim('fora da janela');
+    const p = await previstosRenovacao(estado, false);
+    previstos = p.todos;
+    if (modo === 'sombra') {
+      console.log(`[renovacao] sombra: ${p.aEnviar.length} pessoa(s) receberiam o aviso hoje`);
+      return fim('sombra: nada é enviado');
+    }
+    const fila = p.aEnviar.filter(c => !_avisosFeitos.has(c.ref + '|' + c.dia));
+    let motivo = null, tentativas = 0;
+    for (const cand of fila) {
+      if (tentativas >= estado.config.porCiclo) break;
+      if (tentativas) {
+        await new Promise(r => setTimeout(r, 20000 + Math.floor(Math.random() * 20000)));
+        // Desligado na tela durante a espera, ou o dia virou: para aqui.
+        ({ estado } = await lerEstadoAvisos());
+        if (estado.config.modo !== 'on') { motivo = 'desligado durante a rodada'; break; }
+        if (renovacaoAvisos.diasCorridosSP(cand.venceuEm, Date.now()) !== cand.dia) break;
+      }
+      if (estado.hoje.enviados >= estado.config.limiteDia) { motivo = 'limite do dia atingido'; break; }
+      const feito = cand.ref + '|' + cand.dia;
+      const r = await enviarAvisoRenovacao(cand, cand.tipo, estado.config.link, p.carenciaDias);
+      if (r.parar) { motivo = r.parar; break; }
+      tentativas++;
+      if (r.ok) {
+        _avisosFeitos.add(feito); enviados++;
+        Object.assign(cand, { situacao: 'enviado_hoje', enviadoEm: new Date().toISOString() });
+      }
+      console.log(`[renovacao] …${String(cand.telefone).slice(-4)}: aviso do dia ${cand.dia} ${r.ok ? 'enviado' : 'falhou — ' + String(r.erro).replace(/\d{6,}/g, '…')}`);
+      estado = await salvarEstadoAvisos(e => renovacaoAvisos.marcarEnvio(e, cand, { ok: r.ok, erro: r.erro, conta: r.conta, agora: Date.now() }),
+        `renovação: aviso ${r.ok ? 'enviado' : 'com falha'}`);
+    }
+    return fim(motivo);
+  } catch (err) {
+    console.error('[renovacao]', err.message);
+    fim(err.message);
+    return { ok: false, modo, previstos: previstos.length, enviados, erro: err.message, motivo: err.message };
+  } finally {
+    _avisosRodando = false;
+  }
+}
+// Vencimento (o mais recente entre os grupos do candidato) e produtos da pessoa.
+function _vencimentoDoAlvo(alvo, aud) {
+  let venceuEm = null;
+  for (const g of (alvo.grupos || [])) if (g.venceuEm && (!venceuEm || new Date(g.venceuEm) > new Date(venceuEm))) venceuEm = g.venceuEm;
+  const produtos = [...new Set(((aud && aud.detalhe) || []).filter(d => d.chave === alvo.chave && d.situacao === 'vencido').flatMap(d => d.produtos || []))];
+  return { chave: alvo.chave, telefone: alvo.telefone, nome: alvo.nome, venceuEm, produtos, ref: renovacaoAvisos.refDe(alvo.chave, venceuEm) };
+}
+const _soVencido = x => !_ehInvasor(x) && (x.motivos || []).length > 0 && x.motivos.every(m => m === 'vencido');
+// Próximo da fila da remoção, pulando quem está no último dia e ainda espera o
+// aviso (seguraRemocao). Qualquer erro aqui = remoção como sempre foi (o primeiro).
+async function escolherAlvoRemocao(lista, aud, cfg) {
+  try {
+    if (!_soVencido(lista[0])) return lista[0];
+    if (!_avisosEstado || Date.now() - _avisosEstado.em > 5 * 60 * 1000) await lerEstadoAvisos();
+    const estado = _avisosEstado.estado, agora = Date.now();
+    return lista.find(x => !(_soVencido(x) && renovacaoAvisos.seguraRemocao(estado, _vencimentoDoAlvo(x, aud), { carenciaDias: cfg.carenciaDias, agora }))) || null;
+  } catch (e) {
+    console.warn('[renovacao] espera do aviso ignorada:', e.message);
+    return lista[0];
+  }
+}
+// Depois da remoção por vencimento da rodada automática: diz como voltar.
+async function avisarRemovidoPorVencimento(alvo, aud, cfg) {
+  if (!_soVencido(alvo)) return;
+  const v = _vencimentoDoAlvo(alvo, aud);
+  const { estado } = await lerEstadoAvisos();
+  const feito = v.ref + '|removido';
+  if (!renovacaoAvisos.deveAvisarRemocao(estado, v) || _avisosFeitos.has(feito)) return;
+  _avisosFeitos.add(feito);
+  const r = await enviarAvisoRenovacao(v, 'removido', estado.config.link, cfg.carenciaDias);
+  if (r.parar) { console.warn('[renovacao] aviso de retirada não saiu: ' + r.parar); return; }
+  console.log(`[renovacao] …${String(v.telefone).slice(-4)}: aviso de retirada ${r.ok ? 'enviado' : 'falhou'}`);
+  await salvarEstadoAvisos(e => renovacaoAvisos.marcarEnvio(e, v, { ok: r.ok, erro: r.erro, conta: r.conta, agora: Date.now(), tipo: 'removido' }),
+    `renovação: aviso de retirada ${r.ok ? 'enviado' : 'com falha'}`);
+}
+// Meio minuto depois da remoção, para reaproveitar a mesma leitura dos grupos.
+setTimeout(() => cicloAvisosRenovacao().catch(() => {}), 4.5 * 60 * 1000);
+setInterval(() => cicloAvisosRenovacao().catch(() => {}), 20 * 60 * 1000);
+
+app.get('/hubla/renovacao-avisos', async (req, res) => {
+  if (!opAutorizado(req, res)) return;
+  try {
+    const { estado } = await lerEstadoAvisos();
+    let previstos = [], carenciaDias = null, erro;
+    try {
+      const p = await previstosRenovacao(estado, req.query.forcar === '1');
+      carenciaDias = p.carenciaDias;
+      previstos = p.todos.map(({ telefone, nome, venceuEm, dia, ultimoDia, tipo, produtos, grupos, situacao, enviadoEm }) =>
+        ({ telefone, nome, venceuEm, dia, ultimoDia, tipo, produtos, grupos, situacao, enviadoEm }));
+    } catch (e) { erro = 'não consegui ler os grupos: ' + e.message; }
+    if (carenciaDias === null) carenciaDias = await lerEstadoRemocao().then(x => x.cfg.carenciaDias, () => REMOCAO_PADRAO.carenciaDias);
+    res.json({ ok: true, config: { ...estado.config, carenciaDias }, hoje: estado.hoje, previstos, historico: estado.historico.slice(0, 100),
+      textos: renovacaoAvisos.modelosDeTexto(estado.config, carenciaDias), ultimoCiclo: { em: _avisosUltimo.em, motivo: _avisosUltimo.motivo }, erro });
+  } catch (err) { res.status(500).json({ ok: false, erro: err.message }); }
+});
+app.post('/hubla/renovacao-avisos/config', async (req, res) => {
+  if (!opAutorizado(req, res)) return;
+  try {
+    const e = await salvarEstadoAvisos(est => { est.config = renovacaoAvisos.normalizarConfig(req.body, est.config); }, 'renovação: configuração dos avisos');
+    console.log(`[renovacao] config: modo ${e.config.modo}, limite ${e.config.limiteDia}/dia`);
+    res.json({ ok: true, config: e.config });
+  } catch (err) { res.status(500).json({ ok: false, erro: err.message }); }
+});
+app.post('/hubla/renovacao-avisos/rodar', async (req, res) => {
+  if (!opAutorizado(req, res)) return;
+  if (res.locals.isDevMode) return res.json({ ok: true, modo: 'dev', previstos: 0, enviados: 0, motivo: 'modo dev: não roda' });
+  res.json(await cicloAvisosRenovacao({ forcar: true }));
+});
 
 app.get('/hubla/grupos-remocao', async (req, res) => {
   if (!opAutorizado(req, res)) return;
