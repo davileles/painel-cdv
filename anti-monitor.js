@@ -64,9 +64,10 @@
 // DESDE 28/12/2026 (tarde): (1) regra "cobertura": mesmo IP + mesmo aparelho
 // (hash do user-agent) abrindo ANTI_MONITOR_LIMIAR_COBERTURA (15) ofertas
 // distintas do MESMO grupo no dia. Pega o servidor que esta fora das listas e
-// abre o grupo quase inteiro, uma vez cada oferta. Comeca so registrando:
-// ANTI_MONITOR_COBERTURA=observacao (padrao) | bloqueio | off. iCloud Relay e
-// IP liberado nunca contam. (2) A conta de ofertas sobrevive a deploy: quem
+// abre o grupo quase inteiro, uma vez cada oferta. Entrou so registrando e
+// bloqueia desde 29/12/2026 (ver abaixo): ANTI_MONITOR_COBERTURA=bloqueio
+// (padrao) | observacao | off. iCloud Relay e IP liberado nunca contam.
+// (2) A conta de ofertas sobrevive a deploy: quem
 // chega a ANTI_MONITOR_LIMIAR_SUSPEITO (8) ofertas num grupo, ou a 20 no dia,
 // tem os codigos gravados no arquivo do dia e a conta volta deles no boot.
 // (3) Lista de bloqueio manual (IP ou CIDR) em tsp/anti-monitor-bloqueados.json,
@@ -74,6 +75,15 @@
 // vence a lista. Para esvaziar, gravar "bloqueados": [] (leitura sem conteudo
 // mantem a lista em memoria, porque pode ser falha do GitHub). (4) O relatorio
 // traz "suspeitos": quem cobre um grupo e ainda nao foi bloqueado no dia.
+//
+// DESDE 29/12/2026: (1) a cobertura bloqueia por padrao; para desligar,
+// ANTI_MONITOR_COBERTURA=observacao (so registra) ou off. (2) Quem esta coberto
+// segue barrado enquanto insistir: ANTI_MONITOR_LIMIAR (5) ou mais bloqueios por
+// cobertura no dia fazem o mesmo IP + aparelho voltar barrado no dia seguinte. A
+// conta e por aparelho (uaCob = { hash do user-agent: n }), para outro aparelho do
+// mesmo IP nao herdar o bloqueio. (3) "suspeitos" so deixa de fora quem ja
+// foi barrado em oferta; bloqueio por repeticao ou rajada de convite nao tira da
+// lista e aparece em convitesBarrados.
 
 const crypto = require('crypto');
 
@@ -101,7 +111,7 @@ const LIMIAR_LINKS = Math.max(10, parseInt(process.env.ANTI_MONITOR_LIMIAR_LINKS
 const LIMIAR_CONVITE = Math.max(2, parseInt(process.env.ANTI_MONITOR_LIMIAR_CONVITE, 10) || 5);     // convites de grupo por IP no dia
 const RAJADA_CONVITE_N = Math.max(2, parseInt(process.env.ANTI_MONITOR_CONVITE_RAJADA_N, 10) || 3);  // convites seguidos do mesmo IP...
 const RAJADA_CONVITE_MS = Math.max(1, parseInt(process.env.ANTI_MONITOR_CONVITE_RAJADA_MIN, 10) || 10) * 60 * 1000;   // ...dentro deste intervalo
-const MODO_COBERTURA = (v => (v === 'bloqueio' || v === 'off' ? v : 'observacao'))(String(process.env.ANTI_MONITOR_COBERTURA || '').trim().toLowerCase());
+const MODO_COBERTURA = (v => (v === 'observacao' || v === 'off' ? v : 'bloqueio'))(String(process.env.ANTI_MONITOR_COBERTURA || '').trim().toLowerCase());
 const LIMIAR_COBERTURA = Math.max(5, parseInt(process.env.ANTI_MONITOR_LIMIAR_COBERTURA, 10) || 15);  // ofertas distintas do mesmo grupo, por IP e aparelho, no dia
 const LIMIAR_SUSPEITO = Math.min(LIMIAR_COBERTURA, Math.max(3, parseInt(process.env.ANTI_MONITOR_LIMIAR_SUSPEITO, 10) || 8));   // a partir daqui o IP e gravado
 const PERSISTIR_LINKS = 20;    // ofertas distintas no dia (todos os grupos) para gravar os codigos do IP
@@ -288,6 +298,7 @@ function somarDia(acc, d) {
     a.links = Math.max(a.links || 0, x.links || 0);
     if (x.cob) { a.cob = a.cob || {}; for (const [g, n] of Object.entries(x.cob)) a.cob[g] = Math.max(a.cob[g] || 0, n); }
     if (x.uaH) a.uaH = x.uaH;
+    if (x.uaCob) { a.uaCob = a.uaCob || {}; for (const [u, n] of Object.entries(x.uaCob)) a.uaCob[u] = (a.uaCob[u] || 0) + n; }
     if (x.cods) a.cods = [...new Set([...(a.cods || []), ...x.cods])].slice(0, TETO_CODS);
     if (x.provedor) a.provedor = x.provedor;
     if (x.ua) a.ua = x.ua;
@@ -339,6 +350,17 @@ function hashUa(ua) { return crypto.createHash('sha1').update(String(ua)).digest
 function grupoDoCodigo(cod) { const i = String(cod).lastIndexOf('-'); return i < 0 ? '?' : String(cod).slice(i + 1); }
 function estaCoberto(p) {
   return MODO_COBERTURA === 'bloqueio' && cobertos.size > 0 && !!p.ua && cobertos.has(p.ipHash + '|' + hashUa(p.ua));
+}
+// uaCob: bloqueios por cobertura de cada aparelho no dia, para ele voltar barrado
+// amanha. Quem acabou de atingir o limiar de cobertura (atingiu) ja vale LIMIAR.
+function contarAparelhoCoberto(x, p, atingiu) {
+  if (MODO_COBERTURA !== 'bloqueio' || !p.ua) return;
+  const barrado = p.bloqueado && p.motivoBloqueio === 'cobertura';
+  if (!barrado && !atingiu) return;
+  const uaH = hashUa(p.ua);
+  x.uaCob = x.uaCob || {};
+  const n = (x.uaCob[uaH] || 0) + (barrado ? 1 : 0);
+  x.uaCob[uaH] = atingiu ? Math.max(n, LIMIAR_SERVIDOR) : n;
 }
 const custoDecisao = { n: 0, totalUs: 0, maxUs: 0 };
 // Dia de SP com cache de 1 s (toLocaleDateString custa ~30 us por chamada)
@@ -393,7 +415,12 @@ async function carregarReincidentes() {
         // (LIMIAR+ bloqueios no dia), segue reincidente enquanto nao parar.
         if (n >= LIMIAR_SERVIDOR || m['bloqueado:volume'] > 0 || m['bloqueado:servidor_repetido'] >= LIMIAR_SERVIDOR) novo.add(h);
         if (m[MOTIVO_CONVITE_DURO] > 0) novoConvite.add(h);
-        if (MODO_COBERTURA === 'bloqueio' && m.cobertura > 0 && x.uaH) novoCobertos.add(h + '|' + x.uaH);
+        if (MODO_COBERTURA === 'bloqueio') {
+          const doIp = Object.entries(x.uaCob || {}).filter(([, v]) => v >= LIMIAR_SERVIDOR);
+          for (const [uaH] of doIp) novoCobertos.add(h + '|' + uaH);
+          // 'cobertura' sem aparelho no limiar: gravado antes de existir uaCob, ou em observacao
+          if (!doIp.length && m.cobertura > 0 && x.uaH) novoCobertos.add(h + '|' + x.uaH);
+        }
         if (dia === hoje) reidratar(hoje, h, x);
         if (dia === hoje && n) { const k = hoje + '|' + h; servidorHoje.set(k, Math.max(servidorHoje.get(k) || 0, n)); }
       }
@@ -642,6 +669,7 @@ function observarConvite(p) {
   x.grupos[g] = (x.grupos[g] || 0) + 1;
   const rede = classificarIp(p.ip);
   if (rede.provedor) x.provedor = rede.provedor;
+  contarAparelhoCoberto(x, p, false);
   x.ua = String(p.ua || '').slice(0, 140);
   x.ultimo = agora;
 }
@@ -739,6 +767,7 @@ function observar(p) {
     x.cods = [...m.cods].slice(0, TETO_CODS);
   }
   if (rede.provedor) x.provedor = rede.provedor;
+  contarAparelhoCoberto(x, p, !!h && h.n >= LIMIAR_COBERTURA);
   // Suspeito: o user-agent guardado e o do aparelho que cobre o grupo
   if (!(h && h.m.uaH) || h.m.uaH === hashUa(p.ua)) x.ua = String(p.ua || '').slice(0, 140);
   x.ultimo = agora;
@@ -764,25 +793,35 @@ async function flush() {
   }
 }
 
+// Bloqueios do IP no dia: por repeticao/rajada de convite, e o resto (oferta).
+const MOTIVOS_SO_CONVITE = ['bloqueado:convite_repetido', 'bloqueado:convite_rajada'];
+function bloqueiosPorTipo(x) {
+  const r = { oferta: 0, convite: 0 };
+  for (const [k, n] of Object.entries(x.motivos || {})) {
+    if (k.startsWith('bloqueado:')) r[MOTIVOS_SO_CONVITE.includes(k) ? 'convite' : 'oferta'] += n;
+  }
+  return r;
+}
+
 async function relatorio(diaPedido, top) {
   const dia = /^\d{4}-\d{2}-\d{2}$/.test(String(diaPedido || '')) ? diaPedido : hojeSP();
   let base = diaVazio(dia);
   if (gh) { try { const { data } = await gh.get(arquivoDoDia(dia), null); if (data && data.dia) base = data; } catch (e) { /* so memoria */ } }
   const d = somarDia(JSON.parse(JSON.stringify(base)), buffer[dia] || diaVazio(dia));
   const ips = Object.entries(d.ips)
-    .map(([h, { cods, ...x }]) => ({ ip: h, ...x, grupos: Object.entries(x.grupos).sort((a, b) => b[1] - a[1]).map(([g, n]) => ({ grupo: g, cliques: n })) }))
+    .map(([h, { cods, uaCob, ...x }]) => ({ ip: h, ...x, grupos: Object.entries(x.grupos).sort((a, b) => b[1] - a[1]).map(([g, n]) => ({ grupo: g, cliques: n })) }))
     .sort((a, b) => (b.seriaBarrado - a.seriaBarrado) || (b.links - a.links) || (b.cliques - a.cliques))
     .slice(0, Math.min(500, Math.max(1, top || 50)));
   const grupos = Object.entries(d.grupos)
     .map(([g, x]) => ({ grupo: g, ...x, pct: x.cliques ? Math.round(1000 * x.seriaBarrado / x.cliques) / 10 : 0 }))
     .sort((a, b) => b.seriaBarrado - a.seriaBarrado);
-  // Quem abre boa parte de um grupo e ainda nao foi barrado hoje
-  const suspeitos = Object.entries(d.ips).filter(([, x]) => x.cob && !(x.bloqueados > 0)).map(([h, x]) => {
+  // Quem abre boa parte de um grupo e ainda nao foi barrado em oferta hoje
+  const suspeitos = Object.entries(d.ips).filter(([, x]) => x.cob && !(bloqueiosPorTipo(x).oferta > 0)).map(([h, x]) => {
     const [grupo, n] = Object.entries(x.cob).sort((a, b) => b[1] - a[1])[0] || ['?', 0];
     const ofertasDoGrupo = Math.max(n, (d.grupos[grupo] && d.grupos[grupo].ofertas) || 0);
     return { ip: h, codigo: codigoDe(h), grupo, links: n, ofertasDoGrupo, pct: ofertasDoGrupo ? Math.round(100 * n / ofertasDoGrupo) : 0,
       cliques: x.cliques, ua: x.ua || null, provedor: x.provedor || null, primeiro: x.primeiro || null, ultimo: x.ultimo || null,
-      atingiuLimiar: n >= LIMIAR_COBERTURA };
+      convitesBarrados: bloqueiosPorTipo(x).convite, atingiuLimiar: n >= LIMIAR_COBERTURA };
   }).filter(x => x.links >= LIMIAR_SUSPEITO).sort((a, b) => b.links - a.links);
   return {
     dia,

@@ -10,6 +10,7 @@ function carregar(env, gh) {
   if (gh) am._teste.usarGh(gh);
   return am;
 }
+const OBSERVACAO = { ANTI_MONITOR_COBERTURA: 'observacao' };
 const BLOQUEIO = { ANTI_MONITOR_COBERTURA: 'bloqueio' };
 
 let falhas = 0;
@@ -42,9 +43,13 @@ const hoje = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Pau
 const ARQ_DIA = 'tsp/vigia-monitor_' + hoje + '.json', ARQ_MAN = 'tsp/anti-monitor-bloqueados.json';
 
 (async () => {
-  // (a) limiar, no modo padrao (observacao)
+  // (a) modo padrao (bloqueio); depois o limiar, em observacao
   let am = carregar(), T = am._teste;
-  confere('padrao: observacao, 15 e 8', T.MODO_COBERTURA === 'observacao' && T.LIMIAR_COBERTURA === 15 && T.LIMIAR_SUSPEITO === 8);
+  confere('padrao: bloqueio, 15 e 8', T.MODO_COBERTURA === 'bloqueio' && T.LIMIAR_COBERTURA === 15 && T.LIMIAR_SUSPEITO === 8);
+  confere('env: valor desconhecido vira bloqueio, off continua valendo', carregar({ ANTI_MONITOR_COBERTURA: 'xyz' })._teste.MODO_COBERTURA === 'bloqueio' &&
+    carregar({ ANTI_MONITOR_COBERTURA: 'off' })._teste.MODO_COBERTURA === 'off');
+  am = carregar(OBSERVACAO); T = am._teste;
+  confere('env: observacao, 15 e 8', T.MODO_COBERTURA === 'observacao' && T.LIMIAR_COBERTURA === 15 && T.LIMIAR_SUSPEITO === 8);
   varios(am, 'cob', 7, '15');
   confere('7 ofertas do grupo: sem entrada no registro', !(await doIp(am, 'cob')));
   varios(am, 'cob', 7, '15', {}, 8);
@@ -117,7 +122,7 @@ const ARQ_DIA = 'tsp/vigia-monitor_' + hoje + '.json', ARQ_MAN = 'tsp/anti-monit
   varios(am, 'quase', 14, '15');
   await am.flush();
   confere('arquivo do dia tem os codigos', gh.arq[ARQ_DIA].ips.vol.cods.length === 40 && gh.arq[ARQ_DIA].ips.quase.cob['15'] === 14);
-  am = carregar(null, gh);
+  am = carregar(OBSERVACAO, gh);   // 20 ofertas do mesmo grupo: aqui so a regra de volume
   await am._teste.carregarReincidentes();
   const puro = varios(am, 'vol', 20, '09');
   confere('reinicio: 59 passam e o 60o e volume', puro.slice(0, 19).every(q => !q.bloquear) && puro[19].motivo === 'volume', puro[19]);
@@ -142,6 +147,68 @@ const ARQ_DIA = 'tsp/vigia-monitor_' + hoje + '.json', ARQ_MAN = 'tsp/anti-monit
   await T.carregarReincidentes();
   confere('reinicio: aparelho volta com a propria conta (9, nao 16)', T.cobertura.get(hoje + '|casa|' + T.hashUa(UA) + '|15').size === 9 && T.humanosHoje.get(hoje + '|casa').cods.size === 16);
 
+  // Dia inteiro so com bloqueios por cobertura: volta barrado no dia seguinte
+  const ontem = new Date(new Date(hoje + 'T12:00:00Z').getTime() - 86400000).toISOString().slice(0, 10);
+  const soBarrado = n => ({ cliques: n, seriaBarrado: 0, bloqueados: n, motivos: { 'bloqueado:cobertura': n }, grupos: { 15: n }, links: n, uaCob: { [T.hashUa(UA)]: n } });
+  const ghOntem = () => repo({ ['tsp/vigia-monitor_' + ontem + '.json']: { dia: ontem, cliques: 18, motivos: {}, grupos: {},
+    ips: { insiste: soBarrado(5), parou: soBarrado(4), solto: soBarrado(9),
+      antigo: { ...soBarrado(3), motivos: { cobertura: 1, 'bloqueado:cobertura': 3 }, uaCob: undefined, uaH: T.hashUa(UA) },
+      virada: { ...soBarrado(1), motivos: { cobertura: 1, 'bloqueado:cobertura': 1 }, uaH: T.hashUa(UA) } } } });
+  am = carregar(null, ghOntem()); T = am._teste;
+  T.liberados().set('solto', {});
+  await T.carregarReincidentes();
+  r = clicar(am, 'insiste', 'c1', '15');
+  confere('ontem so barrado: 1o clique de hoje barrado', r.bloquear && r.motivo === 'cobertura', r);
+  confere('ontem so barrado: outro aparelho no mesmo IP passa', !clicar(am, 'insiste', 'c1', '15', { ua: UB }).bloquear);
+  confere('ontem abaixo do limiar (4): passa', !clicar(am, 'parou', 'c1', '15').bloquear);
+  confere('ontem so barrado, mas liberado: passa', !clicar(am, 'solto', 'c1', '15').bloquear);
+  confere('arquivo antigo sem uaCob: cobertura + uaH continuam valendo', clicar(am, 'antigo', 'c1', '15').motivo === 'cobertura' && !clicar(am, 'antigo', 'c1', '15', { ua: UB }).bloquear);
+  confere('arquivo antigo que ganhou 1 bloqueio depois do deploy: segue barrado', clicar(am, 'virada', 'c1', '15').motivo === 'cobertura');
+  am = carregar(OBSERVACAO, ghOntem());
+  await am._teste.carregarReincidentes();
+  confere('ontem so barrado, em observacao: passa', !clicar(am, 'insiste', 'c1', '15').bloquear);
+
+  // Clique barrado por cobertura conta no aparelho, em uaCob (oferta e convite)
+  const ghUa = repo();
+  am = carregar(null, ghUa); T = am._teste;
+  for (const h of ['of', 'cv']) T.cobertos().add(h + '|' + T.hashUa(UA));
+  varios(am, 'of', 5, '15');
+  const pc = { ip: IP, ipHash: 'cv', ua: UA, metodo: 'GET', classe: 'humano', slug: 'geral' };
+  r = am.decidirConvite(pc);
+  am.observarConvite({ ...pc, bloqueado: r.bloquear, motivoBloqueio: r.motivo, duro: r.duro });
+  am.observarConvite({ ...pc, ipHash: 'cvraj', bloqueado: true, motivoBloqueio: 'convite_rajada', duro: false });
+  await am.flush();
+  const gi = ghUa.arq[ARQ_DIA].ips;
+  confere('barrado em oferta: conta em uaCob, sem uaH, cob nem cods', gi.of.uaCob[T.hashUa(UA)] === 5 && !gi.of.uaH && gi.of.motivos['bloqueado:cobertura'] === 5 && !gi.of.cob && !gi.of.cods, gi.of);
+  confere('barrado em convite: conta em uaCob, sem uaH, cob nem cods', gi.cv.uaCob[T.hashUa(UA)] === 1 && !gi.cv.uaH && gi.cv.motivos['bloqueado:cobertura'] === 1 && !gi.cv.cob && !gi.cv.cods, gi.cv);
+  confere('outro motivo de convite: nao grava aparelho', gi.cvraj && !gi.cvraj.uaH && !gi.cvraj.uaCob, gi.cvraj);
+  am = carregar(null, ghUa);
+  await am._teste.carregarReincidentes();
+  confere('reinicio no mesmo dia: 5 barrados voltam, 1 nao', clicar(am, 'of', 'c9', '15').motivo === 'cobertura' && !clicar(am, 'cv', 'c9', '15').bloquear);
+
+  // Dois aparelhos no mesmo IP: o bloqueio de A nao passa para B
+  for (const caso of ['A ja comeca o dia coberto', 'A atinge o limiar hoje']) {
+    const ghAB = repo();
+    am = carregar(null, ghAB); T = am._teste;
+    const A = T.hashUa(UA), B = T.hashUa(UB);
+    if (caso === 'A ja comeca o dia coberto') { T.cobertos().add('ab|' + A); varios(am, 'ab', 6, '15'); }
+    else varios(am, 'ab', 15, '15');
+    await am.flush();
+    confere(caso + ': uaCob no limiar', ghAB.arq[ARQ_DIA].ips.ab.uaCob[A] >= 5, ghAB.arq[ARQ_DIA].ips.ab);
+    confere(caso + ': uaCob fora do relatorio', (await doIp(am, 'ab')).uaCob === undefined);
+    varios(am, 'ab', 8, '15', { ua: UB });
+    await am.flush();
+    ghAB.arq[ARQ_DIA].ips.ab.uaH = B;              // pior caso: uaH acabou no outro aparelho
+    await T.carregarReincidentes();
+    confere(caso + ': apos recarga B passa e A segue barrado', !clicar(am, 'ab', 'c9', '15', { ua: UB }).bloquear && clicar(am, 'ab', 'c9', '15').motivo === 'cobertura', [...T.cobertos()]);
+    am = carregar(null, ghAB); T = am._teste;
+    await T.carregarReincidentes();
+    confere(caso + ': apos reinicio, so A coberto', T.cobertos().size === 1 && T.cobertos().has('ab|' + A), [...T.cobertos()]);
+  }
+  am = carregar(OBSERVACAO, repo());
+  varios(am, 'obs', 16, '15'); await am.flush();
+  confere('observacao: nao grava uaCob', !(await doIp(am, 'obs')).uaCob && !am._teste.cobertos().size);
+
   // (f) somarDia
   const e = (ofertas, ip) => ({ dia: 'x', motivos: {}, grupos: { 15: { cliques: 1, seriaBarrado: 0, ofertas } },
     ips: { h: { cliques: 1, seriaBarrado: 0, motivos: {}, grupos: {}, links: 1, ...ip } } });
@@ -149,6 +216,8 @@ const ARQ_DIA = 'tsp/vigia-monitor_' + hoje + '.json', ARQ_MAN = 'tsp/anti-monit
   confere('somarDia: maximo por grupo e uniao dos codigos', s.ips.h.cob[15] === 9 && s.ips.h.cob[16] === 8 && s.ips.h.cob[17] === 10 && s.ips.h.uaH === 'b' && s.ips.h.cods.join() === 'a-15,b-15,c-15' && s.grupos[15].ofertas === 5, s.ips.h);
   s = T.somarDia(e(), e(2, { cob: { 15: 8 }, cods: Array.from({ length: 200 }, (_, i) => i + '-15') }));
   confere('somarDia: arquivo antigo e teto de codigos', s.ips.h.cob[15] === 8 && s.ips.h.cods.length === T.TETO_CODS && s.grupos[15].ofertas === 2);
+  s = T.somarDia(e(1, { uaCob: { a: 2, b: 1 } }), e(1, { uaCob: { a: 3 } }));
+  confere('somarDia: uaCob soma por aparelho', s.ips.h.uaCob.a === 5 && s.ips.h.uaCob.b === 1, s.ips.h);
   s = T.somarDia(e(), e());
   confere('somarDia: sem os campos dos dois lados', !('cob' in s.ips.h) && !('cods' in s.ips.h) && s.ips.h.cliques === 2);
   const cheio = T.diaVazio('x');
@@ -164,10 +233,16 @@ const ARQ_DIA = 'tsp/vigia-monitor_' + hoje + '.json', ARQ_MAN = 'tsp/anti-monit
   const q = rel.suspeitos[0] || {};
   confere('suspeitos: lista quem cobre, sem o bloqueado', rel.suspeitos.length === 1 && q.ip === 'sus' && q.codigo === am.codigoDe('sus') && q.grupo === '15' && q.links === 10 && q.cliques === 10 && q.atingiuLimiar === false, rel.suspeitos);
   confere('suspeitos: ofertas do grupo e pct', q.ofertasDoGrupo === 20 && q.pct === 50, q);
+  const cvb = (motivoBloqueio, duro) => am.observarConvite({ ip: IP, ipHash: 'sus', ua: UA, slug: 'geral', bloqueado: true, motivoBloqueio, duro });
+  cvb('convite_rajada', false); cvb('convite_rajada', false); cvb('convite_repetido', true);
+  const qc = (await am.relatorio()).suspeitos;
+  confere('suspeitos: convite barrado nao tira da lista', q.convitesBarrados === 0 && qc.length === 1 && qc[0].ip === 'sus' && qc[0].links === 10 && qc[0].convitesBarrados === 3, qc);
   const rc = rel.resumo.cobertura;
   confere('resumo.cobertura', rc.modo === 'bloqueio' && rc.suspeitos === 1 && rc.atingiramLimiar === 0, rc);
   const est = am.estado();
   confere('estado: cobertura', est.cobertura.modo === 'bloqueio' && est.cobertura.limiar === 15 && est.cobertura.limiarSuspeito === 8 && est.cobertura.cobertos === 1 && est.bloqueadosManuais === 0, est.cobertura);
+  varios(am, 'sus', 6, '15', {}, 11);
+  confere('suspeitos: some depois de barrado em oferta', (await doIp(am, 'sus')).motivos['bloqueado:cobertura'] === 1 && !(await am.relatorio()).suspeitos.length);
   console.log('       custo medio de decidir (us):', est.custoDecisaoUs.media);
 
   console.log(falhas ? falhas + ' falha(s)' : 'tudo certo');
