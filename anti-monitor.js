@@ -84,6 +84,11 @@
 // mesmo IP nao herdar o bloqueio. (3) "suspeitos" so deixa de fora quem ja
 // foi barrado em oferta; bloqueio por repeticao ou rajada de convite nao tira da
 // lista e aparece em convitesBarrados.
+// (4) Bloqueio de convite por navegador: "aparelhos" na lista de bloqueio manual
+// = [{ ua, slug, obs, em }]. O robo que troca de IP a cada pedido e barrado pelo
+// user-agent inteiro (comparacao exata, 20+ caracteres) naquele link (slug '*' =
+// todos): motivo aparelho, sem saida por ?e=1. O IP nao fica marcado e os links
+// de oferta nao mudam. Navegador comum tambem cai: usar so com evidencia.
 
 const crypto = require('crypto');
 
@@ -458,9 +463,12 @@ async function carregarLiberados() {
   } catch (e) { console.error('[anti-monitor] liberados', e.message); }   // mantem os de memoria
 }
 
-// Lista de bloqueio manual: { atualizadoEm, bloqueados: [ { ip: IP ou CIDR, obs, em } ] }
+// Lista de bloqueio manual: { atualizadoEm, bloqueados: [ { ip: IP ou CIDR, obs, em } ],
+//   aparelhos: [ { ua: user-agent inteiro, slug ('*' = todos), obs, em } ] }
+const UA_MINIMO = 20;
 const ARQ_BLOQUEADOS = 'tsp/anti-monitor-bloqueados.json';
 let bloqueadosManuais = { v4: [], v6: [], n: 0 };
+let aparelhosBloqueados = new Set();   // 'slug|user-agent'
 
 async function carregarBloqueados() {
   if (!gh) return;
@@ -478,7 +486,14 @@ async function carregarBloqueados() {
       if (fx) (fx.v6 ? v6 : v4).push(fx);
     }
     const n = v4.length + v6.length;
+    const aparelhos = new Set();
+    for (const x of (Array.isArray(data.aparelhos) ? data.aparelhos : [])) {
+      if (!x || typeof x.ua !== 'string' || x.ua.length < UA_MINIMO || typeof x.slug !== 'string') continue;
+      const slug = x.slug.trim().toLowerCase();
+      if (slug) aparelhos.add(slug + '|' + x.ua);
+    }
     bloqueadosManuais = { v4: juntar(v4), v6: juntar(v6), n };
+    aparelhosBloqueados = aparelhos;
   } catch (e) { console.error('[anti-monitor] bloqueados', e.message); }   // mantem os de memoria
 }
 function semPrefixoV4(ipBruto) {
@@ -491,6 +506,12 @@ function naListaManual(ipBruto) {
   const v6 = ip.includes(':');
   const n = v6 ? v6Big(ip) : v4Int(ip);
   return n != null && contem(v6 ? bloqueadosManuais.v6 : bloqueadosManuais.v4, n);
+}
+
+// Navegador bloqueado neste link de convite (ou em todos, com '*')
+function aparelhoBloqueado(p) {
+  if (!aparelhosBloqueados.size || !p.ua) return false;
+  return aparelhosBloqueados.has(String(p.slug || '').toLowerCase() + '|' + p.ua) || aparelhosBloqueados.has('*|' + p.ua);
 }
 
 // Procura o codigo nos ultimos `dias` arquivos do dia (so IPs com motivo).
@@ -622,6 +643,8 @@ function decidirConvite(p) {
     if (p.classe !== 'humano') return { bloquear: false };
     if (liberados.has(p.ipHash)) return { bloquear: false };
     if (naListaManual(p.ip)) return { bloquear: true, motivo: 'lista_manual', duro: true };
+    // Antes das contas por IP: o robo usa IP de gente comum, que nao pode ficar marcado.
+    if (aparelhoBloqueado(p)) return { bloquear: true, motivo: 'aparelho', duro: true };
     if (reincidentes.has(p.ipHash)) return { bloquear: true, motivo: 'servidor_repetido', duro: true };
     if (reincidentesConvite.has(p.ipHash)) return { bloquear: true, motivo: 'convite_repetido', duro: true };
     const k = hojeRapido() + '|' + p.ipHash;
@@ -793,8 +816,8 @@ async function flush() {
   }
 }
 
-// Bloqueios do IP no dia: por repeticao/rajada de convite, e o resto (oferta).
-const MOTIVOS_SO_CONVITE = ['bloqueado:convite_repetido', 'bloqueado:convite_rajada'];
+// Bloqueios do IP no dia: so do convite (repeticao, rajada, aparelho), e o resto (oferta).
+const MOTIVOS_SO_CONVITE = ['bloqueado:convite_repetido', 'bloqueado:convite_rajada', 'bloqueado:aparelho'];
 function bloqueiosPorTipo(x) {
   const r = { oferta: 0, convite: 0 };
   for (const [k, n] of Object.entries(x.motivos || {})) {
@@ -848,6 +871,7 @@ function estado() {
     reincidentesConvite: reincidentesConvite.size,
     liberados: liberados.size,
     bloqueadosManuais: bloqueadosManuais.n,
+    aparelhosBloqueados: aparelhosBloqueados.size,
     cobertura: { modo: MODO_COBERTURA, limiar: LIMIAR_COBERTURA, limiarSuspeito: LIMIAR_SUSPEITO, cobertos: cobertos.size },
     suporteWhatsapp: String(process.env.ANTI_MONITOR_SUPORTE_WA || '').replace(/\D/g, '').length >= 10,
     custoDecisaoUs: { n: custoDecisao.n, media: custoDecisao.n ? Math.round(100 * custoDecisao.totalUs / custoDecisao.n) / 100 : 0,

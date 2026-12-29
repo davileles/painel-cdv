@@ -115,6 +115,43 @@ const ARQ_DIA = 'tsp/vigia-monitor_' + hoje + '.json', ARQ_MAN = 'tsp/anti-monit
   T.usarGh(repo({ [ARQ_MAN]: { bloqueados: [] } })); await T.carregarBloqueados();
   confere('manual: bloqueados [] esvazia', am.estado().bloqueadosManuais === 0);
 
+  // (d2) navegador bloqueado no convite (aparelhos)
+  const ROBO = 'Mozilla/5.0 (Teste) Navegador/100.0.0.0 Robo/1.0', PARECIDO = ROBO.replace('100.', '101.'), GERAL = 'Mozilla/5.0 (Teste) Outro/5.0';
+  const ghAp = repo({ [ARQ_MAN]: { bloqueados: [], aparelhos: [{ ua: ROBO, slug: 'Cafe' }, { ua: GERAL, slug: '*' },
+    { ua: PARECIDO }, { ua: PARECIDO, slug: ' ' }, { ua: 'curto', slug: 'cafe' }, { slug: 'cafe' }, {}, null] } });
+  am = carregar(null, ghAp); T = am._teste;
+  await T.carregarBloqueados();
+  confere('aparelho: itens invalidos ignorados', am.estado().aparelhosBloqueados === 2, am.estado().aparelhosBloqueados);
+  const pedir = (h, extra) => {                    // decide e registra, como no proxy
+    const p = { ip: IP, ipHash: h, ua: ROBO, metodo: 'GET', classe: 'humano', slug: 'cafe', ...extra };
+    const d = am.decidirConvite(p);
+    am.observarConvite({ ...p, bloqueado: d.bloquear, motivoBloqueio: d.motivo, duro: d.duro });
+    return d;
+  };
+  const rob = []; for (let i = 0; i < 20; i++) rob.push(pedir('ap' + (i % 2), { ip: '198.51.100.' + (i % 2) }));
+  confere('aparelho: barra em qualquer IP, sem saida', rob.every(d => d.bloquear && d.duro === true && d.motivo === 'aparelho'), rob[0]);
+  confere('aparelho: outro slug, versao diferente, ua curto e sem ua passam', !pedir('p1', { slug: 'geral' }).bloquear && !pedir('p2', { ua: PARECIDO }).bloquear &&
+    !pedir('p3', { ua: 'curto' }).bloquear && !pedir('p4', { ua: undefined }).bloquear);
+  confere("aparelho: '*' vale em todos os links", ['cafe', 'geral', 'outro'].every((slug, i) => pedir('t' + i, { ua: GERAL, slug }).motivo === 'aparelho'));
+  confere('aparelho: link de oferta nao muda', !am.decidir({ ip: IP, ipHash: 'of', metodo: 'GET', classe: 'humano', codigo: 'a-1', ua: ROBO }).bloquear);
+  T.liberados().set('ap-ok', {});
+  confere('aparelho: liberado passa', !pedir('ap-ok').bloquear);
+  confere('aparelho: mesmo IP com outro navegador passa', !pedir('ap0', { ua: UB }).bloquear);
+  await am.flush();
+  const iAp = ghAp.arq[ARQ_DIA].ips.ap0;
+  confere('aparelho: registro sem convite_duro', iAp.motivos['bloqueado:aparelho'] === 10 && !iAp.motivos.convite_duro && !iAp.uaCob, iAp);
+  am = carregar(null, ghAp); T = am._teste;
+  await T.carregarBloqueados(); await T.carregarReincidentes();
+  confere('aparelho: apos reinicio o IP nao fica marcado', !T.ehReincidente('ap0') && !T.ehReincidenteConvite('ap0') && !pedir('ap0', { ua: UB }).bloquear &&
+    !clicar(am, 'ap0', 'c1', '15').bloquear && pedir('ap0').motivo === 'aparelho');
+  varios(am, 'apsus', 9, '15'); pedir('apsus');
+  const sAp = (await am.relatorio()).suspeitos.find(z => z.ip === 'apsus');
+  confere('aparelho: conta como bloqueio de convite nos suspeitos', !!sAp && sAp.convitesBarrados === 1, sAp);
+  T.usarGh(repo()); await T.carregarBloqueados();
+  confere('aparelho: leitura vazia mantem a lista', am.estado().aparelhosBloqueados === 2);
+  T.usarGh(repo({ [ARQ_MAN]: { bloqueados: [] } })); await T.carregarBloqueados();
+  confere('aparelho: campo ausente esvazia', am.estado().aparelhosBloqueados === 0 && !pedir('ap0').bloquear);
+
   // (e) reinicio: a conta continua de onde parou
   const gh = repo();
   am = carregar(null, gh);

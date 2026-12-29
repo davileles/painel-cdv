@@ -899,6 +899,7 @@ app.post('/ir-stats/flush', async (req, res) => {
 // O clique NUNCA toca GitHub nem Baileys — tudo resolve em memoria. A contagem
 // real de membros vem de um worker de fundo; o ponteiro e os cliques sao
 // gravados por flush periodico, como o contador do /ir.
+const ggPausa          = require('./gg-pausa.js');   // pausa temporaria de um grupo no rodizio
 const GG_FILE          = 'tsp/grupos-links.json';
 const GG_BAILEYS       = process.env.BAILEYS_URL || 'https://baileys-server-production-ebfe.up.railway.app';
 const GG_SYNC_MS       = 4 * 60 * 1000;
@@ -1034,11 +1035,11 @@ async function ggConviteVivo(url) {
   }
 }
 
-// Grupo com convite valido e vaga. Grupo RESERVA (g.reserva) fica fora do
+// Grupo com convite valido, com vaga e sem pausa em curso. Grupo RESERVA (g.reserva) fica fora do
 // rodizio enquanto houver titular elegivel e entra sozinho quando nenhum
 // titular serve (cheio ou convite travado) — o lead nao espera alguem ver o aviso.
 function ggPodeReceber(g, lim) {
-  return g.ativo !== false && g.convite && g.conviteMorto !== true && ggOcupacao(g) < lim;
+  return g.ativo !== false && g.convite && g.conviteMorto !== true && ggOcupacao(g) < lim && !ggPausa.pausado(g);
 }
 function ggElegiveis(link) {
   const lim = ggLimite(link);
@@ -1356,81 +1357,57 @@ async function ggBuscarConvite(jid, tokenOperador, refresh) {
 
 // Revalida convites em lotes pequenos e tenta AUTO-RENOVAR o que estiver morto
 // antes de tirar o grupo de circulacao — na maioria das vezes o link so foi
-// redefinido no app e o Baileys consegue um novo na hora.
+// redefinido no app e o Baileys consegue um novo na hora. Fila, contraprova do
+// lote inteiro morto e propagacao entre links: gg-convites.js.
+const ggConvites    = require('./gg-convites.js');
+const GG_BOOT_MS    = Date.now();
+const GG_EXTRA_MS   = 2 * 60 * 1000;      // ciclo extra enquanto ha link com clique recente por conferir
+const GG_EXTRA_INICIO_MS = 30 * 1000;
+const ggConvitesAdiados = new Map();      // jid|convite -> ms da ultima tentativa sem resultado
+let ggValidacaoEmCurso = null;
+
+function ggOpcoesConvites() {
+  return { agora: Date.now(), boot: GG_BOOT_MS, ttl: GG_CONVITE_TTL_MS, adiados: ggConvitesAdiados };
+}
+
 async function ggValidarConvites(est, slugFiltro, opcoes) {
-  const forcar = !!(opcoes && opcoes.forcar);
-  const teto   = (opcoes && opcoes.max) || GG_VALIDA_POR_CICLO;
-  const agora  = Date.now();
-
-  const fila = [];
-  for (const [slug, link] of Object.entries(est.links)) {
-    if (slugFiltro && slug !== slugFiltro) continue;
-    if (link.ativo === false) continue;
-    for (const g of (link.grupos || [])) {
-      if (!g.convite || g.ativo === false) continue;
-      const ultimo = Date.parse(g.conviteChecadoEm || '') || 0;
-      if (!forcar && (agora - ultimo) < GG_CONVITE_TTL_MS) continue;
-      fila.push({ g, ultimo });
-    }
-  }
-  if (!fila.length) return { checados: 0, mortos: 0, renovados: 0, inconclusivos: 0 };
-
-  // Um mesmo grupo pode estar em varios slugs: checar o objeto duas vezes no
-  // mesmo ciclo gasta o teto a toa.
-  const vistos = new Set();
-  const lote = fila
-    .sort((a, b) => a.ultimo - b.ultimo)
-    .filter(it => { if (vistos.has(it.g)) return false; vistos.add(it.g); return true; })
-    .slice(0, teto);
-
-  const veredito = [];
-  for (let i = 0; i < lote.length; i++) {
-    if (i) await new Promise(r => setTimeout(r, GG_VALIDA_PAUSA_MS));
-    veredito.push([lote[i].g, await ggConviteVivo(lote[i].g.convite)]);
-  }
-
-  // Guarda anti-falso-positivo: um lote inteiro dando "morto" quase sempre
-  // significa que quem esta bloqueado somos nos, nao que todos os grupos
-  // morreram no mesmo intervalo. Nesse caso nao marca nada.
-  const conclusivos = veredito.filter(([, v]) => v !== null);
-  const mortos = conclusivos.filter(([, v]) => v === false);
-  if (conclusivos.length >= 3 && mortos.length === conclusivos.length) {
-    console.error('[gg] validacao ABORTADA: ' + conclusivos.length +
-      ' de ' + conclusivos.length + ' convites deram morto — provavel bloqueio do WhatsApp.');
-    return { checados: 0, mortos: 0, renovados: 0,
-             inconclusivos: veredito.length - conclusivos.length, abortado: true };
-  }
-
-  const agoraIso = new Date().toISOString();
-  let nMortos = 0, nRenov = 0, nInconcl = 0, nCheck = 0;
-  for (const [g, vivo] of veredito) {
-    if (vivo === null) { nInconcl++; continue; }        // duvida: nao mexe em nada
-    g.conviteChecadoEm = agoraIso;
-    nCheck++;
-    if (vivo === true) { g.conviteMorto = false; g.conviteErro = null; continue; }
-
-    let novo = null;
-    try { novo = await ggBuscarConvite(g.jid, null, true); }
-    catch (e) { g.conviteErro = e.message; }
-
-    if (novo && (await ggConviteVivo(novo)) === true) {
-      g.convite = novo; g.conviteMorto = false; g.conviteErro = null; nRenov++;
-      console.log('[gg] convite renovado automaticamente: ' + (g.nome || g.jid) + ' -> ' + novo);
-    } else {
-      g.conviteMorto = true;
-      g.conviteErro = g.conviteErro || 'convite nao resolve e a renovacao nao produziu um link valido';
-      nMortos++;
-      console.error('[gg] convite MORTO, grupo fora do rodizio: ' + (g.nome || g.jid));
-    }
-  }
-  if (nCheck) ggDirty = true;
-  return { checados: nCheck, mortos: nMortos, renovados: nRenov, inconclusivos: nInconcl };
+  const r = await ggConvites.validar(est.links, Object.assign(ggOpcoesConvites(), {
+    slugFiltro, forcar: !!(opcoes && opcoes.forcar), teto: (opcoes && opcoes.max) || GG_VALIDA_POR_CICLO,
+  }), {
+    vivo: ggConviteVivo,
+    buscar: jid => ggBuscarConvite(jid, null, true),
+    pausa: () => new Promise(ok => setTimeout(ok, GG_VALIDA_PAUSA_MS)),
+    avisar: t => console.log(t),
+    erro: t => console.error(t),
+  });
+  if (r.checados) ggDirty = true;
+  return r;
 }
 
+// Um ciclo por vez: o do timer desiste se outro estiver rodando; o pedido a mao
+// (/gg/validar) espera a vez.
 async function ggValidarConvitesJob(slugFiltro, opcoes) {
-  const est = await ggCarregar();
-  return ggValidarConvites(est, slugFiltro, opcoes);
+  while (ggValidacaoEmCurso) {
+    if (!(opcoes && opcoes.forcar)) return { checados: 0, mortos: 0, renovados: 0, inconclusivos: 0, pulado: true };
+    await ggValidacaoEmCurso.catch(() => {});
+  }
+  const p = ggCarregar().then(est => ggValidarConvites(est, slugFiltro, opcoes));
+  ggValidacaoEmCurso = p;
+  try { return await p; } finally { ggValidacaoEmCurso = null; }
 }
+
+// Depois de um reinicio, os links com clique recente sao conferidos logo.
+async function ggCicloExtra() {
+  const est = await ggCarregar();
+  if (ggConvites.temPendentes(est.links, ggOpcoesConvites())) await ggValidarConvitesJob();
+}
+const ggExtraInicio = setTimeout(() => {
+  const rodar = () => ggCicloExtra().catch(e => console.error('[gg convites extra]', e.message));
+  rodar();
+  const t = setInterval(rodar, GG_EXTRA_MS);
+  if (t.unref) t.unref();
+}, GG_EXTRA_INICIO_MS);
+if (ggExtraInicio.unref) ggExtraInicio.unref();
 
 const ggSyncTimer = setInterval(() => {
   ggSincronizar().catch(e => console.error('[gg sync]', e.message));
@@ -1888,6 +1865,8 @@ app.get('/gg/links', async (req, res) => {
         conviteMorto: g.conviteMorto === true,
         conviteChecadoEm: g.conviteChecadoEm || null,
         conviteErro: g.conviteErro || null,
+        pausadoAte: g.pausadoAte || null,
+        pausaMotivo: g.pausaMotivo || null,
       })),
     })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
     res.json({ ok: true, total: links.length, links, base: ggBase(), atualizadoEm: est.atualizadoEm || null });
@@ -1940,6 +1919,8 @@ app.post('/gg/links', async (req, res) => {
         conviteMorto: velho.conviteMorto === true,
         conviteChecadoEm: velho.conviteChecadoEm || null,
         conviteErro: velho.conviteErro || null,
+        pausadoAte: velho.pausadoAte || null,
+        pausaMotivo: velho.pausaMotivo || null,
       };
       if (!g.convite) {
         try { g.convite = await ggBuscarConvite(jid, req.headers['x-tsp-token']); g.erro = null; }
@@ -2002,6 +1983,28 @@ app.post('/gg/convite', async (req, res) => {
     g.convite = d.url; g.erro = null;
     await ggSalvar('chore: distribuidor — renova convite ' + slug);
     res.json({ ok: true, url: d.url });
+  } catch (e) { res.status(500).json({ ok: false, erro: e.message }); }
+});
+
+// Tira um grupo do rodizio por um tempo (o baileys-server pede quando ve entrada
+// em massa suspeita). minutos 0 libera na hora; a volta e sozinha no prazo. Nunca
+// pausa o ultimo grupo elegivel de um link: esses voltam em semPausa.
+app.post('/gg/pausar', async (req, res) => {
+  if (!opAutorizado(req, res)) return;
+  const b = req.body || {};
+  const jid = String(b.jid || '').trim();
+  if (!jid.endsWith('@g.us')) return res.status(400).json({ ok: false, erro: 'jid invalido' });
+  if (!ggPausa.minutosValidos(b.minutos)) {
+    return res.status(400).json({ ok: false, erro: 'minutos deve ser um inteiro de 0 a ' + ggPausa.MAX_MINUTOS });
+  }
+  const motivo = String(b.motivo || '').trim().slice(0, 200);
+  try {
+    const est = await ggCarregar();
+    const r = ggPausa.aplicarPausa(est.links, jid, b.minutos, motivo, ggElegiveis);
+    if (!r.achou) return res.status(404).json({ ok: false, erro: 'grupo nao esta ativo em nenhum link' });
+    ggDirty = true;                                // se a gravacao falhar, o flush tenta de novo
+    await ggSalvar('chore: distribuidor — ' + (b.minutos ? 'pausa' : 'libera') + ' grupo');
+    res.json({ ok: true, jid, pausadoAte: r.pausadoAte, pausado: r.pausado, semPausa: r.semPausa });
   } catch (e) { res.status(500).json({ ok: false, erro: e.message }); }
 });
 
@@ -2078,13 +2081,15 @@ app.get('/gg/vagas', async (req, res) => {
         .map(g => ({ nome: g.nome || g.jid, reserva: g.reserva === true, desde: g.conviteChecadoEm || null }));
       const semConvite = ativos.filter(g => !g.convite).length;
       const cheios = ativos.filter(g => g.convite && g.conviteMorto !== true && ggOcupacao(g) >= lim).length;
+      const pausados = ativos.filter(g => ggPausa.pausado(g)).map(g => ({ nome: g.nome || null, ate: g.pausadoAte }));
       const fechada = link.ativo !== false && ativos.length > 0 && eleg.length === 0;
       const motivo = !fechada ? null
+        : pausados.length ? 'misto'
         : travados.length && !cheios ? 'convite'
         : cheios && !travados.length ? 'teto' : 'misto';
       const diaSP = new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
       const porta = { slug, ativo: link.ativo !== false, limite: lim, grupos: ativos.length, elegiveis: eleg.length, vagas,
-        fechada, motivo, travados, cheios, semConvite,
+        fechada, motivo, travados, cheios, semConvite, pausados,
         usandoReserva: ggUsandoReserva(link),
         reservasLivres: (link.grupos || []).filter(g => g.reserva === true && ggPodeReceber(g, lim)).length,
         fallback: link.fallback || null,

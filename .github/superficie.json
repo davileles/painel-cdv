@@ -91,6 +91,7 @@
         "app.post('/gg/flush'",
         "app.post('/gg/links'",
         "app.post('/gg/links/excluir'",
+        "app.post('/gg/pausar'",
         "app.post('/gg/sync'",
         "app.post('/ia/extrair-reserva'",
         "app.post('/ia/reclamacao'",
@@ -536,6 +537,23 @@
         "function numeros(",
         "function arrumar(",
         "function conferirUso("
+      ]
+    },
+    "gg-convites.js": {
+      "minLinhas": 80,
+      "obrigatorio": [
+        "function montarFila(",
+        "function temPendentes(",
+        "function aplicarResultado(",
+        "async function validar("
+      ]
+    },
+    "gg-pausa.js": {
+      "minLinhas": 30,
+      "obrigatorio": [
+        "function pausado(",
+        "function minutosValidos(",
+        "function aplicarPausa("
       ]
     },
     "seguranca-http.js": {
