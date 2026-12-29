@@ -1346,13 +1346,22 @@ async function ggSincronizar(slugFiltro) {
 }
 
 async function ggBuscarConvite(jid, tokenOperador, refresh) {
-  const r = await fetch(GG_BAILEYS + '/grupos/convite?' + (refresh ? 'refresh=1&' : '') +
-    'jid=' + encodeURIComponent(jid),
-    { headers: cabecalhosBaileys(GG_BAILEYS, tokenOperador ? { 'X-TSP-Token': tokenOperador } : {}),
-      signal: AbortSignal.timeout(20000) });
-  const d = await r.json();
-  if (!d.ok) throw new Error(d.erro || 'falha ao obter convite');
-  return d.url;
+  let status = 0;
+  try {
+    const r = await fetch(GG_BAILEYS + '/grupos/convite?' + (refresh ? 'refresh=1&' : '') +
+      'jid=' + encodeURIComponent(jid),
+      { headers: cabecalhosBaileys(GG_BAILEYS, tokenOperador ? { 'X-TSP-Token': tokenOperador } : {}),
+        signal: AbortSignal.timeout(20000) });
+    const d = await r.json().catch(() => null);
+    if (!d) throw new Error('baileys respondeu HTTP ' + r.status + ' sem JSON');   // status 0: servidor fora
+    status = r.status;
+    if (!d.ok) throw new Error(d.erro || 'falha ao obter convite');
+    return d.url;
+  } catch (e) {
+    const erro = new Error(e.message);
+    erro.temporario = ggConvites.erroTemporario(status, e.message);
+    throw erro;
+  }
 }
 
 // Revalida convites em lotes pequenos e tenta AUTO-RENOVAR o que estiver morto
@@ -1364,10 +1373,11 @@ const GG_BOOT_MS    = Date.now();
 const GG_EXTRA_MS   = 2 * 60 * 1000;      // ciclo extra enquanto ha link com clique recente por conferir
 const GG_EXTRA_INICIO_MS = 30 * 1000;
 const ggConvitesAdiados = new Map();      // jid|convite -> ms da ultima tentativa sem resultado
+const ggDescansoPagina = { ativo: false, ate: 0 };   // pagina do WhatsApp sem resposta conclusiva
 let ggValidacaoEmCurso = null;
 
 function ggOpcoesConvites() {
-  return { agora: Date.now(), boot: GG_BOOT_MS, ttl: GG_CONVITE_TTL_MS, adiados: ggConvitesAdiados };
+  return { agora: Date.now(), boot: GG_BOOT_MS, ttl: GG_CONVITE_TTL_MS, adiados: ggConvitesAdiados, descanso: ggDescansoPagina };
 }
 
 async function ggValidarConvites(est, slugFiltro, opcoes) {
@@ -1376,6 +1386,7 @@ async function ggValidarConvites(est, slugFiltro, opcoes) {
   }), {
     vivo: ggConviteVivo,
     buscar: jid => ggBuscarConvite(jid, null, true),
+    codigo: ggCodigoConvite,
     pausa: () => new Promise(ok => setTimeout(ok, GG_VALIDA_PAUSA_MS)),
     avisar: t => console.log(t),
     erro: t => console.error(t),
@@ -1983,6 +1994,28 @@ app.post('/gg/convite', async (req, res) => {
     g.convite = d.url; g.erro = null;
     await ggSalvar('chore: distribuidor — renova convite ' + slug);
     res.json({ ok: true, url: d.url });
+  } catch (e) { res.status(500).json({ ok: false, erro: e.message }); }
+});
+
+// Convite que acabou de ser redefinido: o baileys-server avisa na hora, sem esperar
+// a revisao periodica. Vale em todos os links do grupo. A url nunca vai para o log.
+app.post('/gg/convite-novo', async (req, res) => {
+  if (!opAutorizado(req, res)) return;
+  const b = req.body || {};
+  const jid = String(b.jid || '').trim();
+  const cod = ggCodigoConvite(b.url);
+  if (!jid.endsWith('@g.us')) return res.status(400).json({ ok: false, erro: 'jid invalido' });
+  if (!cod) return res.status(400).json({ ok: false, erro: 'url de convite invalida' });
+  const motivo = String(b.motivo || '').replace(/\S*chat\.whatsapp\.com\S*/gi, '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  try {
+    const est = await ggCarregar();
+    const links = ggConvites.adotarConvite(est.links, jid, 'https://chat.whatsapp.com/' + cod, new Date().toISOString());
+    if (!links.length) return res.status(404).json({ ok: false, erro: 'grupo nao esta em nenhum link' });
+    for (const k of ggConvitesAdiados.keys()) if (k.startsWith(jid + '|')) ggConvitesAdiados.delete(k);
+    ggDirty = true;                                // se a gravacao falhar, o flush tenta de novo
+    console.log('[gg] convite novo recebido: ' + jid + ' em ' + links.join(', ') + (motivo ? ' (' + motivo + ')' : ''));
+    await ggSalvar('chore: distribuidor — convite novo');
+    res.json({ ok: true, jid, links });
   } catch (e) { res.status(500).json({ ok: false, erro: e.message }); }
 });
 

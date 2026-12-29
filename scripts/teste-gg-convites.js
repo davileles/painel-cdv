@@ -1,6 +1,6 @@
 // Teste da revisao de convites do distribuidor (gg-convites.js).
 // Sem rede e sem GitHub: node scripts/teste-gg-convites.js
-const { montarFila, temPendentes, validar } = require('../gg-convites.js');
+const { montarFila, temPendentes, adotarConvite, erroTemporario, validar } = require('../gg-convites.js');
 
 let falhas = 0;
 function confere(nome, ok, extra) {
@@ -16,8 +16,9 @@ const ids = fila => fila.map(i => i.jid.split('@')[0]).join();
 // WhatsApp e baileys falsos: vivos = convites que abrem; novos = { id: convite atual }
 function mundo(vivos, novos) {
   const m = { buscas: [], consultas: [], logs: [], pausas: 0 };
-  m.vivo = async u => { m.consultas.push(u); return vivos instanceof Set ? vivos.has(u) : vivos; };
+  m.vivo = async u => { m.consultas.push(u); return typeof vivos === 'function' ? vivos(u) : vivos instanceof Set ? vivos.has(u) : vivos; };
   m.buscar = async jid => { const id = jid.split('@')[0]; m.buscas.push(id); if (!novos[id]) throw new Error('sem admin'); return novos[id]; };
+  m.codigo = u => (typeof u === 'string' && u ? u.split('?')[0] : null);
   m.pausa = async () => { m.pausas++; };
   m.avisar = m.erro = t => m.logs.push(t);
   return m;
@@ -61,7 +62,84 @@ const novosDe = l => Object.fromEntries(l.map(i => [i, 'novo-' + i]));
   confere('convite igual ao guardado nao serve de prova', r.abortado === true, r);
   links = { x: link([g('a'), g('b')], 1000) };
   r = await validar(links, op(), mundo(null, {}));
-  confere('inconclusivo: nao mexe em nada', r.inconclusivos === 2 && !links.x.grupos.some(z => z.conviteMorto !== undefined), r);
+  confere('pagina inconclusiva e baileys fora: nao mexe em nada', r.inconclusivos === 2 && !links.x.grupos.some(z => z.conviteMorto !== undefined), r);
+
+  // Pagina inconclusiva: vale o convite do baileys
+  const um = extra => ({ x: link([g('a', extra)], 1000), y: link([g('a', { convite: 'outro-a' })], null, { ativo: false }) });
+  const so = r1 => u => (u.startsWith('novo') ? r1 : null);
+  for (const [nome, v] of [['abre', true], ['tambem inconclusiva', null]]) {
+    links = um({ conviteMorto: true, conviteErro: 'x' });
+    r = await validar(links, op(), mundo(so(v), novosDe(['a'])));
+    confere('null, convite diferente, pagina dele ' + nome + ': adota em todos os links', r.renovados === 1 && ['x', 'y'].every(k => links[k].grupos[0].convite === 'novo-a' && links[k].grupos[0].conviteMorto === false && links[k].grupos[0].conviteErro === null), links);
+  }
+  links = um(); let oo = op();
+  r = await validar(links, oo, mundo(so(false), novosDe(['a'])));
+  confere('null, pagina do novo nega: nao adota, adia', links.x.grupos[0].convite === 'velho-a' && r.inconclusivos === 1 && oo.adiados.size === 1, r);
+  for (const morto of [true, undefined]) {
+    links = um({ conviteMorto: morto, conviteErro: morto ? 'x' : undefined }); oo = op();
+    r = await validar(links, oo, mundo(null, { a: 'velho-a?mode=1' }));
+    const z = links.x.grupos[0];
+    confere('null, convite igual (morto=' + morto + '): so marca a checagem', r.checados === 1 && z.convite === 'velho-a' && z.conviteMorto === morto && z.conviteErro === (morto ? 'x' : undefined) && Date.parse(z.conviteChecadoEm) >= AGORA && !oo.adiados.size, z);
+  }
+
+  // Pagina diz morto
+  links = um();
+  r = await validar(links, op(), mundo(u => (u.startsWith('velho') ? false : null), novosDe(['a'])));
+  confere('morto, novo com pagina inconclusiva: adota', r.renovados === 1 && links.x.grupos[0].convite === 'novo-a', r);
+  links = um();
+  r = await validar(links, op(), mundo(false, { a: 'velho-a' }));
+  confere('morto e convite igual: marca morto', r.mortos === 1 && links.x.grupos[0].conviteMorto === true, r);
+  links = um();
+  r = await validar(links, op(), mundo(false, novosDe(['a'])));
+  confere('morto e pagina do novo nega: marca morto', r.mortos === 1 && links.x.grupos[0].convite === 'velho-a', r);
+  for (const morto of [true, undefined]) {
+    links = um({ conviteMorto: morto }); m = mundo(false, {}); oo = op();
+    m.buscar = async () => { throw Object.assign(new Error('fora'), { temporario: true }); };
+    r = await validar(links, oo, m);
+    confere('morto com baileys fora do ar (morto=' + morto + '): adia sem mudar', r.inconclusivos === 1 && links.x.grupos[0].conviteMorto === morto && oo.adiados.size === 1, r);
+  }
+  confere('erroTemporario: rede e servidor sim, permissao nao', erroTemporario(0, 'fetch failed') && erroTemporario(503, '') && erroTemporario(500, 'Connection Closed') && erroTemporario(500, 'rate-overlimit') &&
+    !erroTemporario(503, 'nenhuma conta admin') && !erroTemporario(403, 'not-authorized') && !erroTemporario(404, 'grupo nao encontrado'));
+
+  // Contraprova com a pagina do novo inconclusiva ou negada
+  links = { x: link(cinco().map(i => g(i)), 1000) };
+  r = await validar(links, op(), mundo(u => (u.startsWith('velho') ? false : null), novosDe(cinco())));
+  confere('contraprova: novo com pagina inconclusiva vale', !r.abortado && r.renovados === 5, r);
+  links = { x: link(cinco().map(i => g(i)), 1000) };
+  r = await validar(links, op(), mundo(false, novosDe(cinco())));
+  confere('contraprova: novo negado nao vale', r.abortado && !r.renovados && links.x.grupos.every(z => z.conviteMorto === undefined), r);
+  links = { x: link(cinco().map(i => g(i)), 1000) };
+  r = await validar(links, op(), mundo(u => (u === 'velho-e' ? null : false), { ...Object.fromEntries(cinco().map(i => [i, 'velho-' + i])), e: 'velho-e' }));
+  confere('lote abortado: o inconclusivo ainda e resolvido pelo baileys', r.abortado && r.checados === 1 && r.inconclusivos === 4, r);
+
+  // Descanso da pagina
+  const descanso = { ativo: false, ate: 0 };
+  links = { x: link(sete.map(i => g(i)), 1000) };
+  m = mundo(null, novosDe(sete));
+  r = await validar(links, op({ descanso }), m);
+  confere('3 inconclusivas seguidas: para de abrir a pagina e resolve pelo baileys', m.consultas.length === 3 && r.renovados === 5 && descanso.ativo && descanso.ate > Date.now() + 14 * 60000, m.consultas);
+  const m2 = mundo(true, novosDe(sete));
+  r = await validar(links, op({ descanso }), m2);
+  confere('ciclo seguinte no descanso: so baileys', m2.consultas.length === 0 && r.renovados === 2 && !m2.logs.some(t => /pagina/.test(t)), m2);
+  descanso.ate = Date.now() - 1;
+  links = { x: link(sete.map(i => g(i)), 1000) };
+  const m3 = mundo(null, novosDe(sete));
+  await validar(links, op({ descanso }), m3);
+  confere('fim do descanso e pagina ainda fora: descansa de novo sem repetir o log', m3.consultas.length === 3 && descanso.ate > Date.now() && !m3.logs.some(t => /pagina/.test(t)), m3.logs);
+  descanso.ate = Date.now() - 1;
+  links = { x: link(sete.map(i => g(i)), 1000) };
+  const m4 = mundo(true, {});
+  await validar(links, op({ descanso }), m4);
+  confere('pagina voltou: sai do descanso, um log na entrada e um na saida', !descanso.ativo && !descanso.ate && [m, m4].every(k => k.logs.filter(t => /pagina/.test(t)).length === 1), m4.logs);
+
+  // Convite novo entregue pelo baileys-server
+  links = um();
+  confere('adotarConvite: todos os links do grupo, inclusive inativo', adotarConvite(links, 'a@g.us', 'novo-a', iso(AGORA)).join() === 'x,y' && ['x', 'y'].every(k => links[k].grupos[0].convite === 'novo-a' && links[k].grupos[0].conviteMorto === false));
+  confere('adotarConvite: grupo fora dos links', adotarConvite(links, 'zz@g.us', 'novo', iso(AGORA)).length === 0);
+  links = um(); m = mundo(null, { a: 'meio-a' });
+  m.buscar = async () => { adotarConvite(links, 'a@g.us', 'novissimo-a', iso(AGORA)); return 'meio-a'; };
+  await validar(links, op(), m);
+  confere('convite trocado durante o ciclo: a leitura velha nao sobrescreve', links.x.grupos[0].convite === 'novissimo-a', links.x);
 
   // Mesmo grupo em varios links
   const varios = () => ({ x: link([g('a')], 1000), y: link([g('a', { conviteMorto: true })], null, { ativo: false }), z: link([g('a', { convite: 'outro-a', ativo: false })], null) });

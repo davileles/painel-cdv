@@ -88,6 +88,7 @@
         "app.post('/concierge/viagens'",
         "app.post('/consultoria/enviar'",
         "app.post('/gg/convite'",
+        "app.post('/gg/convite-novo'",
         "app.post('/gg/flush'",
         "app.post('/gg/links'",
         "app.post('/gg/links/excluir'",
@@ -544,7 +545,9 @@
       "obrigatorio": [
         "function montarFila(",
         "function temPendentes(",
+        "function adotarConvite(",
         "function aplicarResultado(",
+        "function erroTemporario(",
         "async function validar("
       ]
     },
