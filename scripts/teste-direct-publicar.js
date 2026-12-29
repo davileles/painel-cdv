@@ -65,8 +65,8 @@ test('marcas: só muda quando algo mudou; publicado vira Postado', () => {
   assert.ok(!('erro' in comMarcas(e, { ordem: ordem(x, 'na-fila'), erro: '' }).publicar));
 });
 
-function monta(feed) {
-  const ordens = new Map(), pedidos = [], commits = [], rotas = {}; let fora = 0, sha = 1; const shas = {}, corpos = [], falhaDelete = {};
+function monta(feed, { agora } = {}) {
+  const ordens = new Map(), testes = [], bot = { antigo: false }, pedidos = [], commits = [], rotas = {}; let fora = 0, sha = 1; const shas = {}, corpos = [], falhaDelete = {};
   const L = { invalidar() {}, lerColecao: async () => Object.entries(feed).map(([id, data]) => ({ id, data })), lerDoc: async (_, id) => (feed[id] ? { data: feed[id], sha: (shas[id] ||= sha++) } : null),
     gravarDoc: async (_, id, data, s) => { if (s !== shas[id]) return { ok: false, status: 409 }; commits.push(id); feed[id] = clone(data); shas[id] = sha++; return { ok: true }; } };
   const fetch = async (url, o) => {
@@ -74,16 +74,17 @@ function monta(feed) {
     const rota = url.replace('http://bot.teste/api/', ''), b = o.body && JSON.parse(o.body); pedidos.push(`${o.method} ${rota}${b ? ' ' + b.ref : ''}`); if (b) corpos.push(b);
     const sai = (c, status = 200) => ({ ok: status < 400, status, json: async () => clone(c) });
     assert.equal(o.headers['x-direct-conta'], 'davi');
-    if (o.method === 'GET') return sai({ modo: 'ensaio', permissao: { ok: true }, publicacoes: [...ordens.values()] });
+    if (o.method === 'GET') return sai({ modo: 'ensaio', permissao: { ok: true }, publicacoes: [...ordens.values()], ...(bot.antigo ? {} : { testes }) });
     if (o.method === 'DELETE') { const st = falhaDelete[rota.split('/')[2]]; if (st) return sai({ erro: 'não deu' }, st); const x = ordens.get(rota.split('/')[2]); x.situacao = 'cancelada'; return sai(x); }
     if (b.arquivos[0].nome === 'recusa.mp4') return sai({ erro: 'Motivo do bot.' }, 400);
     if (b.arquivos[0].nome === 'cai.mp4') return sai({ erro: 'x' }, 500);
     if (/recusa/.test(b.legenda)) return sai({ erro: 'Motivo do bot.' }, 400);
-    ordens.set(b.ref, { ref: b.ref, hash: b.hash, situacao: 'aguardando', faltam: b.arquivos.map((a) => a.nome), erro: null, criada_em: 0 }); return sai(ordens.get(b.ref));
+    if (bot.antigo && /\.[ABC][12]$/.test(b.ref)) return sai({ erro: 'ref inválida: o teste usa a do post com .A, .B ou .C no fim.' }, 400);
+    ordens.set(b.ref, { ref: b.ref, hash: b.hash, situacao: b.rodada === 2 ? 'reserva' : 'aguardando', faltam: b.arquivos.map((a) => a.nome), erro: null, criada_em: 0 }); return sai(ordens.get(b.ref));
   };
   const app = { post: (c, f) => { rotas[c] = f; }, get: (c, f) => { rotas[c] = f; } };
-  const { sincronizarPublicacoes } = registrar(app, { fetch, lojas: { cdv: L }, opAutorizado: () => true });
-  return { feed, ordens, pedidos, commits, corpos, falhaDelete, L, rotas, rodada: sincronizarPublicacoes, cai: (v) => { fora = v; } };
+  const { sincronizarPublicacoes } = registrar(app, { fetch, lojas: { cdv: L }, opAutorizado: () => true, agora });
+  return { feed, ordens, testes, bot, pedidos, commits, corpos, falhaDelete, L, rotas, rodada: sincronizarPublicacoes, cai: (v) => { fora = v; } };
 }
 
 test('rodada: envia uma vez, acompanha, marca Postado e não insiste', async () => {
@@ -212,4 +213,96 @@ test('teste: a gravação parte do post fresco e casa a versão pelo id', async 
   await x.rodada(); assert.equal(x.feed[ID].titulo, 'editado agora'); for (const l of LETRAS) assert.equal(daVersao(x, l).hash, x.corpos.find((b) => b.ref === `${ID}.${l}`).hash);
   const y = monta({ [ID]: deTeste() }); y.L.lerDoc = async () => ({ data: post(), sha: 1 }); await y.rodada(); assert.equal(y.commits.length, 0); // deixou de ser teste no meio
   assert.equal(comMarcasTeste(x.feed[ID], { versoes: {}, erro: '' }), null);
+});
+
+// ── Duas rodadas ──
+test('o formato de uma rodada continua igual: hashes calculados com o código anterior à rodada 2', () => {
+  const x = deTeste(), y = deTeste({ primeiroComentario: '#a' }, { intervaloMin: 20 }, { ia: true }), v = (p, l) => hashDe(definicaoVersao('davi', ID, p, l));
+  assert.deepEqual([hashDoTeste('davi', ID, x), v(x, 'A'), v(x, 'C')], ['548c266790da881adb0ab0db5f5d3cef', '79abc500ae529882962c4025a2256619', '25e59e11465c4549ec5bdfc0065879ed']);
+  assert.deepEqual([hashDoTeste('davi', ID, y), v(y, 'B')], ['c92966a8cc4e8154aac0a57baf3b733c', '9b5494bbea2384d4de8894be21a0c713']);
+  assert.deepEqual(Object.keys(definicaoVersao('davi', ID, x, 'A')), ['conta', 'ref', 'quando', 'tipo', 'legenda', 'comentario', 'arquivos', 'capa', 'ia', 'teste']);
+});
+
+const FUNDOS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'], INICIO = Date.parse('2027-01-11T12:00:00-03:00'), HORA = 3600 * 1000;
+const fundo = (id) => ({ id, fundo: `Fundo ${id}`, video: { nome: `video-${id}.mp4`, sha256: String(FUNDOS.indexOf(id) + 1).repeat(32) + 'e'.repeat(32), bytes: 1000 }, capa: versoes().find((v) => v.id === id[0]).capa });
+const porTitulo = (l) => Object.fromEntries(l.map((t) => [t, [fundo(`${t}1`), fundo(`${t}2`)]]));
+const duas = (o = {}, { t = {}, r1 = {}, r2 = {}, titulos = LETRAS } = {}) => ({ ...deTeste(), ...o, publicar: { via: 'bot', tipo: 'reels', teste: { estrategia: 'MANUAL', rodadas: [{ variavel: 'titulo', publicarEm: '2027-01-11T12:00:00-03:00', versoes: versoes().slice(0, titulos.length), ...r1 }, { variavel: 'fundo', aposHoras: 5, versoesPorVencedora: porTitulo(titulos), ...r2 }], ...t } } });
+const r1De = (x) => x.feed[ID].publicar.teste.rodadas[0], da = (x, v) => (v.length === 1 ? r1De(x).versoes : x.feed[ID].publicar.teste.rodadas[1].versoesPorVencedora[v[0]]).find((y) => y.id === v);
+const refs = (l) => l.map((v) => `PUT publicacoes ${ID}.${v}`), apaga = (l) => l.map((v) => `DELETE publicacoes/davi/${ID}.${v}`), dec = (o) => ({ post: ID, vencedora: 'B', h: 5, motivo: 'B com 300 views.', views: { A: 100, B: 300 }, decidida_em: INICIO + 5.4 * HORA, ...o });
+const relogio = (ms) => { const f = () => f.em; f.em = ms; return f; };
+const decide = (x, l) => { for (const v of LETRAS) saiu(x, v); for (const v of FUNDOS) poe(x, v, { situacao: v[0] === l ? 'na-fila' : 'descartada' }); x.testes.push(dec({ vencedora: l })); };
+
+test('rodadas: validação', () => {
+  const v = (c, o = {}) => validarTeste('davi', ID, duas(o, c)), por = (f) => { const p = porTitulo(LETRAS); f(p); return { r2: { versoesPorVencedora: p } }; };
+  assert.equal(v(), ''); assert.equal(v({ titulos: ['A', 'B'] }), ''); assert.equal(v({ t: { intervaloMin: 180 } }), ''); assert.equal(v({ r1: { publicarEm: '2027-01-06T12:00:00-03:00' } }), ''); assert.equal(v({ r1: { publicarEm: '2027-01-12T18:29:00-03:00' } }), '');
+  assert.equal(v(por((p) => { p.A[0].capa = { nome: 'outra.jpg', sha256: sha(9), bytes: 3 }; })), '');
+  for (const [c, re] of [[{ t: { versoes: versoes() } }, /não soltos/], [{ t: { publicarEm: '2027-01-11T12:00:00-03:00' } }, /não soltos/], [{ t: { rodadas: [] } }, /2 rodadas/], [{ t: { rodadas: 'x' } }, /2 rodadas/], [{ t: { rodadas: [null, null] } }, /2 rodadas/], [{ t: { estrategia: 'X' } }, /MANUAL/],
+    [{ r1: { variavel: 'fundo' } }, /rodada 1 precisa ser titulo/], [{ r2: { variavel: 'x' } }, /rodada 2 precisa ser fundo/], [{ r1: { versoes: versoes().slice(0, 1) } }, /2 ou 3/], [{ r1: { versoes: versoes().reverse() } }, /nessa ordem/], [{ r1: { versoes: null } }, /2 ou 3/],
+    [{ r1: { versoes: versoes().slice(0, 2) } }, /nem a mais nem a menos: A, B/], [por((p) => { delete p.C; }), /nem a menos/], [{ r2: { versoesPorVencedora: null } }, /nem a menos/], [por((p) => { p.B.pop(); }), /título B/], [por((p) => { p.B.reverse(); }), /título B/], [por((p) => { p.B.push(p.B[0]); }), /exatamente 2/],
+    [por((p) => { p.A[1].fundo = ' '; }), /Versão A2: falta o fundo/], [por((p) => { p.C[0].video = null; }), /Versão C1: falta o vídeo/], [por((p) => { delete p.C[0].capa; }), /Versão C1: falta a capa/], [por((p) => { p.A[0].video.sha256 = 'x'; }), /Versão A1: .*sha256/],
+    [por((p) => { p.A[0].video = { ...versoes()[1].video, nome: 'novo.mp4' }; }), /mesmo vídeo/], [por((p) => { p.A[0].video = { ...p.A[0].video, nome: 'video-B.mp4' }; }), /mesmo nome: video-B/], [por((p) => { p.A[0].capa = { ...p.A[0].capa, bytes: 7 }; }), /mesmo nome: capa-A/],
+    ...[3, 7, 5.5, '5', undefined].map((aposHoras) => [{ r2: { aposHoras } }, /aposHoras/]), [{ t: { intervaloMin: 4 } }, /intervaloMin/], [{ r1: { publicarEm: '2027-01-11T12:00:00Z' } }, /publicarEm/],
+    ...['2027-01-05T12:00:00-03:00', '2027-01-12T19:00:00-03:00', '2027-01-13T01:00:00-03:00'].map((publicarEm) => [{ r1: { publicarEm } }, /1 a 7 dias/])]) assert.match(v(c), re);
+  assert.match(v({ r1: { publicarEm: '2027-01-12T18:00:00-03:00' } }, { horario: '02:59' }), /pode passar da hora do post/); assert.equal(v({ r1: { publicarEm: '2027-01-12T18:00:00-03:00' } }, { horario: '03:01' }), '');
+  assert.match(v({}, { legenda: '[x]' }), /colchetes/);
+});
+
+test('rodadas: hora marcada da rodada 2', () => {
+  const r2 = (publicarEm, o = {}) => ({ r2: { aposHoras: 4, publicarEm, ...o } }), v = (c, o = {}) => validarTeste('davi', ID, duas(o, c)), as1730 = '2027-01-11T17:30:00-03:00';
+  assert.equal(v(r2(as1730)), ''); assert.equal(v(r2('2027-01-11T16:00:00-03:00')), ''); assert.equal(v(r2(null)), ''); assert.equal(v(r2('2027-01-11T23:55:00-03:00')), '');
+  for (const x of ['2027-01-11T17:30:00Z', '2027-01-11T17:30-03:00', '17:30', '', 5]) assert.match(v(r2(x)), /rodada 2 inválido/);
+  for (const x of ['2027-01-12T10:00:00-03:00', '2027-01-10T17:30:00-03:00']) assert.match(v(r2(x)), /mesmo dia/);
+  for (const x of ['2027-01-11T15:59:00-03:00', '2027-01-11T11:00:00-03:00']) assert.match(v(r2(x)), /pelo menos 4 horas/); assert.match(v(r2(as1730, { aposHoras: 6 })), /pelo menos 6 horas/);
+  const r1 = { publicarEm: '2027-01-12T10:00:00-03:00' }; assert.match(v({ r1, ...r2('2027-01-12T23:55:00-03:00') }), /1 a 7 dias/); // a segunda versão passaria da meia-noite
+  assert.equal(v({ r1, ...r2('2027-01-12T23:30:00-03:00') }, { horario: '00:01' }), '');
+  const quando = (c) => ['A', 'A1', 'A2', 'C2'].map((l) => definicaoVersao('davi', ID, duas({}, c), l).quando), em = Date.parse(as1730);
+  assert.deepEqual(quando(r2(as1730)), [INICIO, em, em + 600000, em + 600000]); assert.deepEqual(quando(), [INICIO, INICIO + 5 * HORA, INICIO + 5 * HORA + 600000, INICIO + 5 * HORA + 600000]); // sem o campo: como antes
+  const h = (c) => hashDoTeste('davi', ID, duas({}, c)); assert.notEqual(h(r2(as1730)), h(r2('2027-01-11T17:40:00-03:00'))); assert.notEqual(h(r2(as1730)), h(r2(undefined))); assert.equal(h(r2(undefined)), h({ r2: { aposHoras: 4 } }));
+});
+
+test('rodadas: hash muda com a definição e não com as marcas', () => {
+  const h = (p) => hashDoTeste('davi', ID, p), x = h(duas()), m = duas(); m.publicar.teste.vencedora = 'A1'; m.publicar.teste.rodadas[0].decisao = {}; m.publicar.teste.rodadas[0].vencedora = 'A'; m.publicar.teste.rodadas[1].versoesPorVencedora.A[0].situacao = 'reserva'; assert.equal(h(m), x);
+  const p = porTitulo(LETRAS); p.C[1].fundo = 'outro'; for (const c of [{ r2: { versoesPorVencedora: p } }, { r2: { aposHoras: 6 } }, { r2: { variavel: 'x' } }, { titulos: ['A', 'B'] }, { t: { versoes: [] } }]) assert.notEqual(h(duas({}, c)), x);
+});
+
+test('rodadas: manda as nove de uma vez, com a hora prevista e a do post, e resume o conjunto', async () => {
+  const x = monta({ [ID]: duas() }, { agora: relogio(INICIO - 24 * HORA) }); await x.rodada(); assert.deepEqual(x.pedidos, [GET, ...refs([...LETRAS, ...FUNDOS])]);
+  const [a, , , , a2] = x.corpos; assert.deepEqual([a.rodadas, 'rodada' in a, 'postEm' in a, a.quando], [2, false, false, INICIO]);
+  assert.deepEqual([a2.ref, a2.teste, a2.rodada, a2.aposHoras, a2.intervaloMin, a2.postEm, a2.quando, 'rodadas' in a2, a2.capa.nome], [`${ID}.A2`, true, 2, 5, 10, Date.parse('2027-01-13T12:00:00-03:00'), INICIO + 5 * HORA + 10 * 60000, false, 'capa-A.jpg']);
+  assert.equal(da(x, 'C2').situacao, 'reserva'); assert.equal(x.feed[ID].publicar.situacao, 'aguardando'); const n = x.commits.length; await x.rodada(); assert.equal(x.commits.length, n); assert.equal(x.pedidos.length, 11);
+  for (const v of LETRAS) saiu(x, v); for (const v of FUNDOS.slice(1)) poe(x, v, {}); await x.rodada(); let p = x.feed[ID].publicar; assert.deepEqual([p.situacao, p.faltam], ['em-teste', ['video-A1.mp4']]);
+  Object.assign(p.teste, { vencedora: 'A', liberadaEm: 'x' }); decide(x, 'B'); poe(x, 'B1', { situacao: 'aguardando', faltam: ['video-B1.mp4'] }); await x.rodada(); p = x.feed[ID].publicar;
+  assert.deepEqual([r1De(x).vencedora, r1De(x).decisao], ['B', { em: '2027-01-11T17:24:00-03:00', h: 5, motivo: 'B com 300 views.', views: { A: 100, B: 300 } }]); assert.deepEqual([p.situacao, p.teste.vencedora, p.teste.liberadaEm, da(x, 'A1').situacao, 'faltam' in da(x, 'A1'), da(x, 'A1').fundo], ['aguardando', 'A', 'x', 'descartada', false, 'Fundo A1']);
+  for (const v of ['B1', 'B2']) saiu(x, v); await x.rodada(); p = x.feed[ID].publicar; assert.deepEqual([p.situacao, 'erro' in p, 'faltam' in p, x.feed[ID].status, 'postadoEm' in x.feed[ID]], ['em-teste', false, false, 'Agendado', false]);
+  const m = x.commits.length, q = x.pedidos.length; await x.rodada(); assert.equal(x.commits.length, m); assert.equal(x.pedidos.length, q + 1);
+});
+
+test('rodadas: descartada não é reenviada nem cancelada; a escolhida aceita correção', async () => {
+  const em = relogio(INICIO - HORA), x = monta({ [ID]: duas() }, { agora: em }); await x.rodada(); decide(x, 'A'); em.em = INICIO + 5.5 * HORA; x.feed[ID] = { ...x.feed[ID], legenda: 'Corrigida' }; x.pedidos.length = 0; await x.rodada(); assert.deepEqual(x.pedidos, [GET, ...refs(['A1', 'A2'])]);
+  poe(x, 'C', { situacao: 'falhou', erro: 'a Meta recusou' }); x.feed[ID] = { ...x.feed[ID], legenda: 'Outra' }; x.pedidos.length = 0; await x.rodada(); assert.deepEqual(x.pedidos, [GET, ...refs(['A1', 'A2'])]); assert.equal(da(x, 'C').erro, 'a Meta recusou'); // perdeu a hora: não insiste nem segura a rodada 2
+  for (const v of ['A1', 'A2']) saiu(x, v); x.feed[ID] = { ...x.feed[ID], status: 'Pronto' }; x.pedidos.length = 0; await x.rodada(); assert.deepEqual(x.pedidos, [GET, `DELETE publicacoes/davi/${ID}.C`]);
+  const y = monta({ [ID]: duas() }, { agora: relogio(INICIO) }); await y.rodada(); for (const v of LETRAS) poe(y, v, { situacao: 'falhou', erro: 'e' }); for (const v of FUNDOS) poe(y, v, { situacao: 'descartada' }); y.testes.push(dec({ vencedora: null, h: null, motivo: 'A rodada 2 não saiu.', views: {} })); await y.rodada();
+  assert.deepEqual([y.feed[ID].publicar.situacao, y.feed[ID].publicar.erro, 'vencedora' in r1De(y), r1De(y).decisao.h], ['falhou', 'Versão A: e Versão B: e Versão C: e', false, null]); const n = y.commits.length; await y.rodada(); assert.equal(y.commits.length, n);
+});
+
+test('rodadas: a rodada 2 espera a rodada 1 ser aceita, e recusa dela derruba a reserva antiga', async () => {
+  const p = duas(); p.publicar.teste.rodadas[0].versoes[1].video.nome = 'recusa.mp4'; const x = monta({ [ID]: p }, { agora: relogio(INICIO - HORA) }); await x.rodada(); assert.deepEqual(x.pedidos, [GET, ...refs(LETRAS)]); assert.equal(x.feed[ID].publicar.erro, 'Versão B: Motivo do bot.');
+  const q = duas(); q.publicar.teste.rodadas[0].versoes[2].video.nome = 'cai.mp4'; const y = monta({ [ID]: q }, { agora: relogio(INICIO - HORA) }); await y.rodada(); assert.deepEqual(y.pedidos, [GET, ...refs(LETRAS)]); assert.ok(!('erro' in y.feed[ID].publicar));
+  const z = monta({ [ID]: duas() }, { agora: relogio(INICIO - HORA) }); await z.rodada(); z.pedidos.length = 0; z.feed[ID] = { ...z.feed[ID], legenda: 'recusa' }; await z.rodada(); assert.ok([...z.ordens.values()].every((o) => o.situacao === 'cancelada'));
+  z.feed[ID] = { ...z.feed[ID], legenda: 'Certa' }; await z.rodada(); assert.deepEqual([z.ordens.get(`${ID}.A`).situacao, da(z, 'C2').situacao, 'erro' in z.feed[ID].publicar], ['aguardando', 'reserva', false]);
+});
+
+test('rodadas: versão que saiu do post, troca de formato, post sumido, ilegível ou fora de Agendado', async () => {
+  const novo = async () => { const x = monta({ [ID]: duas() }, { agora: relogio(INICIO - HORA) }); await x.rodada(); x.pedidos.length = 0; return x; }, TODAS = [...LETRAS, ...FUNDOS];
+  const a = await novo(); a.feed[ID] = duas({}, { titulos: ['A', 'B'] }); await a.rodada(); assert.deepEqual(a.pedidos, [GET, ...apaga(['C', 'C1', 'C2'])]); a.pedidos.length = 0; await a.rodada(); assert.deepEqual(a.pedidos, [GET]);
+  const b = await novo(); b.feed[ID] = deTeste(); await b.rodada(); assert.deepEqual(b.pedidos, [GET, ...apaga(FUNDOS), ...refs(LETRAS)]);
+  const c = await novo(); delete c.feed[ID]; c.feed['2027-01-20'] = post(); await c.rodada(); assert.deepEqual(c.pedidos, [GET, ...apaga(TODAS), 'PUT publicacoes 2027-01-20']);
+  const d = await novo(); d.feed[ID] = { _erro: 'x' }; d.feed['2027-01-20'] = post(); await d.rodada(); assert.deepEqual(d.pedidos, [GET, 'PUT publicacoes 2027-01-20']);
+  for (const o of [{ status: 'Pronto' }, { status: 'Postado' }, { legenda: '[x]' }]) { const e = await novo(); e.feed[ID] = { ...e.feed[ID], ...o }; await e.rodada(); assert.deepEqual(e.pedidos, [GET, ...apaga(TODAS)]); }
+  const f = await novo(); f.feed[ID].publicar.teste.rodadas = 'quebrado'; await f.rodada(); assert.deepEqual(f.pedidos, [GET, ...apaga(TODAS)]); assert.match(f.feed[ID].publicar.erro, /2 rodadas/);
+});
+
+test('rodadas: bot antigo recusa a rodada 2, o post mostra o erro e o bot novo resolve sozinho', async () => {
+  const x = monta({ [ID]: duas() }, { agora: relogio(INICIO - HORA) }); x.bot.antigo = true; await x.rodada(); assert.equal(da(x, 'A').situacao, 'aguardando'); assert.match(da(x, 'A1').erro, /ref inválida/); assert.match(x.feed[ID].publicar.erro, /Versão A1: ref inválida/); assert.equal(x.ordens.size, 3);
+  const n = x.commits.length; await x.rodada(); assert.equal(x.commits.length, n); x.bot.antigo = false; await x.rodada(); assert.equal(x.ordens.size, 9); assert.ok(!('erro' in x.feed[ID].publicar) && !('erro' in da(x, 'A1')));
 });

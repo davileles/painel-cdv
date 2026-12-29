@@ -17,6 +17,14 @@
 // Volta em cada versão: situacao, faltam, erro, mediaId, link, publicadoEm, hash e numeros. Em `publicar`: enviadaEm,
 // faltam, erro e a situacao do conjunto (aguardando, na-fila, em-teste ou a da primeira que não saiu).
 //
+// Teste em duas rodadas: em vez de `publicarEm` e `versoes`, o teste leva
+//   rodadas: [{ variavel: "titulo", publicarEm, versoes: [A, B, C?] },
+//             { variavel: "fundo", publicarEm, aposHoras: 4, versoesPorVencedora: { A: [{ id: "A1", fundo, video, capa }, A2], B: [B1, B2], ... } }]
+// Todas as ordens vão de uma vez (refs "<id>.A1" etc. na rodada 2). A rodada 2 fica em `reserva` no bot, que decide sozinho
+// o título vencedor, solta as duas dele e dá as outras por `descartada`. Volta em rodadas[0]: vencedora e decisao.
+// `aposHoras` é a idade da leitura que decide a rodada 1; `publicarEm` da rodada 2, a hora em que ela sai (se a decisão
+// atrasar, sai depois). Sem ele, a hora prevista é a da rodada 1 mais aposHoras. O calendário usa 12:00 e 17:30.
+//
 // Rotas (X-CDV-Op): POST /redes/direct/publicar/sincronizar (roda agora) e
 //                   GET  /redes/direct/publicar/situacao (última rodada).
 // DIRECT_PUBLICAR_AUTO=false desliga só a rodada automática. Texto, token e chave nunca vão para o log.
@@ -31,12 +39,16 @@ const MB = 1024 * 1024;
 const RE_REF = /^(\d{4}-\d{2}-\d{2})(-\d+)?$/;
 const RE_NOME = /^\w[\w.-]{0,75}\.(jpe?g|mp4|mov)$/i;
 const QUANTOS = { reels: [1, 1], imagem: [1, 1], carrossel: [2, 20] };
-const EM_ANDAMENTO = ['aguardando', 'na-fila', 'preparando', 'pronta'];
+const EM_ANDAMENTO = ['aguardando', 'na-fila', 'preparando', 'pronta', 'reserva'];
 const SAIU = ['publicando', 'publicado', 'incerto'];   // já saiu ou pode ter saído: nunca reenviar
 
 const VERSOES = ['A', 'B', 'C'];
 const INTERVALO_TESTE = 10;      // minutos entre uma versão e a seguinte
 const DIA_MS = 24 * 3600 * 1000;
+// Rodada 2: duas versões de cada título. No pior caso o bot decide em +8 h da última e leva 30 min para preparar.
+const FUNDOS = VERSOES.flatMap((l) => [`${l}1`, `${l}2`]);
+const TODAS = VERSOES.concat(FUNDOS);
+const ESPERA_MAX_MS = 8.5 * 3600 * 1000;
 
 const ehObjeto = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const texto = (v) => (typeof v === 'string' ? v : '');
@@ -108,7 +120,16 @@ const temTeste = (post) => {
   const t = ehObjeto(post) && ehObjeto(post.publicar) ? post.publicar.teste : null;
   return t !== undefined && t !== null && t !== false;
 };
-const versoesDe = (post) => (ehObjeto(post.publicar.teste) && Array.isArray(post.publicar.teste.versoes) ? post.publicar.teste.versoes : []);
+const temRodadas = (t) => ehObjeto(t) && t.rodadas !== undefined && t.rodadas !== null;
+const rodadaDe = (t, i) => (temRodadas(t) && Array.isArray(t.rodadas) && ehObjeto(t.rodadas[i]) ? t.rodadas[i] : {});
+const listaDe = (v) => (Array.isArray(v) ? v : []);
+// As versões do post, das duas rodadas.
+function versoesDe(post) {
+  const t = post.publicar.teste;
+  if (!temRodadas(t)) return ehObjeto(t) ? listaDe(t.versoes) : [];
+  const por = rodadaDe(t, 1).versoesPorVencedora;
+  return listaDe(rodadaDe(t, 0).versoes).concat(VERSOES.flatMap((l) => (ehObjeto(por) ? listaDe(por[l]) : [])));
+}
 const intervaloDe = (t) => (t.intervaloMin === undefined || t.intervaloMin === null ? INTERVALO_TESTE : t.intervaloMin);
 
 // "2027-01-11T12:00:00-03:00" → milissegundos; null fora do formato ou se o dia não existe.
@@ -122,17 +143,37 @@ function msDoTeste(v) {
 function definicaoVersao(conta, id, post, letra) {
   const v = versoesDe(post).find((x) => ehObjeto(x) && x.id === letra);
   if (!v) return null;
-  const t = post.publicar.teste, base = definicao(conta, id, post), inicio = msDoTeste(t.publicarEm);
+  const t = post.publicar.teste, base = definicao(conta, id, post), inicio = msDoTeste(temRodadas(t) ? rodadaDe(t, 0).publicarEm : t.publicarEm);
   const um = (a) => (ehObjeto(a) ? { nome: a.nome, sha256: a.sha256, bytes: a.bytes } : null);
   return Object.assign(base, {
     ref: `${id}.${letra}`, quando: inicio === null ? null : inicio + VERSOES.indexOf(letra) * intervaloDe(t) * 60 * 1000,
     arquivos: [um(v.video)], capa: um(v.capa), teste: true,
-  });
+  }, temRodadas(t) ? daRodada(t, letra, inicio, base.quando) : {});
+}
+// Hora prevista da primeira versão da rodada 2; null se alguma hora não serve.
+function inicioDaRodada2(t, inicio) {
+  const { publicarEm, aposHoras } = rodadaDe(t, 1);
+  if (publicarEm !== undefined && publicarEm !== null) return msDoTeste(publicarEm);
+  return inicio === null ? null : inicio + aposHoras * 3600 * 1000;
+}
+// O que só o teste em duas rodadas manda. Na rodada 2, `quando` é a hora prevista: a real quem define é o bot, na decisão.
+function daRodada(t, letra, inicio, postEm) {
+  if (letra.length === 1) return { rodadas: 2 };
+  const { aposHoras } = rodadaDe(t, 1), intervaloMin = intervaloDe(t), inicio2 = inicioDaRodada2(t, inicio);
+  return { quando: inicio2 === null ? null : inicio2 + (Number(letra[1]) - 1) * intervaloMin * 60 * 1000, rodada: 2, aposHoras, intervaloMin, postEm };
 }
 
 // Muda com qualquer coisa que a validação do teste olha, e nunca com as marcas gravadas aqui.
 function hashDoTeste(conta, id, post) {
   const t = ehObjeto(post.publicar.teste) ? post.publicar.teste : {};
+  if (temRodadas(t)) {
+    const [a, b] = [rodadaDe(t, 0), rodadaDe(t, 1)], por = b.versoesPorVencedora;
+    return hashDe(Object.assign(definicao(conta, id, post), {
+      teste: { estrategia: t.estrategia, intervaloMin: t.intervaloMin, soltos: [t.publicarEm, Array.isArray(t.versoes)], rodadas: Array.isArray(t.rodadas) ? t.rodadas.length : null, variaveis: [a.variavel, b.variavel],
+        publicarEm: a.publicarEm, publicarEm2: b.publicarEm, aposHoras: b.aposHoras, titulos: ehObjeto(por) ? Object.keys(por) : null, textos: versoesDe(post).map((v) => (ehObjeto(v) ? [v.id, v.gancho, v.fundo] : null)) },
+      versoes: TODAS.map((l) => definicaoVersao(conta, id, post, l)),
+    }));
+  }
   return hashDe(Object.assign(definicao(conta, id, post), {
     teste: { estrategia: t.estrategia, publicarEm: t.publicarEm, intervaloMin: t.intervaloMin, ganchos: versoesDe(post).map((v) => (ehObjeto(v) ? [v.id, v.gancho] : null)) },
     versoes: VERSOES.map((l) => definicaoVersao(conta, id, post, l)),
@@ -147,6 +188,7 @@ function validarTeste(conta, id, post) {
   if (!ehObjeto(t)) return 'O campo teste está inválido.';
   if ((Array.isArray(p.arquivos) ? p.arquivos.length : p.arquivos) || p.capa) return 'Com teste, os arquivos e a capa ficam dentro de cada versão, não soltos em publicar.';
   if (t.estrategia !== 'MANUAL') return 'A estrategia do teste precisa ser MANUAL.';
+  if (temRodadas(t)) return validarRodadas(id, post, def);
   const versoes = versoesDe(post);
   if (versoes.length !== VERSOES.length || !VERSOES.every((l, i) => ehObjeto(versoes[i]) && versoes[i].id === l)) return 'O teste precisa de exatamente 3 versões: A, B e C, nessa ordem.';
   for (const v of versoes) {
@@ -169,26 +211,77 @@ function validarTeste(conta, id, post) {
   return validarTexto(post, def);
 }
 
-// O mesmo que `decidir`, para as três versões. `ordemDe(ref)` devolve a ordem que o bot tem, ou null.
-// → { erro, hash, versoes: [{ id: ref, versao, acao, def, hash }] }
-function decidirTeste(conta, id, post, ordemDe) {
+function validarRodadas(id, post, def) {
+  const t = post.publicar.teste, preenchido = (v) => v !== undefined && v !== null;
+  if (preenchido(t.versoes) || preenchido(t.publicarEm)) return 'Com rodadas, versoes e publicarEm ficam dentro da rodada 1, não soltos no teste.';
+  if (!Array.isArray(t.rodadas) || t.rodadas.length !== 2 || !t.rodadas.every(ehObjeto)) return 'O teste precisa de exatamente 2 rodadas.';
+  const [r1, r2] = t.rodadas, versoes = listaDe(r1.versoes), por = r2.versoesPorVencedora;
+  if (r1.variavel !== 'titulo') return 'A variavel da rodada 1 precisa ser titulo.';
+  if (r2.variavel !== 'fundo') return 'A variavel da rodada 2 precisa ser fundo.';
+  if (versoes.length < 2 || versoes.length > 3 || !versoes.every((v, i) => ehObjeto(v) && v.id === VERSOES[i])) return 'A rodada 1 precisa de 2 ou 3 versões: A, B e, se houver, C, nessa ordem.';
+  const titulos = versoes.map((v) => v.id);
+  if (!ehObjeto(por) || Object.keys(por).sort().join() !== titulos.join()) return `A rodada 2 precisa de versões para cada título da rodada 1, nem a mais nem a menos: ${titulos.join(', ')}.`;
+  for (const l of titulos) if (!Array.isArray(por[l]) || por[l].length !== 2 || !por[l].every((v, i) => ehObjeto(v) && v.id === `${l}${i + 1}`)) return `A rodada 2 precisa de exatamente 2 versões do título ${l}: ${l}1 e ${l}2, nessa ordem.`;
+  const nomes = new Map(), todas = versoesDe(post);
+  for (const v of todas) {
+    const campo = v.id.length === 1 ? 'gancho' : 'fundo';
+    if (!texto(v[campo]).trim()) return `Versão ${v.id}: falta o ${campo}.`;
+    if (!ehObjeto(v.video)) return `Versão ${v.id}: falta o vídeo.`;
+    if (!ehObjeto(v.capa)) return `Versão ${v.id}: falta a capa.`;
+    const m = validarArquivo(v.video, true) || validarArquivo(v.capa, false);
+    if (m) return `Versão ${v.id}: ${m}`;
+    // Mesmo nome só para o mesmo arquivo: a capa da rodada 2 pode ser a do título dela.
+    for (const a of [v.video, v.capa]) {
+      const um = `${a.sha256} ${a.bytes}`;
+      if (nomes.has(a.nome) && nomes.get(a.nome) !== um) return `Dois arquivos diferentes com o mesmo nome: ${a.nome}.`;
+      nomes.set(a.nome, um);
+    }
+  }
+  if (new Set(todas.map((v) => v.video.sha256)).size !== todas.length) return 'Duas versões estão com o mesmo vídeo.';
+  const inicio = msDoTeste(r1.publicarEm), intervalo = intervaloDe(t), apos = r2.aposHoras;
+  if (inicio === null) return 'publicarEm inválido: use AAAA-MM-DDTHH:MM:00-03:00.';
+  if (!Number.isSafeInteger(intervalo) || intervalo < 5 || intervalo > 180) return 'intervaloMin precisa ser um número inteiro de 5 a 180.';
+  if (!Number.isSafeInteger(apos) || apos < 4 || apos > 6) return 'aposHoras precisa ser um número inteiro de 4 a 6.';
+  const inicio2 = inicioDaRodada2(t, inicio);
+  if (inicio2 === null) return 'publicarEm da rodada 2 inválido: use AAAA-MM-DDTHH:MM:00-03:00.';
+  if (preenchido(r2.publicarEm) && isoSP(inicio2).slice(0, 10) !== isoSP(inicio).slice(0, 10)) return 'A rodada 2 precisa sair no mesmo dia da rodada 1.';
+  if (inicio2 < inicio + apos * 3600 * 1000) return `A rodada 2 precisa sair pelo menos ${apos} horas depois do início da rodada 1 (aposHoras).`;
+  // O bot confere o dia de cada versão pela hora prevista, nas duas rodadas.
+  const passo = intervalo * 60 * 1000, ultima1 = inicio + (versoes.length - 1) * passo, ultima2 = inicio2 + passo;
+  const antes = (ms) => (Date.parse(id.slice(0, 10)) - Date.parse(isoSP(ms).slice(0, 10))) / DIA_MS;
+  if (antes(inicio) > 7 || antes(Math.max(ultima1, ultima2)) < 1) return 'As versões das duas rodadas precisam sair de 1 a 7 dias antes do dia do post.';
+  if (Math.max(inicio2, ultima1 + ESPERA_MAX_MS) + passo >= def.quando) return 'A rodada 2 pode passar da hora do post: ela espera até 8 horas e meia depois da última versão da rodada 1. Comece o teste mais cedo.';
+  return validarTexto(post, def);
+}
+
+const perdeuAHora = (def, agora) => def.quando + 45 * 60 * 1000 < agora;   // a mesma tolerância do bot
+
+// O mesmo que `decidir`, para cada versão. `ordemDe(ref)` devolve a ordem que o bot tem, ou null.
+// → { erro, hash, versoes: [{ id: ref, versao, saiu, acao, def, hash }] }
+function decidirTeste(conta, id, post, ordemDe, agora = Date.now()) {
   const doBot = post.publicar.via === 'bot', marcado = doBot && post.status === 'Agendado';
-  const l = VERSOES.map((versao) => {
+  const duas = temRodadas(post.publicar.teste);
+  const l = (duas ? TODAS : VERSOES).map((versao) => {
     const ref = `${id}.${versao}`, ordem = ordemDe(ref) || null, v = versoesDe(post).find((x) => ehObjeto(x) && x.id === versao);
     const def = doBot ? definicaoVersao(conta, id, post, versao) : null;
     const saiu = !!(v && v.situacao === 'publicado') || !!(ordem && SAIU.includes(ordem.situacao));
     return { id: ref, versao, ordem, saiu, def, hash: def && hashDe(def) };
   });
   let erro = '';
-  if (marcado && !l.every((v) => v.saiu)) {   // depois que as três saíram, não há mais o que conferir
+  if (marcado && !l.every((v) => v.saiu || (v.ordem && v.ordem.situacao === 'descartada'))) {   // depois que todas saíram, não há mais o que conferir
     const normal = ordemDe(id);
     erro = post.publicar.situacao === 'publicado' || (normal && SAIU.includes(normal.situacao))
       ? 'Este post já saiu, ou pode ter saído, como Reels normal. Não mandei o teste.' : validarTeste(conta, id, post);
   }
-  return {
-    erro, hash: doBot ? hashDoTeste(conta, id, post) : null,
-    versoes: l.map(({ ordem, saiu, ...v }) => Object.assign(v, { acao: acaoPara(post, marcado, erro, saiu, ordem, v.hash) })),
-  };
+  const versoes = l.map(({ ordem, ...v }) => Object.assign(v, { acao: acaoPara(post, marcado, erro, v.saiu, ordem, v.hash) }));
+  const comecou = versoes.some((v) => v.versao.length === 1 && v.saiu);
+  if (duas) for (const v of versoes.filter((x) => x.acao === 'enviar')) {
+    const o = ordemDe(v.id);
+    if (!v.def) v.acao = o && EM_ANDAMENTO.includes(o.situacao) ? 'cancelar' : 'ignorar';   // versão que não está (mais) no post
+    // Outra já saiu e esta perdeu a hora: fica como está. Insistir só trocaria o motivo e seguraria a rodada 2.
+    else if (v.versao.length === 1 && o && comecou && perdeuAHora(v.def, agora)) v.acao = 'ignorar';
+  }
+  return { erro, hash: doBot ? hashDoTeste(conta, id, post) : null, versoes };
 }
 
 // O que fazer com um post, dada a ordem que o bot tem para ele (ou null).
@@ -205,6 +298,7 @@ function decidir(conta, id, post, ordem) {
 
 // A regra comum: vale para a ordem normal e para cada versão do teste.
 function acaoPara(post, marcado, erro, saiu, ordem, hash) {
+  if (ordem && ordem.situacao === 'descartada') return 'ignorar';   // rodada 2 do título que perdeu: fim de linha no bot
   if (!marcado || erro) {
     if (!ordem || ordem.situacao === 'cancelada') return 'ignorar';
     // Postado à mão com a ordem ainda de pé também cancela: senão sairia em dobro.
@@ -245,11 +339,12 @@ const numeroDe = (n) => {
 };
 
 // Post de teste com as marcas novas, ou null se nada mudou. `versoes` = { A: { ordem, erro, enviadaEm }, ... }; versão de fora
-// fica como está. Não mexe em status, postadoEm, vencedora, liberadaEm nem gancho.
-function comMarcasTeste(post, { versoes, erro, hash }) {
+// fica como está. `decisao`: a da rodada 1, como o bot devolve em `testes`.
+// Não mexe em status, postadoEm, gancho, fundo nem na vencedora e liberadaEm do teste (a versão que o Davi liberou no app).
+function comMarcasTeste(post, { versoes, erro, hash, decisao }) {
   const p = Object.assign({}, post.publicar), t = Object.assign({}, p.teste), novo = Object.assign({}, post, { publicar: p });
   if (ehObjeto(p.teste)) p.teste = t;
-  const lista = versoesDe(post).map((v) => {
+  const marcar = (v) => {
     const m = ehObjeto(v) && Object.prototype.hasOwnProperty.call(versoes, v.id) ? versoes[v.id] : null;
     if (!m || (!m.ordem && !m.erro)) return v;
     const n = Object.assign({}, v), o = m.ordem;
@@ -264,8 +359,20 @@ function comMarcasTeste(post, { versoes, erro, hash }) {
     const motivo = m.erro || o.erro;
     if (motivo) n.erro = motivo; else delete n.erro;
     return n;
+  };
+  if (!temRodadas(t)) { if (Array.isArray(t.versoes)) t.versoes = t.versoes.map(marcar); }
+  else if (Array.isArray(t.rodadas)) t.rodadas = t.rodadas.map((r, i) => {
+    if (!ehObjeto(r)) return r;
+    const n = Object.assign({}, r);
+    if (i === 0 && Array.isArray(r.versoes)) n.versoes = r.versoes.map(marcar);
+    if (i === 0 && decisao) {
+      if (decisao.vencedora) n.vencedora = decisao.vencedora; else delete n.vencedora;
+      n.decisao = { em: isoSP(decisao.decidida_em), h: decisao.h, motivo: decisao.motivo, views: decisao.views };
+    }
+    if (i === 1 && ehObjeto(r.versoesPorVencedora)) n.versoesPorVencedora = Object.fromEntries(Object.entries(r.versoesPorVencedora).map(([l, vs]) => [l, Array.isArray(vs) ? vs.map(marcar) : vs]));
+    return n;
   });
-  if (Array.isArray(t.versoes)) t.versoes = lista;
+  const lista = versoesDe(novo);
 
   const marcas = Object.values(versoes), ordens = marcas.map((m) => m.ordem).filter(Boolean), v = lista.filter(ehObjeto), sits = v.map((x) => x.situacao).filter(Boolean);
   if (ordens.length) p.enviadaEm = marcas.map((m) => m.enviadaEm).filter(Boolean).pop() || p.enviadaEm || isoSP(Math.min(...ordens.map((o) => o.criada_em)));
@@ -275,7 +382,7 @@ function comMarcasTeste(post, { versoes, erro, hash }) {
   else if (sits.includes('aguardando')) p.situacao = 'aguardando';
   else if (sits.some((x) => ['na-fila', 'preparando', 'pronta', 'publicando'].includes(x))) p.situacao = 'na-fila';
   else if (sits.includes('publicado')) p.situacao = 'em-teste';
-  else if (sits.length) p.situacao = sits[0];
+  else if (sits.length) p.situacao = sits[0];   // a primeira é sempre da rodada 1: reserva e descartada não falam pelo conjunto
   else delete p.situacao;   // sobra de quando o post não era de teste
   const falhas = v.filter((x) => x.erro).map((x) => `Versão ${x.id}: ${x.erro}`);
   if (erro) { p.erro = erro; p.erroHash = hash; }
@@ -286,7 +393,7 @@ function comMarcasTeste(post, { versoes, erro, hash }) {
   return JSON.stringify(novo) === JSON.stringify(post) ? null : novo;
 }
 
-function registrar(app, { fetch, lojas, opAutorizado }) {
+function registrar(app, { fetch, lojas, opAutorizado, agora = Date.now }) {
   let emCurso = false, avisouSemBot = false;
   let ultima = { em: null, contas: {}, resultado: [] };
 
@@ -324,15 +431,17 @@ function registrar(app, { fetch, lojas, opAutorizado }) {
     }
     contas[perfil] = { conta, modo: estado.corpo.modo, permissao: estado.corpo.permissao };
     const ordens = new Map(estado.corpo.publicacoes.map((o) => [o.ref, o]));
+    const decisoes = new Map(listaDe(estado.corpo.testes).map((d) => [d.post, d]));   // bot antigo não manda `testes`
 
     const itens = docs.filter((d) => ehObjeto(d.data) && !d.data._erro).map(({ id, data }) => ({ id, post: data }));
     const testes = itens.filter((it) => temTeste(it.post)), comErro = docs.filter((d) => !ehObjeto(d.data) || d.data._erro);
     // Versões que o bot pode ter de pé: as dos posts de teste e as dos que não deu para ler agora.
-    const conhecidos = new Set(docs.map((d) => d.id).concat(testes.concat(comErro).flatMap((d) => VERSOES.map((l) => `${d.id}.${l}`))));
+    const versoesDoPost = (d) => (ehObjeto(d.post) && !temRodadas(d.post.publicar.teste) ? VERSOES : TODAS);
+    const conhecidos = new Set(docs.map((d) => d.id).concat(testes.concat(comErro).flatMap((d) => versoesDoPost(d).map((l) => `${d.id}.${l}`))));
     for (const ref of ordens.keys()) if (!conhecidos.has(ref)) itens.push({ id: ref, post: null });   // o post sumiu ou mudou de dia
     for (const it of itens) Object.assign(it, decidir(conta, it.id, it.post, ordens.get(it.id) || null));
     for (const g of testes) {
-      g.teste = decidirTeste(conta, g.id, g.post, (ref) => ordens.get(ref));
+      g.teste = decidirTeste(conta, g.id, g.post, (ref) => ordens.get(ref), agora());
       for (const v of g.teste.versoes) itens.push(Object.assign(v, { post: g.post, grupo: g }));
     }
 
@@ -344,8 +453,22 @@ function registrar(app, { fetch, lojas, opAutorizado }) {
       else { it.presa = true; log(it.id, `não cancelada: ${r.status ? `HTTP ${r.status}` : 'sem resposta'}`); if (![404, 409].includes(r.status)) parou = true; }
     }
 
+    // A rodada 2 só vai com a rodada 1 aceita pelo bot. Versão que perdeu a hora depois que outra saiu não segura as demais.
+    const aceita = (v, l) => {
+      const o = ordens.get(v.id);
+      return !v.def || v.saiu || (!v.erro && !!o && o.situacao !== 'cancelada') || (l.some((x) => x.saiu) && perdeuAHora(v.def, agora()));
+    };
     for (const it of itens.filter((x) => x.acao === 'enviar')) {
       if (parou || (it.grupo && it.grupo.presa)) { it.adiado = true; continue; }   // presa: a ordem normal pode ter saído agora há pouco
+      if (it.grupo && it.versao.length === 2) {
+        const r1 = it.grupo.teste.versoes.filter((v) => v.versao.length === 1);
+        if (r1.some((v) => v.adiado)) { it.adiado = true; continue; }
+        if (!r1.every((v) => aceita(v, r1))) {   // recusada: a reserva com a definição antiga não pode ficar de pé
+          const antes = ordens.get(it.id);
+          if (antes && EM_ANDAMENTO.includes(antes.situacao)) { const c = await chamarBot(fetch, conta, 'DELETE', `publicacoes/${conta}/${it.id}`); if (c.ok && c.corpo) ordens.set(it.id, c.corpo); }
+          continue;
+        }
+      }
       const r = await chamarBot(fetch, conta, 'PUT', 'publicacoes', Object.assign({ hash: it.hash }, it.def));
       if (r.ok && r.corpo && r.corpo.situacao) { ordens.set(it.id, r.corpo); it.enviadaEm = agoraSP(); log(it.id, `enviada ao bot (${r.corpo.situacao})`); continue; }
       if (r.status === 400 || r.status === 409) {
@@ -372,7 +495,7 @@ function registrar(app, { fetch, lojas, opAutorizado }) {
       }
       const espera = 'O Direct Bot não respondeu. Tento de novo na próxima rodada.';
       if (!teste.erro && !Object.keys(versoes).length) { if (adiado) anotar(id, 'aguardando', espera); return; }
-      const marcas = { versoes, erro: teste.erro, hash: teste.hash };
+      const marcas = { versoes, erro: teste.erro, hash: teste.hash, decisao: decisoes.get(id) };
       try {
         const novo = comMarcasTeste(post, marcas), p = (novo || post).publicar;
         if (novo) {
