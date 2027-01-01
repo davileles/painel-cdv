@@ -106,10 +106,10 @@ body[data-tema="light"] #c10-raiz,[data-theme="light"] #c10-raiz{--ok:#1f8a5b;--
 #c10-raiz .exportar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 16px;max-width:720px}
 #c10-raiz .exportar .c10-btn{padding:8px 14px;font-size:14px}
 #c10-raiz .c10-vazio{background:var(--surface);border:1px dashed var(--line);border-radius:10px;padding:20px;max-width:720px;margin:0}
-#c10-raiz .filtro-cal{display:inline-flex;gap:0;margin:0 0 14px;border:1px solid var(--ink);border-radius:8px;overflow:hidden}
-#c10-raiz .filtro-cal button{background:none;border:0;padding:6px 14px;font-weight:700;font-size:13px;color:var(--ink)}
-#c10-raiz .filtro-cal button+button{border-left:1px solid var(--ink)}
-#c10-raiz .filtro-cal button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+#c10-raiz .filtro-cal,#c10-raiz .filtro-per{display:inline-flex;gap:0;margin:0 8px 14px 0;border:1px solid var(--ink);border-radius:8px;overflow:hidden}
+#c10-raiz .filtro-cal button,#c10-raiz .filtro-per button{background:none;border:0;padding:6px 14px;font-weight:700;font-size:13px;color:var(--ink)}
+#c10-raiz .filtro-cal button+button,#c10-raiz .filtro-per button+button{border-left:1px solid var(--ink)}
+#c10-raiz .filtro-cal button[aria-pressed="true"],#c10-raiz .filtro-per button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
 #c10-raiz .dia .fd{display:block;font-size:11px;font-weight:700;line-height:1.25;margin-top:4px;padding:2px 6px;border-radius:5px;background:var(--bg);color:var(--ink);overflow-wrap:anywhere}
 #c10-raiz .dia .fd.c10-ok{color:var(--ok)}
 #c10-raiz .dia .fd.vago{background:none;border:1px dashed var(--line);color:var(--muted);font-weight:600}
@@ -436,6 +436,9 @@ var HTML = `  <div class="c10-cab">
     <div class="filtro-cal" role="group" aria-label="Mostrar no calendário">
       <button type="button" data-modo="stories">Stories</button><button type="button" data-modo="feed">Feed</button><button type="button" data-modo="ambos">Ambos</button>
     </div>
+    <div class="filtro-per" id="c10-periodo" role="group" aria-label="Período do calendário" hidden>
+      <button type="button" data-per="proximas" aria-pressed="true">Próximas</button><button type="button" data-per="passadas" aria-pressed="false">Passadas</button>
+    </div>
     <div id="c10-semanas"><p class="c10-vazio">Carregando o calendário…</p></div>
     <div id="c10-detalhe" role="region" aria-label="Detalhe do dia"></div>
   </section>
@@ -707,6 +710,8 @@ var ASSET_RE = /^[a-f0-9]{16,64}$/;
 /* sel = dia escolhido (AAAA-MM-DD); postSel = id do post do feed mostrado no detalhe (pode ter sufixo). */
 var db = null, dias = [], ideias = [], feed = [], anuncios = [], sel = null, postSel = null, pendente = false, abertos = {}, abaDia = null, vista = "calendario";
 var modoCal = (function(){ try { var m = localStorage.getItem(MODO_KEY); return MODOS.indexOf(m) >= 0 ? m : cfg.modoPadrao; } catch(e){ return cfg.modoPadrao; } })();
+/* proximas = da semana atual (inteira) em diante; passadas = semanas que já terminaram. Não fica salvo: a tela abre sempre em Próximas. */
+var periodoCal = "proximas";
 
 function el(id){ return document.getElementById("c10-" + id); }
 /* O detalhe do dia é um nó só, que muda de lugar (fica logo abaixo da semana do dia escolhido) e
@@ -888,8 +893,8 @@ function carregarPalavras(){
   }).catch(function(){});
 }
 function vazioTotal(){ return ["dias","feed","ideias"].every(function(c){ var s = colEstado(c); return s.carregada && !s.docs.length; }); }
-/* Dias que aparecem no calendário, conforme o filtro Stories / Feed / Ambos. */
-function idsDoCalendario(){
+/* Dias com conteúdo de todas as semanas, conforme o filtro Stories / Feed / Ambos. */
+function idsTodosDoCalendario(){
   var vistos = {}, ids = [];
   function poe(id){ if (ID_RE.test(id) && !vistos[id]){ vistos[id] = true; ids.push(id); } }
   if (modoCal !== "feed") dias.forEach(function(d){ poe(d.id); });
@@ -904,6 +909,16 @@ function idsDoCalendario(){
   }
   return ids.sort();
 }
+/* O corte é por semana inteira: a semana atual fica toda em Próximas, com os dias dela que já passaram. */
+function periodoDe(id){ return segunda(id) < segunda(hojeId()) ? "passadas" : "proximas"; }
+/* Dias que aparecem no calendário: os do filtro, só no período escolhido (Próximas / Passadas). */
+function idsDoCalendario(){ return idsTodosDoCalendario().filter(function(id){ return periodoDe(id) === periodoCal; }); }
+function contaPassadas(){
+  var sem = {};
+  idsTodosDoCalendario().forEach(function(id){ if (periodoDe(id) === "passadas") sem[segunda(id)] = true; });
+  return Object.keys(sem).length;
+}
+/* Padrão: o próximo dia a partir de hoje; sem nenhum (sempre o caso em Passadas), o mais recente da lista. */
 function escolheSel(){
   var ids = idsDoCalendario();
   if (sel && ids.indexOf(sel) >= 0) return;
@@ -916,6 +931,12 @@ function poeModo(m){
 }
 document.querySelectorAll("#c10-raiz .filtro-cal button").forEach(function(b){ if (MODOS.indexOf(b.dataset.modo) < 0) b.remove(); else { b.setAttribute("aria-pressed", String(b.dataset.modo === modoCal)); b.addEventListener("click", function(){ poeModo(b.dataset.modo); }); } });
 if (MODOS.length < 2) raiz.querySelector(".filtro-cal").hidden = true;
+/* Em Passadas o detalhe começa recolhido, para a lista de semanas aparecer inteira. */
+function poePeriodo(p){
+  periodoCal = p; abaDia = null; postSel = null; sel = null; abertos = {}; fechado = p === "passadas";
+  escolheSel(); renderSemanas(); renderDetalhe(true);
+}
+document.querySelectorAll("#c10-periodo button").forEach(function(b){ b.addEventListener("click", function(){ poePeriodo(b.dataset.per); }); });
 /* Esvazia o calendário sem destruir o detalhe do dia (DET fica dentro de #c10-semanas). */
 function limpaSemanas(){
   var box = el("semanas");
@@ -945,14 +966,27 @@ function fechaDetalhe(){
 }
 function renderSemanas(){
   document.querySelectorAll("#c10-raiz .filtro-cal button").forEach(function(b){ b.setAttribute("aria-pressed", String(b.dataset.modo === modoCal)); });
+  var nPassadas = contaPassadas();
+  el("periodo").hidden = !nPassadas && periodoCal === "proximas";
+  document.querySelectorAll("#c10-periodo button").forEach(function(b){
+    b.setAttribute("aria-pressed", String(b.dataset.per === periodoCal));
+    if (b.dataset.per === "passadas") b.textContent = "Passadas (" + nPassadas + ")";
+  });
   /* Guarda a rolagem lateral de cada semana (no celular a linha de dias rola de lado). */
   var rolagem = {};
   el("semanas").querySelectorAll(".dias[data-sem]").forEach(function(r){ rolagem[r.getAttribute("data-sem")] = r.scrollLeft; });
   var box = limpaSemanas();
   var ids = idsDoCalendario();
-  if (!ids.length){ DET.textContent = ""; box.insertBefore(h("p",{class:"c10-vazio",text: vazioTotal() ? VAZIO_TOTAL : (modoCal === "feed" ? "Ainda não há posts do feed no calendário. Peça ao Claude para encaixar uma ideia na grade." : "Ainda não há dias roteirizados. Peça ao Claude para montar a próxima semana.")}), DET); return; }
+  if (!ids.length){
+    var vazio = modoCal === "feed" ? "Ainda não há posts do feed no calendário. Peça ao Claude para encaixar uma ideia na grade." : "Ainda não há dias roteirizados. Peça ao Claude para montar a próxima semana.";
+    if (periodoCal === "passadas") vazio = "Ainda não há semanas passadas.";
+    else if (vazioTotal()) vazio = VAZIO_TOTAL;
+    else if (nPassadas) vazio = "Não há nada programado daqui para a frente. As semanas anteriores estão em Passadas.";
+    DET.textContent = ""; box.insertBefore(h("p",{class:"c10-vazio",text:vazio}), DET); return;
+  }
   var hoje = hojeId(), grupos = {}, ordem = [], depois = false;
   ids.forEach(function(id){ var k = segunda(id); if (!grupos[k]){ grupos[k] = []; ordem.push(k); } grupos[k].push(id); });
+  if (periodoCal === "passadas") ordem.reverse(); /* da semana mais recente para a mais antiga */
   ordem.forEach(function(k){
     var g = grupos[k], temSel = g.indexOf(sel) >= 0;
     var sem = h("div",{class:"c10-sem" + (temSel && !fechado ? " c10-sem-aberta" : "")}, h("p",{class:"semana",text:"Semana de " + ddmm(g[0]) + " a " + ddmm(g[g.length-1])}));
@@ -1542,9 +1576,10 @@ function abreNoCalendario(id){ abreDiaNoCalendario(id, "feed"); }
 /* Abre o dia no calendário já na aba pedida (stories | feed). id pode ser o de um post do feed (com
    sufixo): abre o dia dele com esse post escolhido. Se o filtro do calendário esconde esse
    tipo, passa para Ambos (ou para o tipo, sem Ambos); se o dia ainda assim não aparece (feed vago só
-   aparece no filtro Feed), passa para o filtro do tipo. */
+   aparece no filtro Feed), passa para o filtro do tipo. O período (Próximas / Passadas) segue o dia pedido. */
 function abreDiaNoCalendario(id, aba){
   var quer = aba === "stories" ? "stories" : "feed", dia = quer === "feed" ? diaPost(id) : id;
+  periodoCal = periodoDe(dia);
   if (modoCal !== "ambos" && modoCal !== quer){
     if (MODOS.indexOf("ambos") >= 0) poeModo("ambos"); else if (MODOS.indexOf(quer) >= 0) poeModo(quer);
   }
